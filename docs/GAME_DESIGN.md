@@ -1,0 +1,144 @@
+# Asok: game design
+
+Working title: **Asok**. A roguelike played on a Monopoly-style ring board. Agreed with the user
+on 2026-12-21. This doc is the source of truth for what the game is. Numbers are first guesses
+and live in one place in code (`core/balance.gd`) so they can be tuned.
+
+## Pitch: "your board is your deck"
+
+In a deckbuilder you draw cards from your deck. Here you **move around your board**, and the
+space you land on is what you do. Over a run you reshape the board (add, upgrade and remove
+spaces), so the board plays the role of the deck.
+
+**The core tension:** a bigger board gives more options, but a lap takes longer, and every lap
+is a level up. A small board levels up fast but has less variety. Removing spaces is the board's
+version of keeping a deck thin.
+
+## The fight board
+
+- A ring like a Monopoly board: **4 corners**, and a run of spaces along each side.
+- Ordinary spaces are one of three kinds:
+
+| Space | Effect when you land on it |
+|---|---|
+| **Attack** | Deal 5 damage, plus 5 per stored Charge. Uses up all Charge. |
+| **Defend** | Gain 6 Block. Block soaks up damage and lasts through the enemy's next move, then it's gone. |
+| **Charge** | Gain 1 Charge (most you can hold: 3). |
+
+- Starting board: 16 spaces = 4 corners + 3 per side, made of 5 Attack, 4 Defend, 3 Charge.
+  Sides may end up different lengths as spaces are added or removed.
+- **Upgrades.** In the demo, each space has one "+" tier: Attack+ (8 + 5 per Charge),
+  Defend+ (10 Block), Charge+ (+2 Charge). In the full game, upgrades branch:
+  - Attack → Cleave / Twin Strike / Venom
+  - Defend → Thorns / Parry / Bulwark (Block carries over)
+  - Charge → Overcharge (+2) / Siphon (+1 Charge and heal)
+
+## A fight turn
+
+Fights are one-on-one duels. You always see what the enemy will do next (its **intent**).
+
+1. **Roll 2d6.** Each die shows where it would take you; both landing spaces are highlighted.
+2. **Pick one die** and move that many spaces forward.
+3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn.
+   A move is always at least 1 space.
+4. **Passing corners** triggers their pass effects on the way (passing Start = level up).
+5. The space you **land on** happens (Attack, Defend, Charge, or a corner's land effect).
+6. The **enemy** does what it announced, then shows its next intent.
+
+So every Charge is a choice: **hit harder, or land exactly where you want.**
+
+- Your spot on the fight board **carries over between fights**.
+- Charge and Block reset to 0 when a fight ends. HP carries over (it's a roguelike).
+
+## Corners
+
+Every corner has two effects:
+
+- a **pass** effect: small, and it happens every time you go past it;
+- a **land** effect: big, and it only happens if you stop on it exactly.
+
+Picking a die and nudging with Charge make aiming for an exact landing a skill.
+
+### Start (fixed, always there)
+- **Pass:** level up (see below).
+- **Land exactly:** level up, and also heal 20% of max HP.
+
+### The other 3 corners are slots
+They start empty. During a run you find **corner pieces** and install them in a slot, which
+makes the corners a second way to build your run. An empty corner does nothing when passed or
+landed on. Ideas for corner pieces:
+
+| Piece | Pass | Land exactly |
+|---|---|---|
+| **Shrine** | heal 2 | heal 25% of max HP |
+| **Forge** | +1 Charge | upgrade a space of your choice |
+| **Market** | +gold | open the shop |
+| **Arena** | — | fight an elite right now for a rare reward (the risky corner, like Monopoly's Jail) |
+| **Portal** | — | jump to the opposite corner (a faster lap) |
+| **Vault** | store 1 Charge above the cap | release all stored Charge |
+| **Armory** | — | choose a new space and place it |
+
+## Level up (one per lap)
+
+Each time you pass (or land on) Start:
+- +5 max HP (and heal 5);
+- then **pick 1 of 3** random rewards:
+  - **Add a space** (Attack / Defend / Charge): you choose where it goes;
+  - **Upgrade** a space you choose;
+  - **Remove** a space you choose (at least 8 non-corner spaces must stay);
+  - **Corner piece** (full game);
+  - **Relic** (full game).
+
+## The map mini-board (run structure)
+
+Each act has its own small **map board**, separate from the fight board.
+
+- A ring of encounter spaces, plus the Entrance where you start.
+- Move the same way: **roll 2d6, pick one die.** No Charge on the map.
+- Landing on a space starts that encounter: a Fight takes you to the fight board, and a Rest
+  heals 30% of max HP.
+- A space you've landed on is **cleared**: from then on it is **skipped when counting moves**,
+  so the ring shrinks as you go.
+- **The boss arrives after K clears.** You will never get every encounter, so your route
+  decides which ones you get.
+- Demo map: 8 spaces (6 Fight, 2 Rest), boss after **5** clears, shown as "Boss in N clears".
+- Full game: about 10 spaces per act (Fight, Elite, Rest, Shop, Treasure, Event) with K ≈ 6.
+  There are 3 acts, each with a new map and harder enemies.
+
+## Enemies
+
+Each enemy repeats its moves in order, and you always see the next one. Their special angle:
+**they mess with your board.**
+
+| Enemy | HP | Moves (repeating) |
+|---|---|---|
+| Slime | 18 | Attack 5 → Attack 5 → Block 6 |
+| Brute | 26 | Attack 4 → Wind-up → Attack 14 |
+| Hexer | 20 | Attack 4 → Rot |
+| Shover | 22 | Attack 6 → Shove |
+| **Boss: Warden** | 70 | Attack 8 → Lock → Attack 12 → Block 10 + Rot |
+
+- **Rot:** a random ordinary space (not the one you're on) turns into Rot for the rest of the
+  fight. Landing on Rot does nothing and you take 2 damage.
+- **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
+  stops at Start, so you can't earn a level up twice from one crossing.
+- **Lock:** a random space does nothing for 2 turns.
+- Enemy HP goes up 10% for each fight already cleared in the act.
+- Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
+  good (like a curse card in a deckbuilder).
+
+## Theme and look
+
+Plain shapes and colours for now. A setting is chosen once the core loop is fun.
+
+## Open questions
+
+- Should taking unblocked damage drain your Charge? It would add risk to saving up.
+- Should more than one nudge be allowed per turn?
+- How should enemies get stronger from act to act?
+- Gold and shop prices; what relics do.
+- Is landing on an empty corner too punishing? The demo bot measures how often it happens.
+
+## Demo (first build)
+
+Core loop only, built in Godot 4.7. Brief: `docs/pending/001-core-loop-demo.md`.
