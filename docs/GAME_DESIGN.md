@@ -131,6 +131,31 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 
 Plain shapes and colours for now. A setting is chosen once the core loop is fun.
 
+## Core loop polish (2026-12-21, in progress)
+
+Bot baseline before changes (200 runs): 65.5% wins, 11.6 turns and 2.4 level-ups per fight,
+60 of 69 deaths to the Warden, final board 15.1 ordinary spaces.
+
+Decided:
+- **Pass effects on spaces.** Upgraded ordinary spaces get a pass effect as well as a land
+  effect, like corners do. Adjacency rules are part of this. The path you take matters, and so
+  does where you place things.
+- **Level-ups are banked.** Mid-fight you only see "+1 level"; the rewards are picked after
+  the fight ends.
+
+- **Bigger board with empty plots.** The starting board is longer and some spaces are empty
+  plots that rewards fill. **Enemies hurt you through the board:** they put damage and
+  debuffs onto plots, and the board they've changed is what decides how much damage you take.
+  - Hazards follow the corner rule: **passing** one does a little damage, **landing** on it
+    does the full amount (e.g. Spikes: pass 2, land 8).
+  - All hazards are cleared when a fight ends.
+- **Event space.** One special space that jumps to a random spot on every enemy turn. Landing
+  on it draws a random event card that usually moves you. The next card is **not** shown.
+- **Side sets.** A side that holds enough spaces of one type gets a bonus for that side.
+  The details wait until after the next playtest.
+
+Exact rules and first numbers for the next build: `docs/pending/002-hazard-board.md`.
+
 ## Open questions
 
 - Should taking unblocked damage drain your Charge? It would add risk to saving up.
