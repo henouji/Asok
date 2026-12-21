@@ -13,8 +13,12 @@ option that fits, and write the choice and why in `docs/reports/001-report.md`. 
 the design doesn't work once it's built, keep it as written, and say what goes wrong and what you
 would change in the report.
 
-Work in this order: Part 1, its tests, Part 2, the shots, the bot check, and Part 3 only if there
-is time. If time runs out, finish what you started, write the report, and list what is left.
+Work in this order: Part 1, its tests, Part 2, the shots, the bot check, **Part 4 (the web
+build)**, and Part 3 only if there is time (then export the web build again). If time runs out,
+finish what you started, make sure the web build works, write the report, and list what is left.
+
+**The user play tests the web build before any more work is planned.** Don't go beyond this
+brief.
 
 ## Part 1: the rules, with no Nodes
 GDScript only, no addons, nothing downloaded. Put the rules in `core/` as `RefCounted` scripts with
@@ -93,6 +97,32 @@ Corner pieces **Shrine** and **Forge** (see the design doc's corner table). They
 level-up reward ("Corner piece: install in an empty slot"). Forge's land effect asks you to click
 a space to upgrade.
 
+## Part 4: the web build (required: the user play tests this)
+- Add a **Web** preset to `export_presets.cfg`:
+  - **no thread support** (`variant/thread_support=false`), so it runs without special server
+    headers;
+  - export path `build/web/index.html`;
+  - leave `tests/*`, `docs/*` and `scripts/*` out of the export.
+- `scripts/export_web.sh`: import, then
+  `godot --headless --path . --export-release Web build/web/index.html`, then make `.gz` copies
+  of the `.wasm`, `.pck` and `.js` files (`gzip -k -9 -f`). The export templates for 4.7.2 are
+  already installed.
+- **Where it is served.** `build/` is git-ignored. `~/www/asok` is a link to
+  `/home/henouji/projects/Asok/build/web`, so a fresh export is live at once at
+  **https://homeserver.tail1b4894.ts.net/asok/**, tailnet only, the same way Infinite Worlds is
+  served. Don't touch anything outside the repo for this.
+- On the web, the seed also comes from the page address: `…/asok/?seed=123`. Read it with
+  `JavaScriptBridge`; it must still work on desktop.
+- **Check it:**
+  - `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8094/asok/` gives 200, and so do
+    the `.wasm` and `.pck` files;
+  - the export log has no errors;
+  - the game works with mouse only at the browser's window size (stretch keeps the 1280×720
+    layout readable).
+- The **very last thing** of the run: export the web build from the final commit, so the link
+  plays the latest version. Put the link and the commit it was built from at the top of the
+  report.
+
 ## Checks
 - `tests/run_tests.gd`: a headless runner (`extends SceneTree`). A test passes only if it
   reaches `return true` with no failed check, so a script error can't look like a pass.
@@ -145,7 +175,10 @@ a space to upgrade.
 
 ## Report
 `docs/reports/001-report.md`:
-- what was built, and how to play it: `godot --path /home/henouji/projects/Asok`, plus a seed;
+- at the top: the play test link (https://homeserver.tail1b4894.ts.net/asok/) and the commit it
+  was built from;
+- what was built, and how to play it: the link, or `godot --path /home/henouji/projects/Asok`,
+  plus a seed worth trying;
 - every choice made alone, and why;
 - the test results;
 - the bot's numbers and what they say about the design (is a lap about one level per fight? are
