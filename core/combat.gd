@@ -143,7 +143,7 @@ func preview(steps: int) -> Dictionary:
 	if hl != null and hl["land"] > 0:
 		lost_land = hl["land"] - mini(block, hl["land"])
 	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land,
-		"landed": p["landed"], "wall": p["wall"]}
+		"landed": p["landed"], "wall": p["wall"], "passed": p["passed"]}
 
 func play(o: Dictionary) -> void:
 	assert(phase == "pick")
