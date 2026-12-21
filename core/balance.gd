@@ -2,15 +2,15 @@ class_name Balance
 extends RefCounted
 ## Every number of the game in one place.
 
-const PLAYER_HP := 40
+const PLAYER_HP := 30
 const LEVEL_MAX_HP := 5
-const LEVEL_HEAL := 5
+const LEVEL_HEAL := 0
 const START_LAND_HEAL_PCT := 20
 const REST_HEAL_PCT := 30
 
-const ATTACK_BASE := 5
+const ATTACK_BASE := 7
 const ATTACK_PER_CHARGE := 5
-const ATTACK_UP_BASE := 8
+const ATTACK_UP_BASE := 10
 const DEFEND_BLOCK := 6
 const DEFEND_UP_BLOCK := 10
 const CHARGE_GAIN := 1
@@ -27,8 +27,8 @@ const PRIMED_KEEP := 1
 
 ## Hazards: built by enemies on plots. pass/land = damage.
 const HAZARDS := {
-	"spikes": {"name": "Spikes", "pass": 2, "land": 8},
-	"big_spikes": {"name": "Big Spikes", "pass": 3, "land": 12},
+	"spikes": {"name": "Spikes", "pass": 4, "land": 10},
+	"big_spikes": {"name": "Big Spikes", "pass": 5, "land": 14},
 	"rot": {"name": "Rot", "pass": 0, "land": 4},
 	"ooze": {"name": "Ooze", "pass": 0, "land": 0},
 	"wall": {"name": "Wall", "pass": 0, "land": 0},

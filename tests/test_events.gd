@@ -1,6 +1,10 @@
 extends RefCounted
 var t
 const H := preload("res://tests/helpers.gd")
+const P := Balance.PLAYER_HP
+var SP: Dictionary = Balance.HAZARDS["spikes"]
+var BS: Dictionary = Balance.HAZARDS["big_spikes"]
+var RT: Dictionary = Balance.HAZARDS["rot"]
 
 ## Fight where the event space sits on index `ev` and the next card is `card`.
 func _setup(card: String, ev: int, enemy: String = "Brute") -> Combat:
@@ -59,10 +63,10 @@ func test_deck_no_repeats() -> bool:
 
 func test_card_instead_of_space() -> bool:
 	var c := _setup("patch", 1)
-	c.run.hp = 30
+	c.run.hp = 20
 	_land_event(c, 0, 1)   # event sits on the Attack at 1
 	t.check(c.enemy_hp == c.enemy_max, "Attack did not happen")
-	t.check(c.run.hp == 36, "Patch healed 6")
+	t.check(c.run.hp == 20 + Balance.CARD_PATCH_HEAL, "Patch healed")
 	t.check(c.cards_drawn == 1 and c.cards_this_turn == ["patch"], "one card")
 	t.check(c.turns == 1, "enemy acted after the card")
 	return true
@@ -74,7 +78,7 @@ func test_advance_to_start() -> bool:
 	_land_event(c, 0, 3)
 	t.check(c.run.board.player_index() == 0, "at Start")
 	t.check(c.banked == 1 and c.run.level == 2, "level up")
-	t.check(c.run.hp == 20 - 2 + 5 + 9, "spikes pass 2, heal 5 + 9, got %d" % c.run.hp)
+	t.check(c.run.hp == 20 - SP["pass"] + Balance.LEVEL_HEAL + (P + Balance.LEVEL_MAX_HP) * Balance.START_LAND_HEAL_PCT / 100, "spikes pass, then level and Start heal, got %d" % c.run.hp)
 	return true
 
 func test_express() -> bool:
@@ -82,8 +86,8 @@ func test_express() -> bool:
 	H.put(c, 5, "spikes")
 	_land_event(c, 0, 2)
 	t.check(c.run.board.player_index() == 7, "on the next Attack (7)")
-	t.check(c.enemy_hp == 26 - 5, "Attack landed")
-	t.check(c.run.hp == 38, "forward card move passes the spikes")
+	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE, "Attack landed")
+	t.check(c.run.hp == P - SP["pass"], "forward card move passes the spikes")
 	return true
 
 func test_double_step() -> bool:
@@ -126,7 +130,7 @@ func test_go_back() -> bool:
 	H.put(c, 2, "spikes")
 	_land_event(c, 3, 4)
 	t.check(c.run.board.player_index() == 1, "back 3 to 1")
-	t.check(c.run.hp == 40 and c.enemy_hp == c.enemy_max, "nothing triggered")
+	t.check(c.run.hp == P and c.enemy_hp == c.enemy_max, "nothing triggered")
 	c = _setup("go_back", 2)
 	_land_event(c, 1, 2)
 	t.check(c.run.board.player_index() == 0, "stops at Start")
@@ -146,11 +150,11 @@ func test_teleport() -> bool:
 func test_draw_two() -> bool:
 	var c := H.fight()
 	c.run.event_deck = ["patch", "surge", "draw_two"]
-	c.run.hp = 30
+	c.run.hp = 20
 	_land_event(c, 0, 3)
 	t.check(c.cards_drawn == 3, "3 cards")
 	t.check(c.cards_this_turn == ["draw_two", "surge", "patch"], "order drawn: %s" % str(c.cards_this_turn))
-	t.check(c.run.charge == 2 and c.run.hp == 36, "both resolved")
+	t.check(c.run.charge == Balance.CARD_SURGE_CHARGE and c.run.hp == 20 + Balance.CARD_PATCH_HEAL, "both resolved")
 	return true
 
 func test_frenzy() -> bool:
@@ -176,6 +180,6 @@ func test_card_move_on_event_no_redraw() -> bool:
 	_land_event(c, 5, 7)   # the event sits on the only Attack: Express laps back onto it
 	t.check(b.player_index() == 7, "back on 7")
 	t.check(c.cards_drawn == 1, "no second draw")
-	t.check(c.enemy_hp == 26 - 5, "the Attack under it happened")
+	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE, "the Attack under it happened")
 	t.check(c.banked == 1, "lapped past Start")
 	return true

@@ -1,29 +1,33 @@
 extends RefCounted
 var t
 const H := preload("res://tests/helpers.gd")
+const P := Balance.PLAYER_HP
+var SP: Dictionary = Balance.HAZARDS["spikes"]
+var BS: Dictionary = Balance.HAZARDS["big_spikes"]
+var RT: Dictionary = Balance.HAZARDS["rot"]
 
 func test_spikes_pass_and_land() -> bool:
 	var c := H.fight()
 	H.put(c, 2, "spikes")
 	H.go(t, c, 3)   # passes 1, 2 (spikes), lands 3
-	t.check(c.run.hp == 38, "pass 2, hp %d" % c.run.hp)
-	t.check(c.dmg_pass == 2, "counted as pass damage")
+	t.check(c.run.hp == P - SP["pass"], "pass, hp %d" % c.run.hp)
+	t.check(c.dmg_pass == SP["pass"], "counted as pass damage")
 	c.run.block = 0   # the first move landed on Defend
 	H.at(c, 1)
 	H.go(t, c, 1)   # lands on 2
-	t.check(c.run.hp == 30, "land 8, hp %d" % c.run.hp)
-	t.check(c.dmg_land == 8, "counted as land damage")
+	t.check(c.run.hp == P - SP["pass"] - SP["land"], "land, hp %d" % c.run.hp)
+	t.check(c.dmg_land == SP["land"], "counted as land damage")
 	return true
 
 func test_big_spikes() -> bool:
 	var c := H.fight()
 	H.put(c, 2, "big_spikes")
 	H.go(t, c, 3)
-	t.check(c.run.hp == 37, "pass 3")
+	t.check(c.run.hp == P - BS["pass"], "pass")
 	c.run.block = 0   # the first move landed on Defend
 	H.at(c, 1)
 	H.go(t, c, 1)
-	t.check(c.run.hp == 25, "land 12")
+	t.check(c.run.hp == P - BS["pass"] - BS["land"], "land")
 	return true
 
 func test_rot() -> bool:
@@ -31,11 +35,11 @@ func test_rot() -> bool:
 	H.put(c, 2, "rot")
 	c.run.charge = 3
 	H.go(t, c, 3)
-	t.check(c.run.hp == 40 and c.run.charge == 3, "passing Rot does nothing")
+	t.check(c.run.hp == P and c.run.charge == 3, "passing Rot does nothing")
 	c.run.block = 0   # the first move landed on Defend
 	H.at(c, 1)
 	H.go(t, c, 1)
-	t.check(c.run.hp == 36 and c.run.charge == 0, "land: 4 damage and lose all Charge")
+	t.check(c.run.hp == P - RT["land"] and c.run.charge == 0, "land: damage and lose all Charge")
 	return true
 
 func test_ooze() -> bool:
@@ -43,10 +47,10 @@ func test_ooze() -> bool:
 	H.put(c, 2, "ooze")
 	c.run.charge = 3
 	H.go(t, c, 3)
-	t.check(c.run.hp == 40 and not c.ooze_next, "passing Ooze does nothing")
+	t.check(c.run.hp == P and not c.ooze_next, "passing Ooze does nothing")
 	H.at(c, 1)
 	H.go(t, c, 1)
-	t.check(c.run.hp == 40, "Ooze does no damage")
+	t.check(c.run.hp == P, "Ooze does no damage")
 	c.phase = "roll"
 	c.roll()
 	for o in c.options():
@@ -68,7 +72,7 @@ func test_wall_stops_move() -> bool:
 	H.go(t, c, 6)   # would land on 6; the Wall at 5 stops it
 	t.check(c.run.board.player_index() == 5, "stopped on the Wall, at %d" % c.run.board.player_index())
 	t.check(not c.hazards.has(wid), "Wall broke")
-	t.check(c.run.hp == 40, "Wall deals 0")
+	t.check(c.run.hp == P, "Wall deals 0")
 	var p := c.preview(6)
 	t.check(not p["wall"], "no wall any more")
 	# landing exactly on a Wall: same
@@ -90,7 +94,7 @@ func test_backward_never_triggers() -> bool:
 	c.move_index = 1
 	H.go(t, c, 1)   # land 4, shoved back to 2 (spikes)
 	t.check(c.run.board.player_index() == 2, "on the spikes plot")
-	t.check(c.run.hp == 40, "shove over/onto hazards does nothing")
+	t.check(c.run.hp == P, "shove over/onto hazards does nothing")
 	return true
 
 func test_preview_damage() -> bool:
@@ -98,10 +102,11 @@ func test_preview_damage() -> bool:
 	H.put(c, 2, "spikes")
 	H.put(c, 5, "big_spikes")
 	var p := c.preview(5)
-	t.check(p["pass"] == 2 and p["land"] == 12 and p["total"] == 14, "preview 2 + 12: %s" % str(p))
+	t.check(p["pass"] == SP["pass"] and p["land"] == BS["land"] and p["total"] == SP["pass"] + BS["land"], "preview: %s" % str(p))
 	c.run.block = 6
 	p = c.preview(5)
-	t.check(p["pass"] == 0 and p["land"] == 8, "Block counted in preview: %s" % str(p))
+	t.check(p["pass"] == maxi(0, SP["pass"] - 6), "Block counted in preview: %s" % str(p))
+	t.check(p["land"] == BS["land"] - maxi(0, 6 - SP["pass"]), "leftover Block on the landing: %s" % str(p))
 	return true
 
 func test_target_shown_before_acting() -> bool:
@@ -109,7 +114,7 @@ func test_target_shown_before_acting() -> bool:
 	t.check(c.target_id >= 0, "first intent has a target")
 	var ti := c.run.board.index_of(c.target_id)
 	t.check(c.run.board.is_plot(ti), "target is a plot")
-	t.check(c.intent_text() == "Spikes 2/8", "intent names it: %s" % c.intent_text())
+	t.check(c.intent_text() == "Spikes %d/%d" % [SP["pass"], SP["land"]], "intent names it: %s" % c.intent_text())
 	c.target_id = c.run.board.id_at(9)
 	H.go(t, c, 1, 0, false)   # lands on 1
 	t.check(c.hazards.has(c.run.board.id_at(9)), "built on the shown plot")
@@ -154,14 +159,16 @@ func test_strengthen_when_full() -> bool:
 	var tid := c.target_id
 	H.go(t, c, 1, 0, false)
 	t.check(c.hazards.size() == 7, "no new hazard")
-	t.check(c.hazards[tid]["pass"] == 3 and c.hazards[tid]["land"] == 11, "+1/+3: %s" % str(c.hazards[tid]))
+	t.check(c.hazards[tid]["pass"] == SP["pass"] + Balance.STRENGTHEN_PASS and c.hazards[tid]["land"] == SP["land"] + Balance.STRENGTHEN_LAND, "strengthened: %s" % str(c.hazards[tid]))
 	# a plot that already holds a hazard is strengthened even when others are free
 	c = H.fight(4, "Slime")
 	var id9 := H.put(c, 9, "spikes")
 	c.target_id = id9
 	H.go(t, c, 1, 0, false)
-	t.check(c.hazards.size() == 1 and c.hazards[id9]["land"] == 11, "strengthened the target")
-	t.check(Enemies.hazard_label(c.hazards[id9]) == "Spikes 3/11", "label shows new numbers")
+	var np: int = SP["pass"] + Balance.STRENGTHEN_PASS
+	var nl: int = SP["land"] + Balance.STRENGTHEN_LAND
+	t.check(c.hazards.size() == 1 and c.hazards[id9]["land"] == nl, "strengthened the target")
+	t.check(Enemies.hazard_label(c.hazards[id9]) == "Spikes %d/%d" % [np, nl], "label shows new numbers")
 	return true
 
 func test_no_plots_build_fizzles() -> bool:

@@ -11,7 +11,7 @@ const DATA := {
 	"Brute": {"hp": 26, "moves": [["windup"], ["build", "big_spikes"]]},
 	"Hexer": {"hp": 20, "moves": [["build", "spikes"], ["build", "rot"]]},
 	"Shover": {"hp": 22, "moves": [["build", "spikes"], ["shove"]]},
-	"Warden": {"hp": 70, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
+	"Warden": {"hp": 40, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
 
 static func max_hp(name: String, cleared: int) -> int:
