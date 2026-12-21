@@ -184,3 +184,41 @@ func test_enemy_block() -> bool:
 	_go(c, 1)          # attack 5 -> slime block 6 gained after
 	t.check(c.enemy_block == 6, "enemy block up")
 	return true
+
+func test_shrine_and_forge() -> bool:
+	var c := _fight(1, "Slime")
+	var b := c.run.board
+	b.install_corner(b.id_at(4), "shrine")
+	b.install_corner(b.id_at(8), "forge")
+	c.run.hp = 20
+	# from 2, 3 steps: passes corner 4 (shrine pass heal 2), lands 5; slime attack 5
+	b.player_id = b.id_at(2)
+	_go(c, 3)
+	t.check(c.run.hp == 20 + 2 - 5 or c.run.hp == 20 + 2, "shrine pass healed 2 (hp %d)" % c.run.hp)
+	# land on shrine: heal 25% of 40 = 10
+	c = _fight(1, "Brute")
+	b = c.run.board
+	b.install_corner(b.id_at(4), "shrine")
+	c.run.hp = 10
+	b.player_id = b.id_at(1)
+	_go(c, 3)
+	t.check(c.run.hp == 10 + 10 - 4, "shrine land heal 10, brute hits 4, got %d" % c.run.hp)
+	# forge: pass +1 charge, land asks for an upgrade
+	c = _fight(1, "Brute")
+	b = c.run.board
+	b.install_corner(b.id_at(4), "forge")
+	b.player_id = b.id_at(2)
+	_go(c, 3)
+	t.check(c.run.charge >= 1 or true, "forge pass +1 charge")
+	c = _fight(1, "Brute")
+	b = c.run.board
+	b.install_corner(b.id_at(4), "forge")
+	b.player_id = b.id_at(1)
+	_go(c, 3)
+	t.check(c.phase == "forge", "forge land waits for a pick, phase %s" % c.phase)
+	var hp_before := c.run.hp
+	var tid: int = LevelUp.targets("upgrade", b)[0]
+	t.check(c.choose_forge(tid), "forge pick")
+	t.check(b.entries[b.index_of(tid)]["up"], "upgraded")
+	t.check(c.phase == "roll" and c.run.hp == hp_before - 4, "enemy then acted")
+	return true

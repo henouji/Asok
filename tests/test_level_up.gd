@@ -51,3 +51,17 @@ func test_upgrade_apply() -> bool:
 	t.check(LevelUp.apply("upgrade", b, id), "ok")
 	t.check(not LevelUp.apply("upgrade", b, id), "no second")
 	return true
+
+func test_corner_rewards() -> bool:
+	var b := Board.new()
+	t.check(LevelUp.usable("corner_shrine", b), "usable with empty corners")
+	var tg := LevelUp.targets("corner_shrine", b)
+	t.check(tg.size() == 3, "3 empty corners")
+	t.check(LevelUp.apply("corner_shrine", b, tg[0]), "installed")
+	t.check(b.entries[b.index_of(tg[0])]["type"] == "shrine", "is shrine")
+	t.check(not LevelUp.apply("corner_forge", b, tg[0]), "slot taken")
+	t.check(not LevelUp.apply("corner_forge", b, b.id_at(0)), "not on Start")
+	LevelUp.apply("corner_forge", b, tg[1])
+	LevelUp.apply("corner_forge", b, tg[2])
+	t.check(not LevelUp.usable("corner_forge", b), "no empty slots left, not offered")
+	return true

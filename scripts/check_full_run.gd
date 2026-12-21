@@ -50,6 +50,8 @@ func _pick_target(c: Combat, rw: String) -> int:
 				var e: Dictionary = b.entries[b.index_of(id)]
 				if e["type"] == "C" and b.counts()["C"] > 2 and not c.rot.has(id): return id
 			return tg[0]
+		"corner_forge", "corner_shrine":
+			return tg[0]
 		"upgrade":
 			for id in tg:
 				if b.entries[b.index_of(id)]["type"] == "A": return id
@@ -59,7 +61,7 @@ func _pick_target(c: Combat, rw: String) -> int:
 			return tg[(tg.size() / 2) % tg.size()]
 
 func _pick_reward(c: Combat) -> String:
-	var order := ["upgrade", "add_A", "add_D", "remove", "add_C"]
+	var order := ["corner_forge", "upgrade", "corner_shrine", "add_A", "add_D", "remove", "add_C"]
 	for o in order:
 		if o in c.offer: return o
 	return c.offer[0]

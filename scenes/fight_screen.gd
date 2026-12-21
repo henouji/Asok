@@ -197,6 +197,7 @@ func _place_hint() -> String:
 	match chosen:
 		"remove": return "Click a green space to REMOVE it."
 		"upgrade": return "Click a green space to UPGRADE it (+)."
+		"corner_shrine", "corner_forge": return "Click a green empty corner to install it.\nShrine: pass heal 2, land heal 25%.\nForge: pass +1 Charge, land = upgrade a space."
 	return "Click a green space: the new space goes right after it."
 
 func _draw_status() -> void:

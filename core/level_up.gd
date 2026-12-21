@@ -2,7 +2,7 @@ class_name LevelUp
 extends RefCounted
 ## Level-up rewards: add_A add_D add_C upgrade remove.
 
-const ALL := ["add_A", "add_D", "add_C", "upgrade", "remove"]
+const ALL := ["add_A", "add_D", "add_C", "upgrade", "remove", "corner_shrine", "corner_forge"]
 
 static func label(r: String) -> String:
 	match r:
@@ -11,6 +11,8 @@ static func label(r: String) -> String:
 		"add_C": return "Add Charge"
 		"upgrade": return "Upgrade a space"
 		"remove": return "Remove a space"
+		"corner_shrine": return "Corner: Shrine"
+		"corner_forge": return "Corner: Forge"
 	return r
 
 ## Ids of entries that may be clicked for this reward.
@@ -21,6 +23,7 @@ static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 		match r:
 			"upgrade": ok = board.can_upgrade(e["id"])
 			"remove": ok = board.can_remove(e["id"], protected_id)
+			"corner_shrine", "corner_forge": ok = e["corner"] and e["type"] == "empty"
 			_: ok = true  # add: after any entry
 		if ok:
 			out.append(e["id"])
@@ -51,4 +54,6 @@ static func apply(r: String, board: Board, target_id: int, protected_id: int = -
 		"add_C": return board.insert_after(target_id, "C") >= 0
 		"upgrade": return board.upgrade(target_id)
 		"remove": return board.remove(target_id, protected_id)
+		"corner_shrine": return board.install_corner(target_id, "shrine")
+		"corner_forge": return board.install_corner(target_id, "forge")
 	return false

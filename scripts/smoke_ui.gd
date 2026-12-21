@@ -27,7 +27,11 @@ func _run() -> void:
 				"fight":
 					var c: Combat = r.combat
 					if c.phase == "roll": s._on_roll()
-					elif c.phase == "pick": c.play(c.options()[0]); main.refresh()
+					elif c.phase == "pick":
+						var pick: Dictionary = c.options()[0]
+						for o in c.options():
+							if r.board.entry(o["target"])["type"] == "A": pick = o
+						c.play(pick); main.refresh()
 					elif c.phase == "levelup":
 						var rw: String = c.offer[0]
 						s._on_card(rw)
