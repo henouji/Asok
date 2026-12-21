@@ -11,7 +11,7 @@ func refresh() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
+	Pnt.rect(self, Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
 	UI.text_c(self, "REST", Vector2(640, 160), 56, UI.GOOD)
 	UI.text_c(self, run.message, Vector2(640, 280), 28)
 	UI.text_c(self, "HP %d / %d" % [run.hp, run.max_hp], Vector2(640, 340), 24, UI.DIM)

@@ -15,33 +15,31 @@ const GOOD := Color(0.4, 0.9, 0.5)
 
 static func text(ci: CanvasItem, s: String, pos: Vector2, size: int = 18, col: Color = TEXT) -> void:
 	var f := ThemeDB.fallback_font
-	ci.draw_string(f, pos + Vector2(0, f.get_ascent(size)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	Pnt.string(ci, f, pos + Vector2(0, f.get_ascent(size)), s, size, col)
 
 static func text_c(ci: CanvasItem, s: String, center: Vector2, size: int = 18, col: Color = TEXT) -> void:
 	var f := ThemeDB.fallback_font
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var h := f.get_height(size)
-	ci.draw_string(f, Vector2(center.x - w / 2.0, center.y - h / 2.0 + f.get_ascent(size)), s,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	Pnt.string(ci, f, Vector2(center.x - w / 2.0, center.y - h / 2.0 + f.get_ascent(size)), s, size, col)
 
 static func wrapped(ci: CanvasItem, s: String, rect: Rect2, size: int = 18, col: Color = TEXT) -> void:
 	var f := ThemeDB.fallback_font
-	ci.draw_multiline_string(f, rect.position + Vector2(0, f.get_ascent(size)), s,
-		HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, size, -1, col)
+	Pnt.mstring(ci, f, rect.position + Vector2(0, f.get_ascent(size)), s, rect.size.x, size, col)
 
 static func bar(ci: CanvasItem, rect: Rect2, frac: float, col: Color, label: String) -> void:
-	ci.draw_rect(rect, Color(0.07, 0.07, 0.09))
-	ci.draw_rect(Rect2(rect.position, Vector2(rect.size.x * clampf(frac, 0, 1), rect.size.y)), col)
-	ci.draw_rect(rect, DIM, false, 1.0)
+	Pnt.rect(ci, rect, Color(0.07, 0.07, 0.09))
+	Pnt.rect(ci, Rect2(rect.position, Vector2(rect.size.x * clampf(frac, 0, 1), rect.size.y)), col)
+	Pnt.rect(ci, rect, DIM, false, 1.0)
 	text_c(ci, label, rect.get_center(), 15)
 
 static func pips(ci: CanvasItem, pos: Vector2, have: int, cap: int) -> void:
 	for i in cap:
 		var c := pos + Vector2(i * 28 + 10, 10)
 		if i < have:
-			ci.draw_circle(c, 10, COL_C)
+			Pnt.circle(ci, c, 10, COL_C)
 		else:
-			ci.draw_arc(c, 10, 0, TAU, 20, DIM, 2.0)
+			Pnt.arc(ci, c, 10, 0, TAU, 20, DIM, 2.0)
 
 static func button(parent: Control, label: String, rect: Rect2, cb: Callable) -> Button:
 	var b := Button.new()

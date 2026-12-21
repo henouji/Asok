@@ -9,7 +9,7 @@ func refresh() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
+	Pnt.rect(self, Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
 	var won := run.phase == "victory"
 	UI.text_c(self, "VICTORY" if won else "DEFEAT", Vector2(640, 140), 72, UI.GOOD if won else UI.COL_A)
 	var sub := "The Warden is dead." if won else "Killed by %s." % run.death_enemy

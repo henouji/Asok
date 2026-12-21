@@ -17,9 +17,9 @@ func _go() -> void:
 	main.start_run(field.text)
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
-	UI.text_c(self, "ASOK", Vector2(640, 130), 72)
-	UI.text_c(self, "your board is your deck", Vector2(640, 200), 24, UI.DIM)
-	UI.wrapped(self, "Roll two dice, pick one, and move around the ring. The space you land on is your action. Every lap past Start is a level up: add, upgrade or remove spaces. Beat the Warden.",
-		Rect2(340, 235, 600, 90), 18, UI.TEXT)
+	Pnt.rect(self, Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
+	UI.text_c(self, "ASOK", Vector2(640, 105), 72)
+	UI.text_c(self, "your board is your deck", Vector2(640, 172), 24, UI.DIM)
+	UI.wrapped(self, "Roll two dice, pick one, and move around the ring. The space you land on is your action. Enemies build hazards on the empty plots: passing one hurts a little, landing on it hurts a lot. Every lap past Start banks a level; pick the rewards after the fight. Beat the Warden.",
+		Rect2(330, 205, 620, 110), 17, UI.TEXT)
 	UI.text_c(self, "Seed (number)", Vector2(640, 345), 16, UI.DIM)

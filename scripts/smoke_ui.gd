@@ -32,10 +32,16 @@ func _run() -> void:
 						for o in c.options():
 							if r.board.entry(o["target"])["type"] == "A": pick = o
 						c.play(pick); main.refresh()
-					elif c.phase == "levelup":
+					elif c.phase == "reward":
 						var rw: String = c.offer[0]
 						s._on_card(rw)
-						c.choose_reward(rw, LevelUp.targets(rw, r.board, r.board.player_id)[0]); main.refresh()
+						var tid: int = LevelUp.targets(rw, r.board, r.board.player_id)[0]
+						# click the target the way the mouse would
+						var ev := InputEventMouseButton.new()
+						ev.pressed = true
+						ev.button_index = MOUSE_BUTTON_LEFT
+						ev.position = s.pos[r.board.index_of(tid)]
+						s._gui_input(ev)
 					elif c.phase == "forge":
 						c.choose_forge(LevelUp.targets("upgrade", r.board)[0]); main.refresh()
 					else: s._on_continue()
