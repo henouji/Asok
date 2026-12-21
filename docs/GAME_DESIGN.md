@@ -154,7 +154,7 @@ Decided:
 - **Side sets.** A side that holds enough spaces of one type gets a bonus for that side.
   The details wait until after the next playtest.
 
-Exact rules and first numbers for the next build: `docs/pending/002-hazard-board.md`.
+Exact rules and first numbers for the next build: `docs/done/002-hazard-board.md` (report: `docs/reports/002-report.md`).
 
 ## Open questions
 
