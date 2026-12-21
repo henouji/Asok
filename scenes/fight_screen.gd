@@ -153,10 +153,10 @@ func _draw_board() -> void:
 		draw_rect(r, _space_color(e))
 		var label := ""
 		if e["corner"]:
-			label = "START" if e["type"] == "start" else ("-" if e["type"] == "empty" else Board.CORNERS[e["type"]]["name"].substr(0, 5))
+			label = "START" if e["type"] == "start" else ("-" if e["type"] == "empty" else Board.CORNERS[e["type"]]["name"].to_upper())
 		else:
 			label = e["type"] + ("+" if e["up"] else "")
-		UI.text_c(self, label, pos[i], 20 if not e["corner"] else 13, Color.WHITE)
+		UI.text_c(self, label, pos[i], 20 if not e["corner"] else 12, Color.WHITE)
 		if e["up"]:
 			draw_rect(r, UI.GOLD, false, 3.0)
 		if c.rot.has(e["id"]):

@@ -86,4 +86,18 @@ func _run() -> void:
 	main.run.phase = "defeat"
 	main.refresh()
 	await _shot("08-defeat")
+	# Part 3: placing a corner piece, with a Shrine and a Forge already installed
+	c = _fight_run(11, "Slime")
+	var bd: Board = main.run.board
+	bd.install_corner(bd.id_at(4), "shrine")
+	bd.player_id = bd.id_at(14)
+	c.dice = [3, 5]
+	c.phase = "pick"
+	c.play(c.options()[0])
+	main.refresh()
+	if "corner_forge" in c.offer:
+		main.screen._on_card("corner_forge")
+	elif "corner_shrine" in c.offer:
+		main.screen._on_card("corner_shrine")
+	await _shot("09-corner-piece")
 	quit(0)
