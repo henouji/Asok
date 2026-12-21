@@ -1,0 +1,45 @@
+extends RefCounted
+var t
+
+func _play(seed_in: int) -> String:
+	var r := RunState.new(seed_in)
+	var sig := ""
+	var guard := 0
+	while r.phase != "victory" and r.phase != "defeat" and guard < 5000:
+		guard += 1
+		match r.phase:
+			"map":
+				r.map_roll()
+				r.map_move(r.map_dice[0])
+			"rest":
+				r.continue_after_rest()
+			"fight":
+				var c := r.combat
+				if c.phase == "roll":
+					c.roll()
+				elif c.phase == "pick":
+					c.play(c.options()[0])
+				elif c.phase == "levelup":
+					var rw: String = c.offer[0]
+					c.choose_reward(rw, LevelUp.targets(rw, r.board, r.board.player_id)[0])
+				elif c.phase == "forge":
+					c.choose_forge(LevelUp.targets("upgrade", r.board)[0])
+				else:
+					r.finish_fight()
+				if c.turns > 300:
+					c.run.hp = 0
+					c.phase = "lost"
+	sig = "%s|%d|%d|%d|%d" % [r.phase, r.hp, r.turns, r.level, r.board.size()]
+	return sig
+
+func test_same_seed_same_run() -> bool:
+	for s in [1, 42, 777]:
+		t.check(_play(s) == _play(s), "seed %d repeats" % s)
+	return true
+
+func test_different_seeds_differ() -> bool:
+	var seen := {}
+	for s in range(1, 8):
+		seen[_play(s)] = true
+	t.check(seen.size() > 1, "different seeds give different runs")
+	return true
