@@ -19,7 +19,7 @@ func _play(seed_in: int) -> String:
 					c.roll()
 				elif c.phase == "pick":
 					c.play(c.options()[0])
-				elif c.phase == "levelup":
+				elif c.phase == "reward":
 					var rw: String = c.offer[0]
 					c.choose_reward(rw, LevelUp.targets(rw, r.board, r.board.player_id)[0])
 				elif c.phase == "forge":
@@ -29,7 +29,10 @@ func _play(seed_in: int) -> String:
 				if c.turns > 300:
 					c.run.hp = 0
 					c.phase = "lost"
-	sig = "%s|%d|%d|%d|%d" % [r.phase, r.hp, r.turns, r.level, r.board.size()]
+	var b := ""
+	for e in r.board.entries:
+		b += e["type"] + ("+" if e["up"] else "")
+	sig = "%s|%d|%d|%d|%s|%s" % [r.phase, r.hp, r.turns, r.level, b, str(r.event_deck)]
 	return sig
 
 func test_same_seed_same_run() -> bool:

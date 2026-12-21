@@ -1,8 +1,8 @@
 class_name Board
 extends RefCounted
-## The fight ring. entries[0] is Start; then side0 spaces, corner, side1 ... Each entry:
-## {id:int, corner:bool, type:String, up:bool}. type: "A","D","C" for spaces; corner piece
-## name ("start","empty",...) for corners. Corner pieces are DATA in CORNERS.
+## The fight ring. entries[0] is Start; then side0 entries, corner, side1 ... Each entry:
+## {id:int, corner:bool, type:String, up:bool}. type: "A","D","C" for spaces, "P" for an
+## empty plot; corner piece name ("start","empty",...) for corners. Corner pieces are DATA in CORNERS.
 
 const CORNERS := {
 	"start": {"name": "Start", "pass": "level_up", "land": "level_up_heal"},
@@ -10,6 +10,7 @@ const CORNERS := {
 	"shrine": {"name": "Shrine", "pass": "heal_2", "land": "heal_25pct"},
 	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
 }
+const SPACE_TYPES := ["A", "D", "C"]
 
 var entries: Array = []
 var player_id: int = 0
@@ -21,7 +22,7 @@ func _init() -> void:
 		if side > 0:
 			_add(true, "empty")
 		for ch in Balance.START_SIDES[side]:
-			_add(false, ch)
+			_add(false, "P" if ch == "." else ch)
 	player_id = entries[0]["id"]
 
 func _add(corner: bool, type: String) -> int:
@@ -33,6 +34,7 @@ func _add(corner: bool, type: String) -> int:
 func size() -> int:
 	return entries.size()
 
+## Ordinary entries (spaces and plots). MIN_SPACES counts these.
 func space_count() -> int:
 	var n := 0
 	for e in entries:
@@ -50,39 +52,82 @@ func player_index() -> int:
 	return index_of(player_id)
 
 func entry(i: int) -> Dictionary:
-	return entries[i % entries.size()]
+	return entries[posmod(i, entries.size())]
 
 func id_at(i: int) -> int:
 	return entry(i)["id"]
 
-## Move forward `steps` (>=1) from index. Returns {passed:[indices of corners passed],
-## landed:index}. Passing = steps before the last one.
+func is_plot(i: int) -> bool:
+	var e := entry(i)
+	return not e["corner"] and e["type"] == "P"
+
+func plot_ids() -> Array:
+	var r: Array = []
+	for e in entries:
+		if not e["corner"] and e["type"] == "P":
+			r.append(e["id"])
+	return r
+
+## Move forward `steps` (>=1) from index. passed = every index moved over (not the landing).
 func forward(from: int, steps: int) -> Dictionary:
 	var passed: Array = []
 	var n := entries.size()
 	for k in range(1, steps):
-		var i := (from + k) % n
-		if entries[i]["corner"]:
-			passed.append(i)
+		passed.append((from + k) % n)
 	return {"passed": passed, "landed": (from + steps) % n}
 
-## Move backwards, never triggers corners, stops at Start (index 0). Returns new index.
+## Move backwards, never triggers anything, stops at Start (index 0). Returns new index.
 func back_target(from: int, steps: int) -> int:
 	return maxi(from - steps, 0)
 
 func corner_data(i: int) -> Dictionary:
-	return CORNERS[entries[i]["type"]]
+	return CORNERS[entry(i)["type"]]
+
+## An Attack directly after a Charge space (in the direction of movement) is primed.
+func primed(i: int) -> bool:
+	var e := entry(i)
+	if e["corner"] or e["type"] != "A":
+		return false
+	var prev := entry(i - 1)
+	return not prev["corner"] and prev["type"] == "C"
+
+## Indices of the side (entries between two corners) that holds index i. [] for a corner.
+func side_indices(i: int) -> Array:
+	i = posmod(i, entries.size())
+	if entries[i]["corner"]:
+		return []
+	var a := i
+	while not entries[a]["corner"]:
+		a -= 1
+	var out: Array = []
+	var j := a + 1
+	while j < entries.size() and not entries[j]["corner"]:
+		out.append(j)
+		j += 1
+	return out
 
 # ---- editing: all keep the player on the same space, via ids ----
 
+## Insert a space ("A","D","C") or an empty plot ("P") after entry `id`.
 func insert_after(id: int, type: String) -> int:
 	var i := index_of(id)
-	if i < 0 or not (type in ["A", "D", "C"]):
+	if i < 0 or not (type in ["A", "D", "C", "P"]):
 		return -1
 	var e := {"id": _next_id, "corner": false, "type": type, "up": false}
 	_next_id += 1
 	entries.insert(i + 1, e)
 	return e["id"]
+
+func can_fill(id: int) -> bool:
+	var i := index_of(id)
+	return i >= 0 and is_plot(i)
+
+## Turn a plot into a space of `type`.
+func fill(id: int, type: String) -> bool:
+	if not can_fill(id) or not (type in SPACE_TYPES):
+		return false
+	entries[index_of(id)]["type"] = type
+	return true
 
 func can_remove(id: int, protected_id: int = -1) -> bool:
 	var i := index_of(id)
@@ -100,7 +145,8 @@ func remove(id: int, protected_id: int = -1) -> bool:
 
 func can_upgrade(id: int) -> bool:
 	var i := index_of(id)
-	return i >= 0 and not entries[i]["corner"] and not entries[i]["up"]
+	return i >= 0 and not entries[i]["corner"] and entries[i]["type"] in SPACE_TYPES \
+		and not entries[i]["up"]
 
 func upgrade(id: int) -> bool:
 	if not can_upgrade(id):
@@ -123,7 +169,7 @@ func empty_corner_ids() -> Array:
 	return r
 
 func counts() -> Dictionary:
-	var c := {"A": 0, "D": 0, "C": 0}
+	var c := {"A": 0, "D": 0, "C": 0, "P": 0}
 	for e in entries:
 		if not e["corner"]:
 			c[e["type"]] += 1

@@ -16,40 +16,49 @@ func test_offer_three_distinct_usable() -> bool:
 	return true
 
 func test_unusable_not_offered() -> bool:
+	var rng := RandomNumberGenerator.new()
 	var b := Board.new()
 	for e in b.entries:
-		if not e["corner"]: e["up"] = true
-	var rng := RandomNumberGenerator.new()
+		if not e["corner"] and e["type"] != "P": e["up"] = true
 	for i in 10:
 		t.check(not ("upgrade" in LevelUp.offer(b, rng)), "no upgrade when all upgraded")
 	var b2 := Board.new()
-	for i in 4:
+	for i in 12:
 		for e in b2.entries:
 			if b2.remove(e["id"]): break
 	for i in 10:
-		t.check(not ("remove" in LevelUp.offer(b2, rng)), "no remove at 8 spaces")
+		t.check(not ("demolish" in LevelUp.offer(b2, rng)), "no demolish at 8")
+	var b3 := Board.new()
+	for id in b3.plot_ids():
+		b3.fill(id, "A")
+	for i in 20:
+		var o := LevelUp.offer(b3, rng)
+		t.check(not ("fill_A" in o or "fill_D" in o or "fill_C" in o), "no fill without plots")
 	return true
 
-func test_apply_insert_after_clicked() -> bool:
+func test_fill_and_expand() -> bool:
 	var b := Board.new()
-	var click := b.id_at(3)
-	t.check(LevelUp.apply("add_D", b, click), "applied")
-	t.check(b.entries[4]["type"] == "D", "right after clicked")
-	t.check(b.space_count() == 13, "grew")
+	t.check(not LevelUp.apply("fill_D", b, b.id_at(1)), "fill needs a plot")
+	t.check(LevelUp.apply("fill_D", b, b.id_at(2)), "fill a plot")
+	t.check(b.entries[2]["type"] == "D", "plot is now Defend")
+	t.check(LevelUp.apply("expand", b, b.id_at(3)), "expand")
+	t.check(b.entries[4]["type"] == "P" and b.space_count() == 21, "new plot right after clicked")
 	return true
 
 func test_pending_landing_protected() -> bool:
 	var b := Board.new()
 	var land := b.id_at(5)
-	t.check(not LevelUp.apply("remove", b, land, land), "protected")
-	t.check(not (land in LevelUp.targets("remove", b, land)), "not highlighted")
+	t.check(not LevelUp.apply("demolish", b, land, land), "protected")
+	t.check(not (land in LevelUp.targets("demolish", b, land)), "not highlighted")
+	t.check(LevelUp.apply("demolish", b, b.id_at(2), land), "demolish a plot")
 	return true
 
 func test_upgrade_apply() -> bool:
 	var b := Board.new()
-	var id := b.id_at(2)
+	var id := b.id_at(3)
 	t.check(LevelUp.apply("upgrade", b, id), "ok")
 	t.check(not LevelUp.apply("upgrade", b, id), "no second")
+	t.check(not LevelUp.apply("upgrade", b, b.id_at(2)), "not a plot")
 	return true
 
 func test_corner_rewards() -> bool:

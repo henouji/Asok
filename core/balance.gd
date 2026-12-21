@@ -18,14 +18,38 @@ const CHARGE_UP_GAIN := 2
 const CHARGE_CAP := 3
 const NUDGE_COST := 1
 
-const ROT_DAMAGE := 2
+## Pass effects of upgraded spaces (plain spaces have none).
+const ATTACK_UP_PASS_DAMAGE := 2
+const DEFEND_UP_PASS_BLOCK := 2
+const CHARGE_UP_PASS_GAIN := 1
+## A Primed Attack (an Attack right after a Charge space) keeps this much Charge.
+const PRIMED_KEEP := 1
+
+## Hazards: built by enemies on plots. pass/land = damage.
+const HAZARDS := {
+	"spikes": {"name": "Spikes", "pass": 2, "land": 8},
+	"big_spikes": {"name": "Big Spikes", "pass": 3, "land": 12},
+	"rot": {"name": "Rot", "pass": 0, "land": 4},
+	"ooze": {"name": "Ooze", "pass": 0, "land": 0},
+	"wall": {"name": "Wall", "pass": 0, "land": 0},
+}
+## When every plot is taken the enemy strengthens a hazard instead.
+const STRENGTHEN_PASS := 1
+const STRENGTHEN_LAND := 3
+
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
 const ENEMY_HP_PER_CLEAR_PCT := 10
 
+## Event cards
+const CARD_SURGE_CHARGE := 2
+const CARD_PATCH_HEAL := 6
+const CARD_BACK_STEPS := 3
+const CARD_DRAW_MORE := 2
+
 const MIN_SPACES := 8
-## Start layout, per side, A=Attack D=Defend C=Charge (5 A, 4 D, 3 C)
-const START_SIDES := ["ADC", "ADA", "CDA", "ADC"]
+## Start layout, per side: A=Attack D=Defend C=Charge .=plot (6 A, 4 D, 3 C, 7 plots)
+const START_SIDES := ["A.DC.", "AD.A.", ".CAD.", "A.DCA"]
 
 const MAP_FIGHTS := 6
 const MAP_RESTS := 2

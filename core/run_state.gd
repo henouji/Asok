@@ -22,6 +22,7 @@ var bag: Array = []
 var last_enemy: String = ""
 var death_enemy: String = ""
 var death_fight: int = 0
+var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
 func _init(seed_in: int = 0) -> void:
 	seed_value = seed_in
@@ -48,6 +49,17 @@ func hurt(n: int) -> Array:
 	block -= soaked
 	hp -= n - soaked
 	return [n - soaked, soaked]
+
+## Draw the next event card (no repeats until the deck runs out, then reshuffle).
+func draw_card() -> String:
+	if event_deck.is_empty():
+		event_deck = EventCards.DECK.duplicate()
+		for i in range(event_deck.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var t = event_deck[i]
+			event_deck[i] = event_deck[j]
+			event_deck[j] = t
+	return event_deck.pop_back()
 
 # ---- map ----
 func map_roll() -> Array:
@@ -100,9 +112,14 @@ func _after_clear() -> void:
 	else:
 		phase = "map"
 
-## Call when combat.phase is "won" or "lost".
+## Call when combat.phase is "won" or "lost". After a won normal fight with banked levels it
+## first switches the combat to "reward"; call again once the rewards are picked.
 func finish_fight() -> void:
 	var c := combat
+	if c.phase == "reward":
+		return
+	if c.phase == "won" and not c.is_boss and hp > 0 and c.begin_rewards():
+		return
 	charge = 0
 	block = 0
 	if c.phase == "lost" or hp <= 0:

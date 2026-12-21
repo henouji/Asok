@@ -1,17 +1,17 @@
 class_name Enemies
 extends RefCounted
-## The five enemies. Moves repeat in order. Move types:
-## attack(v) windup block(v) rot shove lock block_rot(v)
+## The five enemies. Moves repeat in order. They never attack directly; they build on the board.
+## Move types: ["build", hazard_kind]  ["windup"]  ["shove"]  ["lock"]
 
 const NORMAL := ["Slime", "Brute", "Hexer", "Shover"]
 const BOSS := "Warden"
 
 const DATA := {
-	"Slime": {"hp": 18, "moves": [["attack", 5], ["attack", 5], ["block", 6]]},
-	"Brute": {"hp": 26, "moves": [["attack", 4], ["windup", 0], ["attack", 14]]},
-	"Hexer": {"hp": 20, "moves": [["attack", 4], ["rot", 0]]},
-	"Shover": {"hp": 22, "moves": [["attack", 6], ["shove", 0]]},
-	"Warden": {"hp": 70, "moves": [["attack", 8], ["lock", 0], ["attack", 12], ["block_rot", 10]]},
+	"Slime": {"hp": 18, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
+	"Brute": {"hp": 26, "moves": [["windup"], ["build", "big_spikes"]]},
+	"Hexer": {"hp": 20, "moves": [["build", "spikes"], ["build", "rot"]]},
+	"Shover": {"hp": 22, "moves": [["build", "spikes"], ["shove"]]},
+	"Warden": {"hp": 70, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
 
 static func max_hp(name: String, cleared: int) -> int:
@@ -22,13 +22,16 @@ static func move(name: String, index: int) -> Array:
 	var m: Array = DATA[name]["moves"]
 	return m[index % m.size()]
 
-static func describe(mv: Array) -> String:
-	match mv[0]:
-		"attack": return "Attack %d" % mv[1]
-		"windup": return "Wind-up (nothing)"
-		"block": return "Block %d" % mv[1]
-		"rot": return "Rot a space"
-		"shove": return "Shove you back %d" % Balance.SHOVE_STEPS
-		"lock": return "Lock a space"
-		"block_rot": return "Block %d + Rot" % mv[1]
-	return "?"
+## "Spikes 2/8" style label of a hazard dictionary {kind, pass, land}.
+static func hazard_label(h: Dictionary) -> String:
+	var nm: String = Balance.HAZARDS[h["kind"]]["name"]
+	match h["kind"]:
+		"wall":
+			return nm if h["land"] == 0 else "%s %d" % [nm, h["land"]]
+		"ooze":
+			return nm if h["pass"] == 0 and h["land"] == 0 else "%s %d/%d" % [nm, h["pass"], h["land"]]
+	return "%s %d/%d" % [nm, h["pass"], h["land"]]
+
+static func new_hazard(kind: String) -> Dictionary:
+	var d: Dictionary = Balance.HAZARDS[kind]
+	return {"kind": kind, "pass": d["pass"], "land": d["land"]}

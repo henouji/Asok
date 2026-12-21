@@ -1,16 +1,18 @@
 class_name LevelUp
 extends RefCounted
-## Level-up rewards: add_A add_D add_C upgrade remove.
+## Level-up rewards, picked after a won fight (one per banked level).
 
-const ALL := ["add_A", "add_D", "add_C", "upgrade", "remove", "corner_shrine", "corner_forge"]
+const ALL := ["fill_A", "fill_D", "fill_C", "upgrade", "expand", "demolish",
+	"corner_shrine", "corner_forge"]
 
 static func label(r: String) -> String:
 	match r:
-		"add_A": return "Add Attack"
-		"add_D": return "Add Defend"
-		"add_C": return "Add Charge"
+		"fill_A": return "Fill a plot: Attack"
+		"fill_D": return "Fill a plot: Defend"
+		"fill_C": return "Fill a plot: Charge"
 		"upgrade": return "Upgrade a space"
-		"remove": return "Remove a space"
+		"expand": return "Expand (new plot)"
+		"demolish": return "Demolish a space"
 		"corner_shrine": return "Corner: Shrine"
 		"corner_forge": return "Corner: Forge"
 	return r
@@ -21,10 +23,11 @@ static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 	for e in board.entries:
 		var ok := false
 		match r:
+			"fill_A", "fill_D", "fill_C": ok = board.can_fill(e["id"])
 			"upgrade": ok = board.can_upgrade(e["id"])
-			"remove": ok = board.can_remove(e["id"], protected_id)
+			"demolish": ok = board.can_remove(e["id"], protected_id)
 			"corner_shrine", "corner_forge": ok = e["corner"] and e["type"] == "empty"
-			_: ok = true  # add: after any entry
+			"expand": ok = true  # a new plot after any entry
 		if ok:
 			out.append(e["id"])
 	return out
@@ -49,11 +52,12 @@ static func apply(r: String, board: Board, target_id: int, protected_id: int = -
 	if not (target_id in targets(r, board, protected_id)):
 		return false
 	match r:
-		"add_A": return board.insert_after(target_id, "A") >= 0
-		"add_D": return board.insert_after(target_id, "D") >= 0
-		"add_C": return board.insert_after(target_id, "C") >= 0
+		"fill_A": return board.fill(target_id, "A")
+		"fill_D": return board.fill(target_id, "D")
+		"fill_C": return board.fill(target_id, "C")
 		"upgrade": return board.upgrade(target_id)
-		"remove": return board.remove(target_id, protected_id)
+		"expand": return board.insert_after(target_id, "P") >= 0
+		"demolish": return board.remove(target_id, protected_id)
 		"corner_shrine": return board.install_corner(target_id, "shrine")
 		"corner_forge": return board.install_corner(target_id, "forge")
 	return false

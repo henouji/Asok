@@ -1,25 +1,42 @@
 class_name Combat
 extends RefCounted
-## One fight, step by step. Phases: "roll" -> "pick" -> (resolving) -> "levelup"? -> "roll" ...
-## ends in "won" or "lost".
+## One fight, step by step. Phases: "roll" -> "pick" -> ("forge")? -> "roll" ...
+## ends in "won" or "lost". After a win with banked levels, RunState switches to "reward"
+## until every banked level has been picked, then back to "won".
+##
+## Enemies never attack: each move builds a hazard on a plot (or shoves / locks). The plot the
+## next build goes on is chosen when the intent is shown (target_id).
 
 var run: RunState
 var enemy_name: String
 var enemy_hp: int
 var enemy_max: int
-var enemy_block: int = 0
 var move_index: int = 0
 var dice: Array = []
 var nudged: bool = false
+var no_nudge: bool = false      # Ooze: no nudge this turn
+var ooze_next: bool = false     # landed on Ooze: no nudge next turn
+var double_next: bool = false   # Double Step drawn: next turn uses both dice
+var double_now: bool = false    # this turn is a Double Step
 var phase: String = "roll"
-var rot: Dictionary = {}    # id -> true
-var lock: Dictionary = {}   # id -> landings left
+var hazards: Dictionary = {}    # plot id -> {kind, pass, land}
+var lock: Dictionary = {}       # id -> landings left
+var target_id: int = -1         # plot the shown intent builds on (-1 = none)
+var event_id: int = -1          # entry the event space sits on (-1 = none)
 var turns: int = 0
 var log: String = "Roll the dice."
-var offer: Array = []       # level-up rewards on offer
-var queue: Array = []
+var offer: Array = []           # rewards on offer (phase "reward")
+var banked: int = 0             # level-ups waiting for their reward
 var levels_gained: int = 0
 var is_boss: bool = false
+var cards_this_turn: Array = [] # card ids drawn during the current turn (for the panel)
+# stats for the bot
+var dmg_pass: int = 0
+var dmg_land: int = 0
+var cards_drawn: int = 0
+var hazards_at_end: int = 0
+
+var _card_depth: int = 0
 
 func _init(r: RunState, name: String, cleared: int) -> void:
 	run = r
@@ -27,16 +44,44 @@ func _init(r: RunState, name: String, cleared: int) -> void:
 	is_boss = name == Enemies.BOSS
 	enemy_max = Enemies.max_hp(name, cleared)
 	enemy_hp = enemy_max
+	_jump_event()
+	_pick_target()
 
 func intent() -> Array:
 	return Enemies.move(enemy_name, move_index)
+
+## What the next enemy move does, for the screen: e.g. "Spikes 2/8", "Strengthen Spikes -> 3/11".
+func intent_text() -> String:
+	var mv := intent()
+	match mv[0]:
+		"build":
+			if target_id < 0:
+				return "%s (no plot to build on)" % Balance.HAZARDS[mv[1]]["name"]
+			if hazards.has(target_id):
+				var h: Dictionary = hazards[target_id].duplicate()
+				h["pass"] += Balance.STRENGTHEN_PASS
+				h["land"] += Balance.STRENGTHEN_LAND
+				return "Strengthen -> " + Enemies.hazard_label(h)
+			return Enemies.hazard_label(Enemies.new_hazard(mv[1]))
+		"windup": return "Wind-up (builds nothing)"
+		"shove": return "Shove you back %d" % Balance.SHOVE_STEPS
+		"lock": return "Lock a space (%d landings)" % Balance.LOCK_LANDINGS
+	return "?"
 
 func roll() -> Array:
 	assert(phase == "roll")
 	dice = [run.rng.randi_range(1, 6), run.rng.randi_range(1, 6)]
 	nudged = false
+	no_nudge = ooze_next
+	ooze_next = false
+	double_now = double_next
+	double_next = false
+	cards_this_turn = []
 	phase = "pick"
 	return dice
+
+func can_nudge() -> bool:
+	return not nudged and not no_nudge and run.charge >= Balance.NUDGE_COST
 
 ## All legal moves for the current dice: {die, nudge, steps, target, cost}.
 func options() -> Array:
@@ -47,7 +92,7 @@ func options() -> Array:
 	for di in dice.size():
 		for nudge in [0, -1, 1]:
 			var cost: int = 0 if nudge == 0 else Balance.NUDGE_COST
-			if nudge != 0 and (nudged or run.charge < cost):
+			if nudge != 0 and not can_nudge():
 				continue
 			var steps: int = dice[di] + nudge
 			if steps < 1:
@@ -64,58 +109,192 @@ func route_to(target: int) -> Dictionary:
 			best = o
 	return best
 
+## The path of a forward move, stopping at a Wall. {passed:[idx], landed:idx, wall:bool}
+func path_of(from: int, steps: int) -> Dictionary:
+	var b := run.board
+	var n := b.size()
+	var passed: Array = []
+	for k in range(1, steps):
+		var i := (from + k) % n
+		var h = hazards.get(b.id_at(i))
+		if h != null and h["kind"] == "wall":
+			return {"passed": passed, "landed": i, "wall": true}
+		passed.append(i)
+	return {"passed": passed, "landed": (from + steps) % n, "wall": false}
+
+## HP the player would lose on this move (through Block): {pass, land, total, landed, wall}.
+## Does not change anything. Event cards are not predicted.
+func preview(steps: int) -> Dictionary:
+	var b := run.board
+	var p := path_of(b.player_index(), steps)
+	var block := run.block
+	var lost_pass := 0
+	for i in p["passed"]:
+		var e: Dictionary = b.entry(i)
+		if not e["corner"] and e["up"] and e["type"] == "D":
+			block += Balance.DEFEND_UP_PASS_BLOCK
+		var h = hazards.get(e["id"])
+		if h != null and h["pass"] > 0:
+			var s := mini(block, h["pass"])
+			block -= s
+			lost_pass += h["pass"] - s
+	var lost_land := 0
+	var hl = hazards.get(b.id_at(p["landed"]))
+	if hl != null and hl["land"] > 0:
+		lost_land = hl["land"] - mini(block, hl["land"])
+	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land,
+		"landed": p["landed"], "wall": p["wall"]}
+
 func play(o: Dictionary) -> void:
 	assert(phase == "pick")
 	run.charge -= o["cost"]
 	if o["cost"] > 0:
 		nudged = true
-	dice = []
-	var from := run.board.player_index()
-	var f := run.board.forward(from, o["steps"])
-	queue = []
-	for ci in f["passed"]:
-		queue.append(["pass", run.board.id_at(ci)])
-	queue.append(["land", run.board.id_at(f["landed"])])
-	queue.append(["enemy"])
-	run.board.player_id = run.board.id_at(f["landed"])
+	if double_now and dice.size() == 2:
+		dice = [dice[1 - o["die"]]]   # the other die is the second leg
+	else:
+		dice = []
 	phase = "resolving"
 	log = ""
-	_advance()
+	if _move(o["steps"], true):
+		return   # Forge pick pending; choose_forge continues the turn
+	_continue_turn()
 
-func _advance() -> void:
-	while not queue.is_empty():
-		var step: Array = queue.pop_front()
-		match step[0]:
-			"pass":
-				var i := run.board.index_of(step[1])
-				if _effect(run.board.corner_data(i)["pass"], false):
-					return
-			"land":
-				if _land(step[1]):
-					return
-				if enemy_hp <= 0:
-					queue.clear()
-					_win()
-					return
-			"enemy":
-				_enemy_act()
-				return_if_over()
+## After a move (and any pause): second Double Step leg, or the enemy's turn.
+func _continue_turn() -> void:
+	if phase == "won" or phase == "lost":
+		return
+	if not dice.is_empty():
+		phase = "pick"
+		_say("Double Step: now move by the other die.")
+		return
+	_enemy_act(false)
 	if phase == "resolving":
 		phase = "roll"
 
-func return_if_over() -> void:
-	if phase == "lost":
-		queue.clear()
+func choose_forge(target_id_in: int) -> bool:
+	if phase != "forge" or not run.board.upgrade(target_id_in):
+		return false
+	offer = []
+	phase = "resolving"
+	_continue_turn()
+	return true
 
-## Returns true if the effect needs the player to choose something (advance pauses).
-func _effect(eff: String, landed: bool) -> bool:
+## Forward move. Returns true if it paused for a choice (Forge).
+func _move(steps: int, allow_event: bool) -> bool:
+	var b := run.board
+	var p := path_of(b.player_index(), steps)
+	for i in p["passed"]:
+		_pass(i)
+		if _check_over():
+			return false
+	b.player_id = b.id_at(p["landed"])
+	if p["wall"]:
+		_say("A Wall stops you.")
+	return _land(p["landed"], allow_event)
+
+func _pass(i: int) -> void:
+	var b := run.board
+	var e: Dictionary = b.entry(i)
+	if e["corner"]:
+		_corner_effect(b.corner_data(i)["pass"], false)
+	elif e["up"]:
+		match e["type"]:
+			"A":
+				enemy_hp -= Balance.ATTACK_UP_PASS_DAMAGE
+				_say("Attack+ pass: %d damage." % Balance.ATTACK_UP_PASS_DAMAGE)
+			"D":
+				run.block += Balance.DEFEND_UP_PASS_BLOCK
+				_say("Defend+ pass: +%d Block." % Balance.DEFEND_UP_PASS_BLOCK)
+			"C":
+				run.add_charge(Balance.CHARGE_UP_PASS_GAIN)
+				_say("Charge+ pass: +%d Charge." % Balance.CHARGE_UP_PASS_GAIN)
+	var h = hazards.get(e["id"])
+	if h != null and h["pass"] > 0:
+		var lost := run.hurt(h["pass"])
+		dmg_pass += lost[0]
+		_say("Passed %s: %d damage%s." % [Enemies.hazard_label(h), lost[0], _blocked(lost)])
+
+func _blocked(lost: Array) -> String:
+	return "" if lost[1] == 0 else " (%d blocked)" % lost[1]
+
+## Land on index i: hazard first (through the move's Block), Block is lost, then the space's
+## own effect (or the event card). Returns true if it paused for a choice.
+func _land(i: int, allow_event: bool) -> bool:
+	var b := run.board
+	var e: Dictionary = b.entry(i)
+	var id: int = e["id"]
+	var h = hazards.get(id)
+	if h != null:
+		match h["kind"]:
+			"wall":
+				hazards.erase(id)
+				_say("The Wall breaks.")
+			"rot":
+				run.charge = 0
+				_say("Rot: lose all Charge.")
+			"ooze":
+				ooze_next = true
+				_say("Ooze: no nudge next turn.")
+		if h["land"] > 0:
+			var lost := run.hurt(h["land"])
+			dmg_land += lost[0]
+			_say("%s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
+	run.block = 0
+	if _check_over():
+		return false
+	var pause := false
+	if allow_event and id == event_id:
+		_tick_locks()
+		_draw_card()
+		_check_over()
+		return false
+	if lock.has(id):
+		_say("Locked space: nothing happens.")
+	elif e["corner"]:
+		var d: Dictionary = b.corner_data(i)
+		if d["land"] == "":
+			run.empty_corner_landings += 1
+			_say("Empty corner: nothing.")
+		else:
+			pause = _corner_effect(d["land"], true)
+	else:
+		match e["type"]:
+			"A":
+				var base: int = Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE
+				var ch := run.charge
+				var dmg: int = base + Balance.ATTACK_PER_CHARGE * ch
+				var primed := b.primed(i)
+				run.charge = mini(ch, Balance.PRIMED_KEEP) if primed else 0
+				enemy_hp -= dmg
+				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
+					", primed: kept %d" % run.charge if primed and run.charge > 0 else ""])
+			"D":
+				var bl: int = Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK
+				run.block += bl
+				_say("Defend: +%d Block." % bl)
+			"C":
+				var g: int = Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN
+				run.add_charge(g)
+				_say("Charge: +%d (now %d)." % [g, run.charge])
+			"P":
+				if h == null:
+					_say("Empty plot: nothing.")
+	_tick_locks()
+	_check_over()
+	return pause
+
+func _tick_locks() -> void:
+	for k in lock.keys():
+		lock[k] -= 1
+		if lock[k] <= 0:
+			lock.erase(k)
+
+## Returns true if the effect needs the player to choose something.
+func _corner_effect(eff: String, landed: bool) -> bool:
 	match eff:
-		"level_up":
-			_begin_levelup(landed)
-			return true
-		"level_up_heal":
-			_begin_levelup(landed)
-			return true
+		"level_up", "level_up_heal":
+			_level_up(landed)
 		"heal_2":
 			run.heal(2)
 			_say("Shrine: heal 2.")
@@ -126,156 +305,215 @@ func _effect(eff: String, landed: bool) -> bool:
 			run.add_charge(1)
 			_say("Forge: +1 Charge.")
 		"upgrade_pick":
-			var t := LevelUp.targets("upgrade", run.board)
-			if not t.is_empty():
+			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
 				offer = ["upgrade"]
 				_say("Forge: pick a space to upgrade.")
 				return true
 	return false
 
-func _begin_levelup(landed_on_start: bool) -> void:
+## Passing or landing on Start: the reward itself is banked until the fight is won.
+func _level_up(landed_on_start: bool) -> void:
 	run.level += 1
 	levels_gained += 1
+	banked += 1
 	run.max_hp += Balance.LEVEL_MAX_HP
 	run.heal(Balance.LEVEL_HEAL)
-	var msg := "Level up! Level %d." % run.level
+	var msg := "Level up! +1 level banked."
 	if landed_on_start:
-		var h := run.max_hp * Balance.START_LAND_HEAL_PCT / 100
-		run.heal(h)
-		msg += " Start heal %d." % h
+		var hh := run.max_hp * Balance.START_LAND_HEAL_PCT / 100
+		run.heal(hh)
+		msg += " Start heal %d." % hh
 	_say(msg)
-	offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
-	phase = "levelup"
 
-## Pick a reward and a target entry id. Returns false if illegal (nothing changes).
-func choose_reward(reward: String, target_id: int) -> bool:
-	if phase != "levelup" or not (reward in offer):
-		return false
-	if not LevelUp.apply(reward, run.board, target_id, run.board.player_id):
-		return false
-	offer = []
-	phase = "resolving"
-	_say("%s done." % LevelUp.label(reward))
-	_advance()
-	return true
+# ---- event cards ----
 
-func choose_forge(target_id: int) -> bool:
-	if phase != "forge" or not run.board.upgrade(target_id):
-		return false
-	offer = []
-	phase = "resolving"
-	_advance()
-	return true
+func _draw_card() -> void:
+	var card := run.draw_card()
+	cards_drawn += 1
+	cards_this_turn.append(card)
+	_say("Event: %s! %s" % [EventCards.title(card), EventCards.text(card)])
+	_resolve_card(card)
 
-## Returns true if landing pauses for a choice.
-func _land(id: int) -> bool:
-	var i := run.board.index_of(id)
-	var e: Dictionary = run.board.entries[i]
-	var pause := false
-	if lock.has(id):
-		_say("Locked space: nothing happens.")
-	elif rot.has(id):
-		var lost := run.hurt(Balance.ROT_DAMAGE)
-		_say("Rot: %d damage (%d blocked)." % [lost[0], lost[1]])
-	elif e["corner"]:
-		var d: Dictionary = Board.CORNERS[e["type"]]
-		if d["land"] == "":
-			run.empty_corner_landings += 1
-			_say("Empty corner: nothing.")
-		else:
-			pause = _effect(d["land"], true)
-	else:
-		match e["type"]:
-			"A":
-				var base: int = Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE
-				var ch := run.charge
-				var dmg: int = base + Balance.ATTACK_PER_CHARGE * ch
-				run.charge = 0
-				var dealt := _hit_enemy(dmg)
-				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
-					"" if dealt == dmg else ", %d blocked" % (dmg - dealt)])
-			"D":
-				var b: int = Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK
-				run.block += b
-				_say("Defend: +%d Block." % b)
-			"C":
-				var g: int = Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN
-				run.add_charge(g)
-				_say("Charge: +%d (now %d)." % [g, run.charge])
-	# locks tick once per landing
-	for k in lock.keys():
-		lock[k] -= 1
-		if lock[k] <= 0:
-			lock.erase(k)
-	return pause
+func _resolve_card(card: String) -> void:
+	var b := run.board
+	match card:
+		"advance_start":
+			_move(b.size() - b.player_index(), false)
+		"express":
+			var pi := b.player_index()
+			for k in range(1, b.size() + 1):
+				var e: Dictionary = b.entry(pi + k)
+				if not e["corner"] and e["type"] == "A":
+					_move(k, false)
+					break
+		"double_step":
+			double_next = true
+		"sweep":
+			var n := 0
+			for i in b.side_indices(b.player_index()):
+				if hazards.erase(b.id_at(i)):
+					n += 1
+			_say("%d hazard(s) swept away." % n)
+		"surge":
+			run.add_charge(Balance.CARD_SURGE_CHARGE)
+		"patch":
+			run.heal(Balance.CARD_PATCH_HEAL)
+		"go_back":
+			b.player_id = b.id_at(b.back_target(b.player_index(), Balance.CARD_BACK_STEPS))
+		"teleport":
+			var cand: Array = []
+			for i in b.size():
+				if not b.entries[i]["corner"] and b.entries[i]["id"] != b.player_id:
+					cand.append(i)
+			if not cand.is_empty():
+				var ti: int = cand[run.rng.randi_range(0, cand.size() - 1)]
+				b.player_id = b.id_at(ti)
+				_land(ti, false)
+		"draw_two":
+			if _card_depth < 3:
+				_card_depth += 1
+				for k in Balance.CARD_DRAW_MORE:
+					if phase == "won" or phase == "lost":
+						break
+					_draw_card()
+				_card_depth -= 1
+		"frenzy":
+			_enemy_act(true)
 
-func _hit_enemy(dmg: int) -> int:
-	var soaked := mini(enemy_block, dmg)
-	enemy_block -= soaked
-	enemy_hp -= dmg - soaked
-	return dmg - soaked
+# ---- the enemy ----
 
-func _enemy_act() -> void:
-	turns += 1
-	run.turns += 1
-	enemy_block = 0
+func _enemy_act(extra: bool) -> void:
+	if not extra:
+		turns += 1
+		run.turns += 1
 	var mv := intent()
 	move_index += 1
-	var t := enemy_name + ": "
+	var t := enemy_name + (" (Frenzy): " if extra else ": ")
 	match mv[0]:
-		"attack":
-			var lost := run.hurt(mv[1])
-			t += "attacks for %d, %d blocked." % [mv[1], lost[1]]
+		"build":
+			t += _build(mv[1])
 		"windup":
 			t += "winds up."
-		"block":
-			enemy_block = mv[1]
-			t += "blocks %d." % mv[1]
-		"rot":
-			t += _do_rot()
 		"shove":
 			var ni := run.board.back_target(run.board.player_index(), Balance.SHOVE_STEPS)
 			run.board.player_id = run.board.id_at(ni)
 			t += "shoves you back."
 		"lock":
 			t += _do_lock()
-		"block_rot":
-			enemy_block = mv[1]
-			t += "blocks %d. " % mv[1] + _do_rot()
 	_say(t)
-	run.block = 0
-	if run.hp <= 0:
-		phase = "lost"
-		queue.clear()
-	elif phase == "resolving":
-		phase = "roll"
+	_jump_event()
+	_pick_target()
+	_check_over()
 
-func _free_spaces() -> Array:
-	var out: Array = []
-	for e in run.board.entries:
-		if not e["corner"] and e["id"] != run.board.player_id and not rot.has(e["id"]) \
-				and not lock.has(e["id"]):
-			out.append(e["id"])
-	return out
+func _valid_target(id: int) -> bool:
+	var i := run.board.index_of(id)
+	return i >= 0 and run.board.is_plot(i) and id != run.board.player_id
 
-func _do_rot() -> String:
-	var f := _free_spaces()
-	if f.is_empty():
-		return "Rot fizzles."
-	rot[f[run.rng.randi_range(0, f.size() - 1)]] = true
-	return "a space rots."
+## Free plot if any, else a plot holding a hazard (it will be strengthened), else -1.
+func _choose_plot() -> int:
+	var free: Array = []
+	var taken: Array = []
+	for id in run.board.plot_ids():
+		if id == run.board.player_id:
+			continue
+		if hazards.has(id):
+			taken.append(id)
+		else:
+			free.append(id)
+	var pool := free if not free.is_empty() else taken
+	if pool.is_empty():
+		return -1
+	return pool[run.rng.randi_range(0, pool.size() - 1)]
+
+func _pick_target() -> void:
+	target_id = _choose_plot() if intent()[0] == "build" else -1
+
+func _build(kind: String) -> String:
+	var t := target_id
+	if not _valid_target(t):
+		t = _choose_plot()
+	if t < 0:
+		return "nowhere to build."
+	if hazards.has(t):
+		hazards[t]["pass"] += Balance.STRENGTHEN_PASS
+		hazards[t]["land"] += Balance.STRENGTHEN_LAND
+		return "strengthens it to %s." % Enemies.hazard_label(hazards[t])
+	hazards[t] = Enemies.new_hazard(kind)
+	return "builds %s." % Enemies.hazard_label(hazards[t])
 
 func _do_lock() -> String:
-	var f := _free_spaces()
+	var f: Array = []
+	for e in run.board.entries:
+		if not e["corner"] and e["type"] in Board.SPACE_TYPES and e["id"] != run.board.player_id \
+				and not lock.has(e["id"]):
+			f.append(e["id"])
 	if f.is_empty():
 		return "Lock fizzles."
 	lock[f[run.rng.randi_range(0, f.size() - 1)]] = Balance.LOCK_LANDINGS
 	return "a space is locked."
 
-func _win() -> void:
-	phase = "won"
-	_say("%s is defeated!" % enemy_name)
+## Ordinary entries the event space may sit on.
+func event_spots() -> Array:
+	var out: Array = []
+	for e in run.board.entries:
+		if e["corner"] or e["id"] == run.board.player_id or hazards.has(e["id"]):
+			continue
+		out.append(e["id"])
+	return out
+
+func _jump_event() -> void:
+	var spots := event_spots()
+	if spots.size() > 1:
+		spots.erase(event_id)   # it always visibly moves when it can
+	event_id = -1 if spots.is_empty() else spots[run.rng.randi_range(0, spots.size() - 1)]
+
+# ---- end ----
+
+func _check_over() -> bool:
+	if phase == "won" or phase == "lost":
+		return true
+	if run.hp <= 0:
+		_end("lost")
+		_say("You fell.")
+		return true
+	if enemy_hp <= 0:
+		_end("won")
+		_say("%s is defeated!" % enemy_name)
+		return true
+	return false
+
+func _end(p: String) -> void:
+	phase = p
+	dice = []
+	hazards_at_end = hazards.size()
+	hazards.clear()
+	lock.clear()
+	event_id = -1
+	target_id = -1
+
+## After a win: start picking the banked rewards. Returns false if there are none.
+func begin_rewards() -> bool:
+	if phase != "won" or banked <= 0:
+		return false
+	phase = "reward"
+	offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+	return true
+
+## Pick a reward and a target entry id. Returns false if illegal (nothing changes).
+func choose_reward(reward: String, target: int) -> bool:
+	if phase != "reward" or not (reward in offer):
+		return false
+	if not LevelUp.apply(reward, run.board, target, run.board.player_id):
+		return false
+	banked -= 1
+	log = "%s done." % LevelUp.label(reward)
+	if banked > 0:
+		offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+	else:
+		offer = []
+		phase = "won"
+	return true
 
 func _say(s: String) -> void:
 	log = (log + " " + s).strip_edges()
