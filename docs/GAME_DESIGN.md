@@ -129,7 +129,32 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 
 ## Theme and look
 
-Plain shapes and colours for now. A setting is chosen once the core loop is fun.
+**Setting: Rampart patrol** (decided 2026-12-21). You walk the walls of a besieged keep. The
+ring board is the rampart walkway, plots are broken stretches of wall, enemies set traps on them,
+and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate.
+
+- **Art style: voxel** (decided 2026-12-21). Everything, characters included, is built from
+  small cubes and seen from an isometric angle. Mockup: option A on the "Asok: blocky rampart
+  look options" canvas.
+  - **Real 3D:** real cubes in Godot, with an orthographic camera at the classic isometric angle
+    (the ring shows as a diamond) and real light and shadow. The web build uses the
+    Compatibility renderer. The build machine has no GPU, so the look is checked in the browser.
+  - **Mood: daylight toy.** A bright sky, soft shadows and saturated colours, like a toy on a table.
+- **Motion and feel** (decided 2026-12-21):
+  - **The knight marches**, one stomping step per space, and pass effects go off as it steps over
+    each space.
+  - **The enemy is shown at the middle of the board,** in the courtyard inside the ring, facing
+    the knight. Its name, HP bar and intent float above its head, not in a side panel.
+  - **Voxel dice tumble** in the courtyard, in front of the enemy, and settle; then you click the one to
+    use.
+  - **Hits are punchy:** screen shake, cubes bursting off, big damage numbers, a short freeze on
+    impact.
+- **UI: chunky toy.** Rounded, thick panels, a bold rounded font and bright colours, laid over
+  the 3D board.
+- **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
+  Enemies and the map come later.
+
+Build brief: `docs/pending/003-voxel-look.md`.
 
 ## Core loop polish (2026-12-21, in progress)
 
