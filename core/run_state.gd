@@ -83,6 +83,10 @@ func _next_enemy() -> String:
 
 func _start_fight(name: String) -> void:
 	combat = Combat.new(self, name, fights_won)
+	if name == Enemies.BOSS:
+		combat.log = "The Warden blocks the way! Roll the dice."
+	else:
+		combat.log = "A %s appears. Roll the dice." % name
 	last_enemy = name
 	phase = "fight"
 
