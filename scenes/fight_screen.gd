@@ -28,6 +28,11 @@ var card_t := 9.0               # time since the newest event card was drawn (sl
 var card_peek := 0.0            # the tucked cards slide out while the mouse is over them
 var placed_id := -1             # entry just changed by a reward (gets a sparkle)
 var hover_die := -1
+var hover_card := ""            # reward card under the mouse (its spaces light up on the board)
+var reward_t := 0.0             # time since the reward cards appeared (they pop in)
+var fly_card := ""              # the picked card, flying to the board
+var fly_t := 9.0
+var fly_from := Rect2()
 var mouse := Vector2(-100, -100)
 var blk_anim := 0.0             # the Block layer's size in HP (grows in, shrinks away)
 var keg_drop: Array = [9.0, 9.0, 9.0]   # time since a keg dropped into each slot
@@ -59,7 +64,11 @@ const HINT_Y := 668.0
 const CARDS := Rect2(994, 160, 270, 330)
 const EVENTS := Rect2(994, 150, 270, 0)
 const CARD_TAB := 44.0          # how much of a tucked event card stays on screen
-const REWARD_FIT := Rect2(16, 156, 962, 460)  # the board's open area while reward cards show
+const REWARD_FIT := Rect2(16, 150, 1248, 320)  # the board's open area while reward cards show
+## Level reward cards: a centred row under the board, big and dimmed-in.
+const RCARD := Vector2(270, 200)
+const RCARD_GAP := 28.0
+const RCARD_Y := 470.0
 
 func _ready() -> void:
 	vpc = SubViewportContainer.new()
@@ -154,19 +163,25 @@ func _rebuild_buttons() -> void:
 				lab = "Rewards (%d)" % c.banked
 			dyn.append(UI.button(self, lab, ROLL, _on_continue))
 		"reward":
-			for i in c.offer.size():
-				var r: String = c.offer[i]
-				var b := UI.button(self, LevelUp.label(r), Rect2(CARDS.position.x, CARDS.position.y + 40 + i * 98, CARDS.size.x, 86), _on_card.bind(r))
-				b.text = _card_title(r) + "\n" + _card_text(r)
-				b.add_theme_font_size_override("font_size", 17)
-				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				var fill := UI.GOLD if r == chosen else UI.PANEL
-				var sb := ToyTheme._box(fill)
-				sb.content_margin_left = 54
-				b.add_theme_stylebox_override("normal", sb)
-				b.add_theme_stylebox_override("hover", ToyTheme._box(fill.lightened(0.3) if r != chosen else fill))
-				b.set_meta("reward", r)
-				dyn.append(b)
+			if chosen == "":
+				for i in c.offer.size():
+					var r: String = c.offer[i]
+					# an invisible button over each card: the card itself is drawn in _draw_cards
+					var b := Button.new()
+					b.flat = true
+					b.focus_mode = Control.FOCUS_NONE
+					var none := StyleBoxEmpty.new()
+					for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
+						b.add_theme_stylebox_override(sn, none)
+					var rc := _rcard_rect(i)
+					b.position = rc.position
+					b.size = rc.size
+					b.pressed.connect(_on_card.bind(r))
+					b.mouse_entered.connect(_on_card_hover.bind(r))
+					b.mouse_exited.connect(_on_card_hover.bind(""))
+					b.set_meta("reward", r)
+					add_child(b)
+					dyn.append(b)
 
 func _card_title(r: String) -> String:
 	match r:
@@ -216,9 +231,27 @@ func _on_continue() -> void:
 	run.finish_fight()
 	main.refresh()
 
+func _rcard_rect(i: int) -> Rect2:
+	var n := maxi(c.offer.size(), 1)
+	var total := n * RCARD.x + (n - 1) * RCARD_GAP
+	return Rect2(Vector2(640.0 - total / 2.0 + i * (RCARD.x + RCARD_GAP), RCARD_Y), RCARD)
+
+func _on_card_hover(r: String) -> void:
+	if hover_card == r:
+		return
+	hover_card = r
+	_update_frames()
+	queue_redraw()
+
 func _on_card(r: String) -> void:
 	if playing:
 		return
+	var i: int = c.offer.find(r)
+	if i >= 0:
+		fly_card = r
+		fly_from = _rcard_rect(i)
+		fly_t = 0.0
+	hover_card = ""
 	chosen = r
 	last_key = ""
 	_rebuild_buttons()
@@ -255,6 +288,9 @@ func _update_frames() -> void:
 	var places := _place_targets()
 	for id in places:
 		list.append({"i": run.board.index_of(id), "col": UI.GOOD})
+	if c.phase == "reward" and chosen == "" and hover_card != "" and not playing:
+		for id in LevelUp.targets(hover_card, run.board, run.board.player_id):
+			list.append({"i": run.board.index_of(id), "col": UI.GOOD})
 	b3.set_frames(list)
 	# the camera: the whole ring when placing, else close on the knight and the dice targets
 	b3.cam_overview = not places.is_empty() or c.phase in ["reward", "forge"]
@@ -680,6 +716,14 @@ func _process(dt: float) -> void:
 			keep.append(f)
 	floaters = keep
 	flash = maxf(0.0, flash - dt * 2.5)
+	if c != null and c.phase == "reward" and not playing:
+		reward_t += dt
+		if chosen == "" or fly_t < 0.5:
+			queue_redraw()
+	else:
+		reward_t = 0.0
+	if fly_t < 9.0:
+		fly_t += dt
 	for k in ["you", "enemy"]:
 		bar_shake[k] = maxf(0.0, bar_shake[k] - dt * 3.0)
 	if c != null:
@@ -1209,6 +1253,8 @@ func _draw_rolling(cam: IsoCam) -> void:
 		UI.keg(self, p, 1.0 - 0.5 * t, t * TAU * 1.5, "lit")
 
 func _draw_roll_slot() -> void:
+	if c.phase == "reward" and chosen == "" and not playing:
+		return   # the reward cards take the bottom row
 	for b in dyn:
 		if b.position == ROLL.position:
 			return
@@ -1243,12 +1289,49 @@ func _cards_rect() -> Rect2:
 func _tab_rect() -> Rect2:
 	return Rect2(1280.0 - CARD_TAB, EVENTS.position.y, CARD_TAB + 20, 100)
 
+## The level reward: the scene dims, the cards pop in one after another along the bottom, the one
+## under the mouse lifts (its spaces light up on the board), and the picked one flies to the board.
+func _draw_reward_cards() -> void:
+	if chosen == "":
+		var dim := clampf(reward_t / 0.25, 0.0, 1.0)
+		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
+		var head := "LEVEL UP!  Pick a reward" + ("  (%d left)" % c.banked if c.banked > 1 else "")
+		UI.text_c(self, head, Vector2(640, RCARD_Y - 26), 30, UI.GOLD, 4, UI.EDGE)
+		for i in c.offer.size():
+			var r: String = c.offer[i]
+			var pop := clampf((reward_t - 0.1 * i) / 0.32, 0.0, 1.0)
+			if pop <= 0.0:
+				continue
+			var k := _back_out(pop)   # grows with a little overshoot
+			var rc := _rcard_rect(i)
+			var lift := 14.0 if r == hover_card else 0.0
+			var grown := Rect2(rc.get_center() - rc.size * k / 2.0 - Vector2(0, lift), rc.size * k)
+			_draw_reward_card(grown, r, r == hover_card, k)
+	elif fly_t < 0.45:
+		var u := ease(clampf(fly_t / 0.45, 0.0, 1.0), -2.0)
+		var to := Rect2(Vector2(490, 330) - fly_from.size * 0.25, fly_from.size * 0.5)
+		var rc := Rect2(fly_from.position.lerp(to.position, u), fly_from.size.lerp(to.size, u))
+		_draw_reward_card(rc, fly_card, true, lerpf(1.0, 0.5, u), 1.0 - u * 0.35)
+
+static func _back_out(t: float) -> float:
+	var c1 := 1.70158
+	var c3 := c1 + 1.0
+	return 1.0 + c3 * pow(t - 1.0, 3) + c1 * pow(t - 1.0, 2)
+
+func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float = 1.0) -> void:
+	var fill := Color("#fff1c2") if lit else UI.PANEL
+	UI.panel(self, rc, Color(fill, alpha), 20)
+	var col := _reward_colour(r)
+	var icon_at := Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.27)
+	_reward_icon(icon_at, r, 2.0 * k)
+	UI.text_c(self, _card_title(r), Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.58), maxi(int(26 * k), 8), UI.TEXT)
+	if k > 0.8:
+		UI.wrapped(self, _card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
+	Pnt.rect(self, Rect2(rc.position.x + 24, rc.position.y + rc.size.y * 0.47, rc.size.x - 48, 4), col)
+
 func _draw_cards() -> void:
 	if c.phase == "reward" and not playing:
-		UI.text(self, "LEVEL REWARD  (%d left)" % c.banked, Vector2(CARDS.position.x + 6, CARDS.position.y + 6), 18, UI.TEXT, 2, Color("#fffdf6"))
-		for b in dyn:
-			if b.has_meta("reward"):
-				_reward_icon(b.position + Vector2(28, b.size.y / 2.0), b.get_meta("reward"))
+		_draw_reward_cards()
 		return
 	if cards_shown.is_empty():
 		return
@@ -1278,7 +1361,7 @@ func _draw_cards() -> void:
 			UI.text(self, EventCards.title(card), cr.position + Vector2(12, 6), 18, UI.TEXT)
 			UI.wrapped(self, EventCards.text(card), Rect2(cr.position + Vector2(12, 32), Vector2(cr.size.x - 20, 34)), 14, UI.DIM)
 
-func _reward_icon(c0: Vector2, r: String) -> void:
+func _reward_colour(r: String) -> Color:
 	var col := UI.GOOD
 	match r:
 		"fill_A": col = UI.COL_A
@@ -1293,12 +1376,17 @@ func _reward_icon(c0: Vector2, r: String) -> void:
 		"expand": col = Color("#c8c0ae")
 		"corner_shrine": col = Color("#8ff0d0")
 		"corner_forge": col = Color("#ff8a2a")
-	var top := PackedVector2Array([c0 + Vector2(0, -14), c0 + Vector2(18, -4), c0 + Vector2(0, 6), c0 + Vector2(-18, -4)])
-	Pnt.poly(self, PackedVector2Array([c0 + Vector2(-18, -4), c0 + Vector2(0, 6), c0 + Vector2(0, 16), c0 + Vector2(-18, 6)]), col.darkened(0.25))
-	Pnt.poly(self, PackedVector2Array([c0 + Vector2(0, 6), c0 + Vector2(18, -4), c0 + Vector2(18, 6), c0 + Vector2(0, 16)]), col.darkened(0.45))
-	Pnt.poly(self, top, col)
+	return col
+
+## A small isometric block in the card's colour, k times its base size.
+func _reward_icon(c0: Vector2, r: String, k: float = 1.0) -> void:
+	var col := _reward_colour(r)
+	var v := func(x: float, y: float) -> Vector2: return c0 + Vector2(x, y) * k
+	Pnt.poly(self, PackedVector2Array([v.call(-18, -4), v.call(0, 6), v.call(0, 16), v.call(-18, 6)]), col.darkened(0.25))
+	Pnt.poly(self, PackedVector2Array([v.call(0, 6), v.call(18, -4), v.call(18, 6), v.call(0, 16)]), col.darkened(0.45))
+	Pnt.poly(self, PackedVector2Array([v.call(0, -14), v.call(18, -4), v.call(0, 6), v.call(-18, -4)]), col)
 	if r == "upgrade":
-		UI.text_c(self, "+", c0 + Vector2(0, -5), 18, UI.TEXT)
+		UI.text_c(self, "+", v.call(0, -5), int(18 * k), UI.TEXT)
 
 func _hint() -> String:
 	if playing:
@@ -1312,7 +1400,7 @@ func _hint() -> String:
 			if not c.can_reroll():
 				return pre + "Rerolled: use either die. Click one, or a glowing space." if c.rerolled else pre + "Click the die or the glowing space."
 			return pre + "Click the die or the glowing space, or reroll. Blue = nudged by 1 (-1 Charge)."
-		"reward": return "Pick a reward card on the right." if chosen == "" else _place_hint()
+		"reward": return "Pick a reward card." if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."
 		"won": return "Victory!" + (" Pick your rewards." if c.banked > 0 and not c.is_boss else "")
 		"lost": return "You fell."
@@ -1328,7 +1416,7 @@ func _place_hint() -> String:
 
 func _draw_hint() -> void:
 	var s := _hint()
-	if s == "":
+	if s == "" or (c.phase == "reward" and chosen == "" and not playing):
 		return
 	var size := 17
 	while size > 12 and UI.text_w(s, size) + 34 > 560:

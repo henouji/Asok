@@ -31,7 +31,8 @@ func _shot(name: String) -> void:
 		scr.paint_knight(img)
 	Pnt.img = img
 	for ch in scr.get_children():
-		if not (ch is Control) or not ch.visible or ch.is_queued_for_deletion() or ch is SubViewportContainer:
+		if not (ch is Control) or not ch.visible or ch.is_queued_for_deletion() or ch is SubViewportContainer \
+				or ch.has_meta("reward"):   # reward cards are drawn by the screen itself
 			continue
 		var r := Rect2(ch.position, ch.size)
 		if ch is CheckBox:
@@ -58,11 +59,6 @@ func _shot(name: String) -> void:
 		elif ch is LineEdit:
 			UI.panel(scr, r, UI.PANEL, 14)
 			UI.text(scr, ch.text if ch.text != "" else ch.placeholder_text, r.position + Vector2(14, 10), 22, UI.TEXT if ch.text != "" else UI.DIM)
-	# the fight screen's reward icons go over the cards
-	if main.kind == "fight" and scr.c != null and scr.c.phase == "reward":
-		for b in scr.dyn:
-			if b.has_meta("reward"):
-				scr._reward_icon(b.position + Vector2(28, b.size.y / 2.0), b.get_meta("reward"))
 	Pnt.img = null
 	DirAccess.make_dir_recursive_absolute(DIR)
 	img.save_png("%s/%s.png" % [DIR, name])
