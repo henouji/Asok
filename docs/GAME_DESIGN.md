@@ -153,6 +153,12 @@ after K clears).
   random so that not every space forks. Shown as "Boss in N spaces".
 - Full game: more space types (Fight, Elite, Rest, Shop, Treasure, Event), and 3 acts, each with
   a new map and harder enemies.
+- **Voxel look** (2026-12-22): the path is laid across a long floating island, Entrance on the
+  left and boss on the right, with the fight board's camera and light. Spaces are stone slabs with
+  a coloured top. A Fight shows a dark monster shape (which monster is still a surprise), a Rest
+  a campfire, and the boss the Warden on a big purple slab. Links are stepping stones: they glow on
+  routes you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
+  and cleared ones get a little gold flag. The knight hops along the route to the space you click.
 
 ## Enemies
 

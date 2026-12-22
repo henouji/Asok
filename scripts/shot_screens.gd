@@ -22,7 +22,7 @@ func _shot(name: String) -> void:
 	var img := Image.create(1280, 720, false, Image.FORMAT_RGBA8)
 	img.fill(UI.BG)
 	var scr: Control = main.screen
-	if main.kind == "fight":
+	if main.kind in ["fight", "map"]:
 		scr.b3.paint(img)
 	Pnt.img = img
 	scr._draw()

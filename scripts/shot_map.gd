@@ -4,6 +4,7 @@ extends "res://scripts/shot_screens.gd"
 
 func _init() -> void:
 	DIR = "res://docs/shots/007"
+	preload("res://scenes/map_screen.gd").instant = true
 	super()
 
 func _run() -> void:
