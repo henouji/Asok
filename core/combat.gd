@@ -59,7 +59,17 @@ func _init(r: RunState, name: String, cleared: int) -> void:
 	events = []   # the screen builds the fight from the state
 
 func intent() -> Array:
-	return Enemies.move(enemy_name, move_index)
+	var mv := Enemies.move(enemy_name, move_index)
+	if mv[0] == "jam" and _jam_targets().is_empty():
+		return ["build", "spikes"]   # no working Amplifier to jam: build instead
+	return mv
+
+func _jam_targets() -> Array:
+	var r: Array = []
+	for id in run.board.amplifier_ids():
+		if not run.board.jam.has(id):
+			r.append(id)
+	return r
 
 ## What the next enemy move does, for the screen: e.g. "Spikes  pass 4  land 10", "Strengthen -> Spikes  pass 5  land 13".
 func intent_text() -> String:
@@ -77,6 +87,7 @@ func intent_text() -> String:
 		"windup": return "Wind-up (builds nothing)"
 		"shove": return "Shove you back %d" % Balance.SHOVE_STEPS
 		"lock": return "Lock a space (%d landings)" % Balance.LOCK_LANDINGS
+		"jam": return "Jam an Amplifier (%d turns)" % Balance.JAM_TURNS
 	return "?"
 
 func roll() -> Array:
@@ -156,7 +167,7 @@ func preview(steps: int) -> Dictionary:
 	var lost_pass := 0
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
-		if not e["corner"] and e["up"] and e["type"] == "D":
+		if b.up_at(i) and e["type"] == "D":
 			block += Balance.DEFEND_UP_PASS_BLOCK
 		var h = hazards.get(e["id"])
 		if h != null and h["pass"] > 0:
@@ -241,7 +252,16 @@ func _pass(i: int) -> void:
 		if b.corner_data(i)["pass"] != "":
 			_ev({"t": "pass", "at": i, "id": e["id"], "what": e["type"]})
 		_corner_effect(b.corner_data(i)["pass"], false)
-	elif e["up"]:
+	elif e["type"] == "R":
+		_ev({"t": "pass", "at": i, "id": e["id"], "what": "archer"})
+		enemy_hp -= Balance.ARCHER_PASS_DAMAGE
+		_ev({"t": "hit_enemy", "dmg": Balance.ARCHER_PASS_DAMAGE, "hp": enemy_hp, "src": "archer"})
+		_say("Archer pass: %d damage." % Balance.ARCHER_PASS_DAMAGE)
+	elif e["type"] == "H":
+		_ev({"t": "pass", "at": i, "id": e["id"], "what": "kitchen"})
+		_heal(Balance.KITCHEN_PASS_HEAL)
+		_say("Field Kitchen pass: heal %d." % Balance.KITCHEN_PASS_HEAL)
+	elif b.up_at(i):
 		match e["type"]:
 			"A":
 				_ev({"t": "pass", "at": i, "id": e["id"], "what": "attack_up"})
@@ -320,11 +340,12 @@ func _land(i: int, allow_event: bool) -> bool:
 		else:
 			pause = _corner_effect(d["land"], true)
 	else:
+		var up := b.up_at(i)
 		if h == null or e["type"] != "P":
-			_ev({"t": "land", "at": i, "id": id, "what": e["type"], "up": e["up"]})
+			_ev({"t": "land", "at": i, "id": id, "what": e["type"], "up": up})
 		match e["type"]:
 			"A":
-				var base: int = Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE
+				var base: int = Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE
 				var ch := run.charge
 				var dmg: int = base + Balance.ATTACK_PER_CHARGE * ch
 				var primed := b.primed(i)
@@ -337,14 +358,34 @@ func _land(i: int, allow_event: bool) -> bool:
 				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
 					", primed: kept %d" % run.charge if primed and run.charge > 0 else ""])
 			"D":
-				var bl: int = Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK
+				var bl: int = Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK
 				run.block += bl
 				_ev({"t": "block", "n": bl, "total": run.block})
 				_say("Defend: +%d Block." % bl)
 			"C":
-				var g: int = Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN
+				var g: int = Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN
 				_add_charge(g)
 				_say("Charge: +%d (now %d)." % [g, run.charge])
+			"R":
+				enemy_hp -= Balance.ARCHER_LAND_DAMAGE
+				_ev({"t": "hit_enemy", "dmg": Balance.ARCHER_LAND_DAMAGE, "hp": enemy_hp, "src": "archer"})
+				_say("Archer: %d damage." % Balance.ARCHER_LAND_DAMAGE)
+			"K":
+				var kc := run.charge
+				if kc <= 0:
+					_say("Cannon: no Charge to fire.")
+				else:
+					var kd := Balance.CANNON_PER_CHARGE * kc
+					run.charge = 0
+					enemy_hp -= kd
+					_ev({"t": "hit_enemy", "dmg": kd, "hp": enemy_hp, "src": "cannon", "charge_used": kc})
+					_ev({"t": "charge", "n": -kc, "total": 0, "why": "cannon"})
+					_say("Cannon: %d damage (%d Charge)." % [kd, kc])
+			"H":
+				_heal(Balance.KITCHEN_LAND_HEAL)
+				_say("Field Kitchen: heal %d." % Balance.KITCHEN_LAND_HEAL)
+			"X":
+				_say("Amplifier: nothing here, it powers its neighbours.")
 			"P":
 				if h == null:
 					_say("Empty plot: nothing.")
@@ -466,6 +507,7 @@ func _enemy_act(extra: bool) -> void:
 	if not extra:
 		turns += 1
 		run.turns += 1
+		_tick_jams()
 	var mv := intent()
 	move_index += 1
 	_ev({"t": "enemy", "name": enemy_name, "move": mv[0], "frenzy": extra})
@@ -484,6 +526,8 @@ func _enemy_act(extra: bool) -> void:
 			t += "shoves you back."
 		"lock":
 			t += _do_lock()
+		"jam":
+			t += _do_jam()
 	_say(t)
 	_jump_event()
 	_pick_target()
@@ -532,10 +576,29 @@ func _build(kind: String) -> String:
 		"land": hazards[t]["land"]})
 	return "builds %s." % Enemies.hazard_label(hazards[t])
 
+func _tick_jams() -> void:
+	var j := run.board.jam
+	for k in j.keys():
+		j[k] -= 1
+		if j[k] <= 0:
+			j.erase(k)
+			_ev({"t": "unjam", "id": k})
+		else:
+			_ev({"t": "jam_tick", "id": k, "n": j[k]})
+
+func _do_jam() -> String:
+	var f := _jam_targets()
+	if f.is_empty():
+		return "jams nothing."
+	var jid: int = f[run.rng.randi_range(0, f.size() - 1)]
+	run.board.jam[jid] = Balance.JAM_TURNS
+	_ev({"t": "jam", "id": jid, "at": run.board.index_of(jid), "n": Balance.JAM_TURNS})
+	return "an Amplifier is jammed."
+
 func _do_lock() -> String:
 	var f: Array = []
 	for e in run.board.entries:
-		if not e["corner"] and e["type"] in Board.SPACE_TYPES and e["id"] != run.board.player_id \
+		if not e["corner"] and e["type"] in Board.FILLABLE and e["id"] != run.board.player_id \
 				and not lock.has(e["id"]):
 			f.append(e["id"])
 	if f.is_empty():
@@ -586,6 +649,7 @@ func _end(p: String) -> void:
 	hazards_at_end = hazards.size()
 	hazards.clear()
 	lock.clear()
+	run.board.jam.clear()
 	event_id = -1
 	target_id = -1
 	_ev({"t": "clear"})

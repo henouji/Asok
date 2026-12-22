@@ -22,6 +22,14 @@ const NUDGE_COST := 1
 const ATTACK_UP_PASS_DAMAGE := 2
 const DEFEND_UP_PASS_BLOCK := 2
 const CHARGE_UP_PASS_GAIN := 1
+## Buff spaces (level-up rewards). The Cannon has no pass effect.
+const ARCHER_PASS_DAMAGE := 3
+const ARCHER_LAND_DAMAGE := 8
+const CANNON_PER_CHARGE := 10
+const KITCHEN_PASS_HEAL := 1
+const KITCHEN_LAND_HEAL := 5
+## Jam (enemy move): an Amplifier stops working for this many enemy turns.
+const JAM_TURNS := 2
 ## A Primed Attack (an Attack right after a Charge space) keeps this much Charge.
 const PRIMED_KEEP := 1
 

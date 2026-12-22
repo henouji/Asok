@@ -33,7 +33,8 @@ func test_unusable_not_offered() -> bool:
 		b3.fill(id, "A")
 	for i in 20:
 		var o := LevelUp.offer(b3, rng)
-		t.check(not ("fill_A" in o or "fill_D" in o or "fill_C" in o), "no fill without plots")
+		for r in LevelUp.FILLS:
+			t.check(not (r in o), "no fill without plots")
 	return true
 
 func test_fill_and_expand() -> bool:

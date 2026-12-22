@@ -11,10 +11,14 @@ const CORNERS := {
 	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
 }
 const SPACE_TYPES := ["A", "D", "C"]
+## Buff spaces (rewards): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
+const BUFF_TYPES := ["R", "X", "K", "H"]
+const FILLABLE := ["A", "D", "C", "R", "X", "K", "H"]
 
 var entries: Array = []
 var player_id: int = 0
 var _next_id: int = 0
+var jam: Dictionary = {}   # Amplifier id -> enemy turns left jammed (set by Combat)
 
 func _init() -> void:
 	_add(true, "start")
@@ -111,7 +115,7 @@ func side_indices(i: int) -> Array:
 ## Insert a space ("A","D","C") or an empty plot ("P") after entry `id`.
 func insert_after(id: int, type: String) -> int:
 	var i := index_of(id)
-	if i < 0 or not (type in ["A", "D", "C", "P"]):
+	if i < 0 or not (type == "P" or type in FILLABLE):
 		return -1
 	var e := {"id": _next_id, "corner": false, "type": type, "up": false}
 	_next_id += 1
@@ -124,7 +128,7 @@ func can_fill(id: int) -> bool:
 
 ## Turn a plot into a space of `type`.
 func fill(id: int, type: String) -> bool:
-	if not can_fill(id) or not (type in SPACE_TYPES):
+	if not can_fill(id) or not (type in FILLABLE):
 		return false
 	entries[index_of(id)]["type"] = type
 	return true
@@ -148,6 +152,27 @@ func can_upgrade(id: int) -> bool:
 	return i >= 0 and not entries[i]["corner"] and entries[i]["type"] in SPACE_TYPES \
 		and not entries[i]["up"]
 
+## True if the space is upgraded (+): by an upgrade, or because an active (not jammed) Amplifier
+## stands right next to it on the ring.
+func up_at(i: int) -> bool:
+	var e := entry(i)
+	if e["corner"] or not e["type"] in SPACE_TYPES:
+		return false
+	if e["up"]:
+		return true
+	for d in [-1, 1]:
+		var n := entry(i + d)
+		if not n["corner"] and n["type"] == "X" and not jam.has(n["id"]):
+			return true
+	return false
+
+func amplifier_ids() -> Array:
+	var r: Array = []
+	for e in entries:
+		if not e["corner"] and e["type"] == "X":
+			r.append(e["id"])
+	return r
+
 func upgrade(id: int) -> bool:
 	if not can_upgrade(id):
 		return false
@@ -169,7 +194,7 @@ func empty_corner_ids() -> Array:
 	return r
 
 func counts() -> Dictionary:
-	var c := {"A": 0, "D": 0, "C": 0, "P": 0}
+	var c := {"A": 0, "D": 0, "C": 0, "P": 0, "R": 0, "X": 0, "K": 0, "H": 0}
 	for e in entries:
 		if not e["corner"]:
 			c[e["type"]] += 1

@@ -1,7 +1,7 @@
 class_name Enemies
 extends RefCounted
 ## The five enemies. Moves repeat in order. They never attack directly; they build on the board.
-## Move types: ["build", hazard_kind]  ["windup"]  ["shove"]  ["lock"]
+## Move types: ["build", hazard_kind]  ["windup"]  ["shove"]  ["lock"]  ["jam"]
 
 const NORMAL := ["Slime", "Brute", "Hexer", "Shover"]
 const BOSS := "Warden"
@@ -9,7 +9,7 @@ const BOSS := "Warden"
 const DATA := {
 	"Slime": {"hp": 18, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
 	"Brute": {"hp": 26, "moves": [["windup"], ["build", "big_spikes"]]},
-	"Hexer": {"hp": 20, "moves": [["build", "spikes"], ["build", "rot"]]},
+	"Hexer": {"hp": 20, "moves": [["build", "spikes"], ["build", "rot"], ["jam"]]},
 	"Shover": {"hp": 22, "moves": [["build", "spikes"], ["shove"]]},
 	"Warden": {"hp": 40, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
