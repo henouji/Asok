@@ -30,6 +30,13 @@ var fit_rect := FIT_RECT        # the open part of the screen now (narrower whil
 ## The player's own camera moves, on top of the automatic view: pan (world units, along the view
 ## plane) and zoom (a factor on the view size). reset_view() clears them.
 var user_pan := Vector3.ZERO
+## The camera turns round the board to follow the knight: it stands behind and outside the knight,
+## so the knight walks up the screen with the courtyard ahead, and the ring stays a diamond (the
+## turn is always IsoCam.yaw_deg plus quarter turns). cam_yaw eases to cam_yaw_goal.
+const AUTO_TURN := true
+const TURN_RATE := 3.0
+var cam_yaw := IsoCam.yaw_deg
+var cam_yaw_goal := IsoCam.yaw_deg
 var user_zoom := 1.0
 const USER_ZOOM_MIN := 0.5
 const USER_ZOOM_MAX := 1.6
@@ -173,7 +180,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 			var isz := Vox.size_of(icon)
 			_tag(im, Vox.grid(icon), Vector3(isz.x / 2.0, 0, isz.z / 2.0))
 			var inw := BoardLayout.inward(c["side"])
-			var world_yaw := 0.0   # faces +z (the camera side) on every side
+			var world_yaw := 0.0   # faces +z (the camera side at the base turn); _process keeps it facing the camera
 			if b.entries[i]["type"] == "A":   # a cannon aims at the enemy
 				var d: Vector3 = (lay["center"] - BoardLayout.cell_center(c["cell"])) * Vector3(1, 0, 1)
 				world_yaw = atan2(d.x, d.z)
@@ -202,7 +209,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	ring.add_child(flag)
 	_build_ground()
 	_bounds = BoardLayout.bounds(lay)
-	_cam_goal.fit(_bounds, fit_rect)
+	_set_yaw(cam_yaw)
 	if first or not animate:
 		cam.copy_from(view_goal())
 	enemy.position = lay["center"]
@@ -228,11 +235,153 @@ func _build_ground() -> void:
 		n.queue_free()
 	var w: float = lay["w"] + 2
 	var d: float = lay["d"] + 2
-	_ground_quad(Vector3(-2.6, -0.03, -2.6), Vector3(w + 2.6, -0.03, d + 2.6), Color("#6fae4a"), "island")
-	_ground_quad(Vector3(-2.4, -0.02, -2.4), Vector3(w + 2.4, -0.02, d + 2.4), Color("#8fcd63"), "grass")
+	_build_island(w, d)
 	_ground_quad(Vector3(-1.35, -0.01, -1.35), Vector3(w + 1.35, -0.01, d + 1.35), Color("#5bb6e6"), "moat")
 	_ground_quad(Vector3(-0.35, -0.005, -0.35), Vector3(w + 0.35, -0.005, d + 0.35), Color("#b9ae94"), "bank")
 	_ground_quad(Vector3(1, 0, 1), Vector3(w - 1, 0, d - 1), Color("#e9dcb8"), "court")
+
+## The keep stands on a rounded voxel island floating in the sky: big grass cubes on top with a
+## wobbly edge, dirt and then stone below, tapering to a point. Trees and rocks stand on the grass
+## well outside the moat (the camera turns, so they keep clear of the walls on every side), and a
+## few clouds drift around and below it. All of it is seeded by the board's size, so it is the
+## same every time for the same board.
+const ISLAND_CUBE := 0.5    # world size of one island cube (4 model cubes)
+
+func _build_island(w: float, d: float) -> void:
+	var k := ISLAND_CUBE / Vox.UNIT
+	var ctr := Vector3(w / 2.0, 0, d / 2.0)
+	var reach := sqrt(2.0) * (maxf(w, d) / 2.0 + 1.35) + 1.8   # past the moat's corners
+	var rc := reach / ISLAND_CUBE
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(w * 131 + d * 7)
+	var ph := rng.randf() * TAU
+	var cells := {}
+	var span := int(ceil(rc + 2))
+	var top := 9
+	for x in range(-span, span + 1):
+		for z in range(-span, span + 1):
+			var dist := Vector2(x, z).length()
+			var a := atan2(z, x)
+			var edge := rc + 0.9 * sin(3.0 * a + ph) + 0.6 * sin(5.0 * a + 2.0 * ph) + 0.35 * sin(9.0 * a)
+			if dist > edge:
+				continue
+			var inner := edge - dist
+			var depth := 2 + int(inner * 0.75 + 0.8 * sin(x * 1.7 + z * 0.9))
+			depth = clampi(depth, 2, top)
+			for y in range(top - depth, top + 1):
+				var col: Color
+				var h := sin(x * 12.9898 + z * 78.233 + y * 3.1) * 43758.5453
+				var n := h - floorf(h)   # 0..1, fixed per cube
+				if y == top:
+					col = Color("#8fcd63") if n > 0.35 else Color("#82c257")
+					if inner < 1.0:
+						col = Color("#79b852")
+					elif n > 0.97:
+						col = Color("#f4e27a")   # a flower
+				elif y == top - 1:
+					col = Color("#6fae4a") if inner < 1.2 else Color("#9a6b3f")
+				elif y >= top - 3:
+					col = Color("#9a6b3f") if n > 0.4 else Color("#8a5d35")
+				else:
+					col = Color("#8d877c") if n > 0.5 else (Color("#7c766c") if n > 0.15 else Color("#6e695f"))
+				cells[Vector3i(x + span, y, z + span)] = col
+	var g := {"cells": cells, "glow": {}}
+	var origin := Vector3(span + 0.5, top + 1, span + 0.5)
+	var isl := MeshInstance3D.new()
+	isl.mesh = VoxelMesh.build("island|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	_tag(isl, g, origin)
+	isl.set_meta("under", true)
+	isl.scale = Vector3.ONE * k
+	isl.position = ctr + Vector3(0, -0.04, 0)
+	isl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	isl.name = "island"
+	_ground.add_child(isl)
+	# trees and rocks on the grass between the moat and the edge, away from the camera side
+	var placed: Array = []
+	var tries := 0
+	while placed.size() < 14 and tries < 400:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.0, reach - 0.7)
+		var off := Vector3(cos(a), 0, sin(a)) * r
+		var pos := ctr + off
+		if absf(pos.x - ctr.x) < w / 2.0 + 2.6 and absf(pos.z - ctr.z) < d / 2.0 + 2.6:
+			continue   # inside the moat, or so close to it that a tree could hide the walls
+		var free := true
+		for q in placed:
+			if q.distance_to(pos) < 1.1:
+				free = false
+		if not free:
+			continue
+		placed.append(pos)
+		var tree := placed.size() % 3 != 0
+		var key := ("tree%d" if tree else "rock%d") % (placed.size() % 3)
+		var mg := _tree_grid(placed.size() % 3) if tree else _rock_grid(placed.size())
+		var mo := Vector3(3.5, 0, 3.5)
+		var m := MeshInstance3D.new()
+		m.mesh = VoxelMesh.build(key, mg, mo)
+		_tag(m, mg, mo)
+		m.scale = Vector3.ONE * (rng.randf_range(1.2, 1.5) if tree else 1.3)
+		m.position = pos + Vector3(0, -0.04, 0)
+		m.rotation.y = round(rng.randf() * 4.0) * PI / 2.0
+		_ground.add_child(m)
+	# clouds around and below the island
+	for i in 5:
+		var a := ph + TAU * i / 5.0 + rng.randf_range(-0.3, 0.3)
+		var cg := _cloud_grid(i)
+		var co := Vector3(5, 0, 4)
+		var cl := MeshInstance3D.new()
+		cl.mesh = VoxelMesh.build("cloud%d" % i, cg, co)
+		_tag(cl, cg, co)
+		cl.set_meta("under", true)
+		cl.set_meta("cloud", true)
+		cl.scale = Vector3.ONE * 3.0
+		cl.position = ctr + Vector3(cos(a), 0, sin(a)) * (reach + rng.randf_range(1.5, 4.0)) + Vector3(0, rng.randf_range(-4.0, -2.0), 0)
+		cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ground.add_child(cl)
+
+## A round-topped tree, 7 x 7 cubes: a trunk and a blobby crown (three shapes).
+static func _tree_grid(v: int) -> Dictionary:
+	var cells := {}
+	var trunk := 3 + v
+	for y in trunk:
+		cells[Vector3i(3, y, 3)] = Color("#7a5233")
+	cells[Vector3i(2, 0, 3)] = Color("#5e3f22")
+	cells[Vector3i(3, 0, 4)] = Color("#5e3f22")
+	var cy := trunk + 2.0
+	var rr := 2.6 + 0.3 * v
+	for x in 7:
+		for z in 7:
+			for y in range(trunk, trunk + 6):
+				var p := Vector3(x - 3, (y - cy) * 1.15, z - 3)
+				if p.length() <= rr:
+					var lit := p.y > 0.6 or (p.x + p.z) > 2.0
+					cells[Vector3i(x, y, z)] = Color("#67b84a") if lit else (Color("#4f9a3a") if p.y > -1.2 else Color("#3f7f2f"))
+	return {"cells": cells, "glow": {}}
+
+## A grey boulder.
+static func _rock_grid(v: int) -> Dictionary:
+	var cells := {}
+	for x in 7:
+		for z in 7:
+			for y in 4:
+				var p := Vector3(x - 3, y * 1.4, z - 3 + 0.5 * (v % 2))
+				if p.length() <= 2.9:
+					cells[Vector3i(x, y, z)] = Color("#a9a49a") if y >= 2 else Color("#8d877c")
+	return {"cells": cells, "glow": {}}
+
+## A flat, puffy cloud.
+static func _cloud_grid(v: int) -> Dictionary:
+	var cells := {}
+	var puffs := [Vector3(3, 0, 4), Vector3(6, 0.5, 4), Vector3(4.5, 1, 3)]
+	for x in 10:
+		for z in 8:
+			for y in 3:
+				for c0 in puffs:
+					var p: Vector3 = Vector3(x, y * 1.6, z) - c0 - Vector3(0.5 * (v % 3), 0, 0)
+					if Vector3(p.x, p.y, p.z * 1.3).length() <= 2.8 - 0.2 * (v % 2):
+						cells[Vector3i(x, y, z)] = Color("#ffffff") if y >= 1 else Color("#e6f1f8")
+	return {"cells": cells, "glow": {}}
 
 func _ground_quad(a: Vector3, b: Vector3, col: Color, nm: String) -> void:
 	var m := MeshInstance3D.new()
@@ -542,6 +691,8 @@ func place_knight(i: int) -> void:
 	knight.rotation = Vector3.ZERO
 	knight_mesh.position = Vector3.ZERO
 	_knight_face_enemy = true
+	if lay["cells"].size() > 1:
+		_turn_to(BoardLayout.stand(lay, (i + 1) % lay["cells"].size()) - knight.position, knight.position)
 
 ## One stomping step onto entry i: a short hop with a bob and a little dust.
 func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
@@ -550,6 +701,7 @@ func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
 	knight_i = i
 	_knight_face_enemy = false
 	_face_dir(end - start)
+	_turn_to(end - start, end)
 	var tw := create_tween().set_speed_scale(speed)
 	tw.tween_method(func(t: float):
 		knight.position = start.lerp(end, t) + Vector3(0, sin(t * PI) * 0.22, 0)
@@ -705,7 +857,7 @@ func show_dice(values: Array) -> void:
 			piv.scale = Vector3.ONE * DIE_SCALE
 
 func _die_rest(k: int, n: int) -> Vector3:
-	var yaw := deg_to_rad(IsoCam.yaw_deg)
+	var yaw := deg_to_rad(cam_yaw_goal)
 	var front := Vector3(sin(yaw), 0, cos(yaw))   # towards the camera
 	var side := Vector3(cos(yaw), 0, -sin(yaw))
 	var c: Vector3 = lay.get("center", Vector3.ZERO)
@@ -825,16 +977,28 @@ func _process(dt: float) -> void:
 		var d2 := (enemy.position - knight.position) * Vector3(1, 0, 1)
 		if d2.length() > 0.01:
 			knight.rotation.y = lerp_angle(knight.rotation.y, atan2(d2.x, d2.z), minf(1.0, dt * 6.0))
+	# clouds drift slowly
+	for cl in _ground.get_children():
+		if cl.has_meta("cloud"):
+			cl.position.x += dt * 0.12
 	# flag
 	if flag != null and is_instance_valid(flag):
 		_flag_boost = maxf(0.0, _flag_boost - dt)
 		var amp := 0.18 + 0.5 * _flag_boost
 		flag.rotation.y = sin(_t * (3.0 + 8.0 * _flag_boost)) * amp
-	# camera: zoom to fit, shake
+	# camera: turn to follow the knight, zoom to fit, shake
+	var dy := angle_difference(deg_to_rad(cam_yaw), deg_to_rad(cam_yaw_goal))
+	if absf(dy) > 0.0001:
+		var step := dy if instant else dy * minf(1.0, dt * TURN_RATE)
+		if absf(dy - step) < 0.002:
+			step = dy
+		_set_yaw(cam_yaw + rad_to_deg(step))
 	var goal := view_goal()
 	if instant:
 		cam.copy_from(goal)
 	else:
+		cam.basis = goal.basis
+		cam.yaw = goal.yaw
 		cam.size = lerpf(cam.size, goal.size, minf(1.0, dt * 3.0))
 		cam.target = cam.target.lerp(goal.target, minf(1.0, dt * 5.0))
 	_shake = maxf(0.0, _shake - dt * 30.0)
@@ -900,6 +1064,39 @@ func reset_view() -> void:
 	user_pan = Vector3.ZERO
 	user_zoom = 1.0
 
+## Turn the view to follow a knight heading along d, standing at p: the camera goes behind and
+## outside the knight (the courtyard ahead), snapped to the diamond turns.
+func _turn_to(d: Vector3, p: Vector3) -> void:
+	if not AUTO_TURN or lay.is_empty():
+		return
+	d = d * Vector3(1, 0, 1)
+	if d.length() < 0.001:
+		return
+	d = d.normalized()
+	var inw: Vector3 = (lay["center"] - p) * Vector3(1, 0, 1)
+	inw -= d * inw.dot(d)
+	if inw.length() < 0.001:
+		return
+	var ahead := d + inw.normalized()   # where the camera looks
+	var y := rad_to_deg(atan2(-ahead.x, -ahead.z))
+	y = IsoCam.yaw_deg + snappedf(y - IsoCam.yaw_deg, 90.0)
+	cam_yaw_goal = cam_yaw + rad_to_deg(angle_difference(deg_to_rad(cam_yaw), deg_to_rad(y)))
+
+## Set the camera's turn now: the overview refits, and the icons turn to keep facing the camera.
+func _set_yaw(y: float) -> void:
+	cam_yaw = fposmod(y, 360.0)
+	if absf(angle_difference(deg_to_rad(cam_yaw), deg_to_rad(cam_yaw_goal))) < 0.0001:
+		cam_yaw = fposmod(cam_yaw_goal, 360.0)
+	_cam_goal.yaw = cam_yaw
+	if not _bounds.is_empty():
+		_cam_goal.fit(_bounds, fit_rect)
+	var turn := deg_to_rad(cam_yaw - IsoCam.yaw_deg)
+	for i in icons:
+		var n: Node3D = icons[i]
+		if board != null and i < board.size() and board.entries[i]["type"] == "A":
+			continue   # a cannon keeps aiming at the enemy
+		n.rotation.y = n.get_meta("yaw") + turn - spaces[i].rotation.y
+
 ## Change the open part of the screen; the camera eases to the new view.
 func set_fit_rect(r: Rect2) -> void:
 	if r == fit_rect:
@@ -957,13 +1154,19 @@ func paint(img: Image) -> void:
 	for i in icons:
 		var n: Node3D = icons[i]
 		iy[i] = n.rotation.y
-		n.rotation.y = snappedf(n.get_meta("yaw"), PI / 2.0) - spaces[i].rotation.y
+		var turn := 0.0 if board.entries[i]["type"] == "A" else deg_to_rad(cam_yaw - IsoCam.yaw_deg)
+		n.rotation.y = snappedf(n.get_meta("yaw") + turn, PI / 2.0) - spaces[i].rotation.y
+	var items: Array = []
+	_collect(self, items)
+	var under: Array = []
+	var rest: Array = []
+	for it in items:
+		(under if it.get("under", false) else rest).append(it)
+	VoxPaint.paint(img, cam, under)   # the island and the clouds go under the flat ground quads
 	for g in _ground.get_children():
 		if g.has_meta("quad"):
 			VoxPaint.quad(img, cam, g.get_meta("quad"), g.get_meta("col"))
-	var items: Array = []
-	_collect(self, items)
-	VoxPaint.paint(img, cam, items)
+	VoxPaint.paint(img, cam, rest)
 	knight.rotation.y = ky
 	enemy.rotation.y = ey
 	for i in iy:
@@ -977,7 +1180,8 @@ func _collect(n: Node, items: Array) -> void:
 		if ch is Node3D and not ch.visible:
 			continue
 		if ch is MeshInstance3D and ch.has_meta("grid"):
-			items.append({"grid": ch.get_meta("grid"), "xform": ch.global_transform, "origin": ch.get_meta("origin")})
+			items.append({"grid": ch.get_meta("grid"), "xform": ch.global_transform, "origin": ch.get_meta("origin"),
+				"under": ch.get_meta("under", false)})
 		_collect(ch, items)
 
 func _paint_frame(img: Image, f: Node3D) -> void:

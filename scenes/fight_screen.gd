@@ -38,12 +38,16 @@ var rolling: Array = []         # kegs rolling into a cannon: {k: slot, i: board
 ## Shots and the smoke test: no animation, events applied at once.
 static var instant := false
 
-## The hero plate runs along the top (asked for after the brief); the log strip sits just under
-## it, and the Roll button is at the bottom middle, with the hint at the bottom left.
+## The top strip (PLATE) holds two plates: the hero's on the left and the enemy's on the right.
+## The log strip sits just under it, and the Roll button is at the bottom middle, with the hint
+## at the bottom left.
 const PLATE := Rect2(16, 12, 1248, 94)
+const HERO := Rect2(16, 12, 720, 94)
+const FOE := Rect2(752, 12, 512, 94)
+const FOE_BAR := Rect2(772, 22, 360, 38)
 const ROLL := Rect2(553, 626, 174, 82)
 const FACE := Rect2(28, 22, 80, 74)
-const BAR := Rect2(124, 22, 900, 38)
+const BAR := Rect2(124, 22, 480, 38)
 const KEG_X := 216.0            # centre of the first keg slot (row 2 of the plate)
 const KEG_Y := 84.0
 const KEG_STEP := 40.0
@@ -689,6 +693,7 @@ func _draw() -> void:
 	_draw_status()
 	_draw_log()
 	_draw_plate()
+	_draw_foe_plate(b3.enemy_colour())
 	_draw_roll_slot()
 	_draw_rolling(cam)
 	if flash > 0.0:
@@ -704,11 +709,15 @@ func _hz_numbers(h: Dictionary) -> String:
 	return "%d/%d" % [h["pass"], h["land"]]
 
 func _draw_board_tags(cam: IsoCam) -> void:
-	# what each Attack / Defend / Charge space does, on a small tag at its front edge
+	# what an Attack / Defend / Charge space does, on a small tag at its front edge: only on the
+	# spaces the dice can land on (and the one under the mouse)
 	var ch: int = shown.get("charge", run.charge)
+	var land := _targets()
 	for i in run.board.size():
 		var e: Dictionary = run.board.entries[i]
 		if e["corner"] or not e["type"] in ["A", "D", "C"]:
+			continue
+		if not land.has(i) and i != hover:
 			continue
 		var txt := ""
 		var ink := UI.TEXT
@@ -795,12 +804,7 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 	var fr: Rect2 = b3.fit_rect
 	head = Vector2(clampf(head.x, fr.position.x + 120, fr.end.x - 120), clampf(head.y, fr.position.y + 74, fr.end.y - 60))
 	var col := b3.enemy_colour()
-	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["enemy"]
 	var top := head.y - 70
-	var hp: int = shown.get("enemy_hp", c.enemy_hp)
-	var nm := c.enemy_name.to_upper() + (" (BOSS)" if c.is_boss else "")
-	UI.pill(self, Rect2(head.x - 115 + sh, top, 230, 32), float(hp) / c.enemy_max, col,
-		"%s  %d / %d" % [nm, hp, c.enemy_max], bar_trail["enemy"])
 	if c.phase in ["won", "lost", "reward"] and not playing:
 		return
 	# intent: icon + short words, joined to the pulsing frame on the target plot (the dashed
@@ -811,6 +815,19 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 		_dashed(ic, to, col.darkened(0.25), 4.0)
 		Pnt.circle(self, to, 6, col.darkened(0.25))
 	_intent_badge(ic, col)
+
+## The enemy's plate, top right: HP bar with its numbers, then the name (and BOSS) under it.
+func _draw_foe_plate(col: Color) -> void:
+	UI.panel(self, FOE, UI.PANEL, 22)
+	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["enemy"]
+	var hp: int = shown.get("enemy_hp", c.enemy_hp)
+	UI.pill(self, Rect2(FOE_BAR.position + Vector2(sh, 0), FOE_BAR.size), float(hp) / c.enemy_max, col, "", bar_trail["enemy"])
+	var ty := FOE_BAR.get_center().y - UI.bold().get_height(30) / 2.0
+	UI.text(self, "%d/%d" % [hp, c.enemy_max], Vector2(FOE_BAR.end.x + 14, ty), 30, UI.TEXT)
+	var nm := c.enemy_name.to_upper()
+	UI.text(self, nm, Vector2(FOE_BAR.position.x + 4, KEG_Y - 11), 18, col.darkened(0.35))
+	if c.is_boss:
+		UI.badge(self, Vector2(FOE_BAR.position.x + 4 + UI.text_w(nm, 18) + 40, KEG_Y), "BOSS", UI.HURT_INK, Color("#fff0e8"), 15)
 
 func _intent_badge(center: Vector2, col: Color) -> Rect2:
 	var txt := shown_intent
@@ -983,7 +1000,7 @@ func _ghost(o: Dictionary) -> Dictionary:
 	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "card": card}
 
 func _draw_plate() -> void:
-	UI.panel(self, PLATE, UI.PANEL, 22)
+	UI.panel(self, HERO, UI.PANEL, 22)
 	var g := {}
 	var go := _ghost_option()
 	if not go.is_empty():
@@ -1014,7 +1031,7 @@ func _draw_plate() -> void:
 	elif c.double_next:
 		flags = "Double Step next turn"
 	if flags != "":
-		UI.text(self, flags, Vector2(PLATE.end.x - 18 - UI.text_w(flags, 16), KEG_Y - 11), 16, UI.NUDGE_INK)
+		UI.text(self, flags, Vector2(HERO.end.x - 18 - UI.text_w(flags, 16), KEG_Y - 11), 16, UI.NUDGE_INK)
 
 func _draw_hp_bar(g: Dictionary, blink: float) -> void:
 	var hp: int = shown.get("hp", run.hp)

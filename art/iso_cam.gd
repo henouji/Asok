@@ -14,12 +14,14 @@ var view := Vector2(1280, 720)
 var size := 10.0             # world units from the bottom to the top of the view
 var target := Vector3.ZERO   # world point at the view centre
 var basis := Basis.IDENTITY
+var yaw := yaw_deg           # this camera's own turn round the board (the fight turns it to follow the knight)
 
 func _init() -> void:
-	basis = make_basis()
+	yaw = yaw_deg
+	basis = make_basis(yaw)
 
-static func make_basis() -> Basis:
-	return Basis(Vector3.UP, deg_to_rad(yaw_deg)) * Basis(Vector3.RIGHT, -deg_to_rad(pitch_deg))
+static func make_basis(y: float = yaw_deg) -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(y)) * Basis(Vector3.RIGHT, -deg_to_rad(pitch_deg))
 
 ## Pixels per world unit.
 func scale() -> float:
@@ -42,7 +44,7 @@ func depth(p: Vector3) -> float:
 
 ## Size and aim the view so every point lands inside `rect` (screen pixels).
 func fit(points: Array, rect: Rect2) -> void:
-	basis = make_basis()
+	basis = make_basis(yaw)
 	var rmin := INF
 	var rmax := -INF
 	var umin := INF
@@ -62,6 +64,7 @@ func copy_from(o: IsoCam) -> void:
 	size = o.size
 	target = o.target
 	basis = o.basis
+	yaw = o.yaw
 	view = o.view
 
 func apply(cam: Camera3D, shake: Vector2 = Vector2.ZERO) -> void:

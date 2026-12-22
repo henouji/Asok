@@ -2,7 +2,7 @@ class_name VoxPaint
 extends RefCounted
 ## CPU preview of the voxel scene, for shots on a machine with no GPU: the same model grids and
 ## the same IsoCam as the 3D view, painted far-to-near as isometric cubes with flat face shading
-## (top lit, the +z face a bit darker, the +x face darker, a soft darker edge on the side faces).
+## (top lit, the z face toward the camera a bit darker, the x face darker, a soft darker edge on the side faces).
 ## It checks models and layout, not lighting or shadows.
 
 const SHADE_TOP := 1.0
@@ -44,10 +44,13 @@ static func _sprite(cam: IsoCam, col: Color, glow: bool, sc: float) -> Dictionar
 	var corner := func(x: float, y: float, z: float) -> Vector2:
 		var o := Vector3(x, y, z) * h
 		return Vector2(o.dot(cam.basis.x), -o.dot(cam.basis.y)) * cam.scale()
+	# the two side faces turned toward the camera (the fight camera turns round the board)
+	var sx := 1.0 if cam.basis.z.x >= 0.0 else -1.0
+	var sz := 1.0 if cam.basis.z.z >= 0.0 else -1.0
 	var faces := [
 		[PackedVector2Array([corner.call(-1, 1, -1), corner.call(1, 1, -1), corner.call(1, 1, 1), corner.call(-1, 1, 1)]), SHADE_TOP, false],
-		[PackedVector2Array([corner.call(-1, -1, 1), corner.call(1, -1, 1), corner.call(1, 1, 1), corner.call(-1, 1, 1)]), SHADE_Z, true],
-		[PackedVector2Array([corner.call(1, -1, -1), corner.call(1, -1, 1), corner.call(1, 1, 1), corner.call(1, 1, -1)]), SHADE_X, true],
+		[PackedVector2Array([corner.call(-1, -1, sz), corner.call(1, -1, sz), corner.call(1, 1, sz), corner.call(-1, 1, sz)]), SHADE_Z, true],
+		[PackedVector2Array([corner.call(sx, -1, -1), corner.call(sx, -1, 1), corner.call(sx, 1, 1), corner.call(sx, 1, -1)]), SHADE_X, true],
 	]
 	var bb := Rect2(faces[0][0][0], Vector2.ZERO)
 	for f in faces:
