@@ -40,8 +40,10 @@ Fights are one-on-one duels. You always see what the enemy will do next (its **i
 1. **Roll one die.** Its landing space is highlighted.
 2. **Keep or reroll** (decided 2026-12-22). Move that many spaces forward, or roll a second
    die for free and move by that one instead. Only one die is ever shown, so nobody reads two
-   dice as a sum (playtesters did with the old "roll 2d6, pick one" rule).
-3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn.
+   dice as a sum (playtesters did with the old "roll 2d6, pick one" rule). One reroll per
+   turn: the second die is final.
+3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn,
+   and still allowed after a reroll.
    A move is always at least 1 space.
 4. **Passing corners** triggers their pass effects on the way (passing Start = level up).
 5. The space you **land on** happens (Attack, Defend, Charge, or a corner's land effect).
@@ -96,7 +98,7 @@ Each time you pass (or land on) Start:
 Each act has its own small **map board**, separate from the fight board.
 
 - A ring of encounter spaces, plus the Entrance where you start.
-- Move with dice (whether the map uses keep-or-reroll too is an open question). No Charge on the map.
+- Move the same way: **roll one die, keep or reroll.** No Charge on the map.
 - Landing on a space starts that encounter: a Fight takes you to the fight board, and a Rest
   heals 30% of max HP.
 - A space you've landed on is **cleared**: from then on it is **skipped when counting moves**,
@@ -187,8 +189,6 @@ Exact rules and first numbers for the next build: `docs/done/002-hazard-board.md
 
 - Should taking unblocked damage drain your Charge? It would add risk to saving up.
 - Should more than one nudge be allowed per turn?
-- Reroll details, proposed but not confirmed: only one reroll per turn (the second die is
-  final); nudge still allowed after a reroll; does the map use the same keep-or-reroll rule?
 - How should enemies get stronger from act to act?
 - Gold and shop prices; what relics do.
 - Is landing on an empty corner too punishing? The demo bot measures how often it happens.
