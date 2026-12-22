@@ -29,8 +29,8 @@ func _init() -> void:
 				for z in [0.0, ext.z]:
 					pts.append(Vector3(x, y, z))
 		c2.fit(pts, Rect2(20, 20, cw - 40, ch - 80))
-		if c2.size < 3.0:   # small models: same zoom as a 3-unit view, centred
-			c2.size = 3.0
+		if c2.size < 2.0:   # small models: same zoom as a 2-unit view, centred
+			c2.size = 2.0
 			c2.target = (pts[0] + pts[-1]) / 2.0
 		var cell := Image.create(cw, ch, false, Image.FORMAT_RGBA8)
 		cell.fill(Color("#cfeeff") if (k + k / cols) % 2 == 0 else Color("#bfe4f7"))
