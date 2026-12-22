@@ -1,7 +1,7 @@
 # Report 004: the hero plate
 
 **Play it:** https://homeserver.tail1b4894.ts.net/asok/  (tailnet only; try `?seed=123`)
-**Built from commit:** `ea5316e` (branch `sleepytoken/hero-plate`). Only the report and the brief's move to `docs/done/` came after it.
+**Built from commit:** `c80f2ad` (branch `sleepytoken/hero-plate`). Only this report's update came after it.
 **Not checked: the live link.** As in 003, the fresh build is in `build/web`, the folder the link serves. There is no browser here, and the 3D view is still unseen. Every shot is a CPU preview.
 **Godot:** 4.8. The `godot` wrapper on the PATH points its data folder at the read-only `/opt/godot-data`, so I ran `/opt/godot/godot` with a scratch data folder that links to the installed templates. Nothing was downloaded.
 
@@ -14,6 +14,19 @@
   - R to go back to the automatic view.
   - It works during playback too. A small line at the bottom right says how.
   - Your pan and zoom sit on top of the automatic view, so the camera still follows the knight. Zoom is held between 0.5× and 1.6×, and the pan stays within about half a ring's width.
+
+## Changed after the first report (asked for in review)
+- **Space tags only where you can land.** "7 dmg", "+6 Block" and "+1 Charge" now show only on the spaces your dice can land on, plus the space under the mouse. Before the roll, the board has no tags.
+- **A rounded voxel island** replaces the flat green square:
+  - big grass cubes (4 model cubes each) with a wobbly round edge and a few yellow flowers;
+  - grass, then dirt, then stone underneath, tapering to a point, so the keep floats in the sky;
+  - trees and rocks on the grass, kept well outside the moat so they can't hide the walls from any side;
+  - five puffy clouds drifting slowly around and below it.
+  - It is seeded by the board's size, so the same board always gets the same island. The moat, bank and courtyard are unchanged.
+- **Made in another session and committed together with this work** (I didn't write these):
+  - an enemy plate at the top right (HP bar, name, BOSS badge); the hero plate is narrower to make room, and the pill over the enemy's head is gone;
+  - the camera turns in quarter turns to stay behind the knight, and the CPU painter was changed to match.
+  - Tests, bot and smoke scripts were run with these in.
 
 ## What was built
 - **Hero plate** (a full-width strip at the top):
@@ -56,6 +69,7 @@
 - **Removed** the old crystal pips, the shield badge and the right-hand "YOU" panel code. Nothing else used them.
 
 ## Tests
+Re-run at `c80f2ad` (everything above included): same results as below.
 - `godot --headless --path . --script res://tests/run_tests.gd`: **70 tests, 0 failed.**
 - **Bot, 200 seeds:** output **identical** to 003, line for line:
   - win 56.0%, 7.92 turns/fight, 1.13 levels/fight;
@@ -86,7 +100,11 @@ What I fixed after looking:
 - **Only the camera itself changed for the diamond.** The fit and the 90% rule work the same as before. Labels at the bottom tip of the ring can sit close to the Roll button.
 - The enemy's floating name pill can overlap the board tags at the back corner (as in 003).
 
+- **The island is unseen in real 3D,** like the rest. In particular, the clouds and the underside depend on the lighting.
+
 ## Questions for you (simple words)
+- Do you like the island's size, or should there be less grass around the moat?
+- Do you want more trees, or fewer?
 - Is the HP bar big enough at the top, or should the plate be shorter?
 - Is the Block plate easy to read as "armour", or would you like it in front of the red instead?
 - Should the event cards tuck away faster or slower (now about 3 seconds)?
