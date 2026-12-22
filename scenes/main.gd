@@ -7,6 +7,7 @@ var kind := ""
 var last_seed_text := ""
 
 func _ready() -> void:
+	theme = ToyTheme.make()
 	last_seed_text = _seed_from_launch()
 	show_start()
 

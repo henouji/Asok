@@ -3,6 +3,7 @@ extends SceneTree
 var main
 
 func _init() -> void:
+	preload("res://scenes/fight_screen.gd").instant = true
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	_run.call_deferred()
@@ -40,7 +41,7 @@ func _run() -> void:
 						var ev := InputEventMouseButton.new()
 						ev.pressed = true
 						ev.button_index = MOUSE_BUTTON_LEFT
-						ev.position = s.pos[r.board.index_of(tid)]
+						ev.position = s.screen_pos_of(r.board.index_of(tid))
 						s._gui_input(ev)
 					elif c.phase == "forge":
 						c.choose_forge(LevelUp.targets("upgrade", r.board)[0]); main.refresh()

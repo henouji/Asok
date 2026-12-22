@@ -1,4 +1,5 @@
 extends Control
+## The map: same layout as before (its art comes later), in the toy theme.
 var main
 var run: RunState
 var roll_btn: Button
@@ -8,8 +9,8 @@ func _ready() -> void:
 	var n := run.map.entries.size()
 	for i in n:
 		var a := -PI / 2.0 + TAU * i / n
-		centers.append(Vector2(420, 360) + Vector2(cos(a) * 250, sin(a) * 250))
-	roll_btn = UI.button(self, "Roll", Rect2(860, 330, 220, 64), _roll)
+		centers.append(Vector2(420, 370) + Vector2(cos(a) * 250, sin(a) * 250))
+	roll_btn = UI.button(self, "Roll", Rect2(860, 340, 220, 66), _roll)
 	refresh()
 
 func refresh() -> void:
@@ -30,46 +31,53 @@ func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		var t := _targets()
 		for i in centers.size():
-			if t.has(i) and ev.position.distance_to(centers[i]) < 34:
+			if t.has(i) and ev.position.distance_to(centers[i]) < 40:
 				run.map_move(t[i])
 				main.refresh()
 				return
 
 func _draw() -> void:
-	Pnt.rect(self, Rect2(Vector2.ZERO, Vector2(1280, 720)), UI.BG)
-	UI.text(self, "MAP", Vector2(30, 20), 28)
-	UI.text(self, "Seed %d" % run.seed_value, Vector2(1100, 22), 18, UI.DIM)
+	UI.sky(self)
+	UI.text(self, "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
+	UI.badge(self, Vector2(1180, 38), "Seed %d" % run.seed_value, UI.DIM, UI.PANEL, 16)
 	var m := run.map
 	var targets := _targets() if not run.map_dice.is_empty() else {}
 	for i in centers.size():
 		var nxt: Vector2 = centers[(i + 1) % centers.size()]
-		Pnt.line(self, centers[i], nxt, UI.DIM, 2.0)
+		Pnt.line(self, centers[i], nxt, Color("#5f8fb0"), 6.0)
 	for i in centers.size():
 		var e: Dictionary = m.entries[i]
-		var col := Color(0.3, 0.3, 0.33)
+		var fill := Color("#d8d4cc")
 		var lab := "ENTRANCE" if e["type"] == "entrance" else ("FIGHT" if e["type"] == "fight" else "REST")
 		if not e["cleared"]:
-			col = UI.GOOD if e["type"] == "rest" else (UI.COL_A if e["type"] == "fight" else Color(0.5, 0.5, 0.2))
-		Pnt.rect(self, Rect2(centers[i] - Vector2(40, 24), Vector2(80, 48)), col)
-		UI.text_c(self, lab, centers[i], 14, Color.BLACK if not e["cleared"] else UI.DIM)
-		if e["cleared"]:
-			UI.text_c(self, "cleared", centers[i] + Vector2(0, 36), 13, UI.DIM)
+			fill = UI.GOOD if e["type"] == "rest" else (UI.COL_A if e["type"] == "fight" else UI.GOLD)
+		var r := Rect2(centers[i] - Vector2(50, 30), Vector2(100, 60))
 		if targets.has(i):
-			Pnt.rect(self, Rect2(centers[i] - Vector2(46, 30), Vector2(92, 60)), UI.GOLD, false, 4.0)
-	Pnt.circle(self, centers[m.pos] + Vector2(0, -34), 11, Color.WHITE)
-	Pnt.arc(self, centers[m.pos] + Vector2(0, -34), 11, 0, TAU, 20, Color.BLACK, 2.0)
+			Pnt.rrect(self, r.grow(9), 22, UI.EDGE)
+			Pnt.rrect(self, r.grow(6), 20, Color("#fff1a8"))
+		UI.panel(self, r, fill, 16)
+		UI.text_c(self, lab, centers[i], 17, Color.WHITE if not e["cleared"] and e["type"] != "entrance" else UI.TEXT,
+			2 if not e["cleared"] and e["type"] != "entrance" else 0, UI.EDGE)
+		if e["cleared"]:
+			UI.badge(self, centers[i] + Vector2(0, 44), "cleared", UI.DIM, UI.PANEL, 13)
+	# the knight's marker
+	var kp: Vector2 = centers[m.pos] + Vector2(0, -46)
+	Pnt.circle(self, kp, 14, UI.EDGE)
+	Pnt.circle(self, kp, 11, Color("#2f63b8"))
+	Pnt.circle(self, kp + Vector2(0, -4), 5, Color("#e0523f"))
 	# side panel
-	Pnt.rect(self, Rect2(780, 60, 460, 240), UI.PANEL)
-	UI.text(self, "Boss in %d clears" % m.boss_in(), Vector2(800, 80), 30, UI.GOLD)
-	UI.text(self, "Level %d   Fights won %d" % [run.level, run.fights_won], Vector2(800, 130), 20)
-	UI.bar(self, Rect2(800, 170, 400, 26), float(run.hp) / run.max_hp, Color(0.7, 0.2, 0.25), "HP %d / %d" % [run.hp, run.max_hp])
-	UI.wrapped(self, run.message, Rect2(800, 215, 420, 70), 17, UI.DIM)
+	var pr := Rect2(780, 60, 460, 250)
+	UI.panel(self, pr)
+	UI.text(self, "Boss in %d clears" % m.boss_in(), Vector2(804, 80), 32, UI.GOLD_INK)
+	UI.text(self, "Level %d   ·   Fights won %d" % [run.level, run.fights_won], Vector2(804, 130), 20, UI.TEXT)
+	UI.pill(self, Rect2(804, 168, 412, 34), float(run.hp) / run.max_hp, UI.COL_A, "HP %d / %d" % [run.hp, run.max_hp])
+	UI.wrapped(self, run.message, Rect2(804, 218, 412, 80), 17, UI.DIM)
 	if run.map_dice.is_empty():
-		UI.text(self, "Roll two dice, then click a highlighted space.", Vector2(800, 420), 18, UI.DIM)
+		UI.text(self, "Roll two dice, then click a highlighted space.", Vector2(790, 430), 18, UI.TEXT)
 	else:
 		for i in run.map_dice.size():
-			var r := Rect2(860 + i * 110, 330, 90, 90)
-			Pnt.rect(self, r, Color.WHITE)
-			UI.text_c(self, str(run.map_dice[i]), r.get_center(), 48, Color.BLACK)
-		UI.text(self, "Click a highlighted space.", Vector2(800, 450), 18, UI.GOLD)
-	UI.text(self, "Cleared spaces are skipped when counting moves.", Vector2(800, 640), 16, UI.DIM)
+			var r := Rect2(860 + i * 120, 330, 92, 92)
+			UI.panel(self, r, Color("#fbf8f0"), 18)
+			UI.text_c(self, str(run.map_dice[i]), r.get_center(), 50, UI.TEXT)
+		UI.text(self, "Click a highlighted space.", Vector2(860, 446), 20, UI.GOLD_INK)
+	UI.text(self, "Cleared spaces are skipped when counting moves.", Vector2(790, 640), 17, UI.DIM)

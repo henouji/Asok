@@ -1,0 +1,817 @@
+class_name Board3D
+extends Node3D
+## The fight board in 3D: the rampart ring, its towers, hazards, the knight, the enemy in the
+## courtyard, the dice. Daylight: one warm sun with soft shadows, a light sky and an ambient fill.
+## It only shows things; the fight screen tells it what to show (sync from the Combat state, or
+## one animation per event during playback). Text over the 3D view is drawn by the HUD, at
+## cam.project() of the points given here.
+
+const ENEMY_COL := {
+	"Slime": Color("#4fb85f"), "Brute": Color("#d0742f"), "Hexer": Color("#8a55d4"),
+	"Shover": Color("#d29a1e"), "Warden": Color("#5c6b8a"),
+}
+const DIE_SCALE := 0.62
+const ENEMY_SCALE := 1.15
+const FIT_RECT := Rect2(24, 64, 940, 548)   # where the ring goes on the 1280 x 720 screen
+
+var cam := IsoCam.new()
+var _cam_goal := IsoCam.new()
+var camera: Camera3D
+var lay: Dictionary = {}
+var board: Board
+var _sig := ""
+var ring: Node3D
+var deco: Node3D            # hazards and locks (kept when the ring is rebuilt)
+var spaces: Array = []      # MeshInstance3D per board index
+var _fillers: Array = []
+var hover := -1
+var hz: Dictionary = {}     # entry id -> {node, kind, level}
+var locks: Dictionary = {}  # entry id -> node
+var banner: Node3D
+var banner_id := -1
+var knight: Node3D
+var knight_mesh: MeshInstance3D
+var knight_i := 0
+var enemy: Node3D
+var enemy_mesh: MeshInstance3D
+var enemy_name := ""
+var enemy_alive := true
+var dice: Array = []        # 2 pivots
+var dice_values: Array = []
+var frames: Node3D          # target frames (dice targets, places)
+var intent_frame: MeshInstance3D
+var intent_id := -1
+var flag: Node3D
+var _bits: Array = []       # flying cubes: [node, vel, life, max]
+var _shake := 0.0
+var _t := 0.0
+var _flag_boost := 0.0
+var _ground: Node3D
+var _face_target := Vector3.ZERO
+var _knight_face_enemy := true
+var reduce_shake := false
+var instant := false        # shots / smoke test: no tweens on sync
+
+static var _bit_mesh: BoxMesh = null
+static var _bit_mats: Dictionary = {}
+static var _frame_mats: Dictionary = {}
+
+func _ready() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#a8dcf7")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#d6e6ff")
+	e.ambient_light_energy = 0.62
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.environment = e
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color("#fff0d4")
+	sun.light_energy = 1.05
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 40.0
+	sun.rotation_degrees = Vector3(-52, 18, 0)
+	add_child(sun)
+	camera = Camera3D.new()
+	camera.current = true
+	add_child(camera)
+	_ground = Node3D.new()
+	add_child(_ground)
+	ring = Node3D.new()
+	add_child(ring)
+	deco = Node3D.new()
+	add_child(deco)
+	frames = Node3D.new()
+	add_child(frames)
+	knight = Node3D.new()
+	knight_mesh = MeshInstance3D.new()
+	knight_mesh.mesh = VoxelMesh.model("knight")
+	_tag(knight_mesh, Vox.grid("knight"), Vector3(3, 0, 2))
+	knight.add_child(knight_mesh)
+	add_child(knight)
+	enemy = Node3D.new()
+	enemy_mesh = MeshInstance3D.new()
+	enemy.add_child(enemy_mesh)
+	enemy.scale = Vector3.ONE * ENEMY_SCALE
+	add_child(enemy)
+	for k in 2:
+		var piv := Node3D.new()
+		var m := MeshInstance3D.new()
+		m.mesh = VoxelMesh.model("die")
+		m.position = Vector3(0, -3.5 * Vox.UNIT, 0)
+		_tag(m, Vox.grid("die"), Vector3(3.5, 0, 3.5))
+		piv.add_child(m)
+		piv.scale = Vector3.ONE * DIE_SCALE
+		piv.visible = false
+		add_child(piv)
+		dice.append(piv)
+	banner = Node3D.new()
+	var bm := MeshInstance3D.new()
+	bm.mesh = VoxelMesh.model("event_banner")
+	_tag(bm, Vox.grid("event_banner"), Vector3(4, 0, 4))
+	banner.add_child(bm)
+	banner.visible = false
+	add_child(banner)
+	intent_frame = _frame_node(Color.WHITE, 1.25)
+	intent_frame.visible = false
+	add_child(intent_frame)
+
+## Keep the voxel grid on a mesh node, so the CPU preview can paint the same thing.
+func _tag(n: MeshInstance3D, g: Dictionary, origin: Vector3) -> void:
+	n.set_meta("grid", g)
+	n.set_meta("origin", origin)
+
+# ---------------------------------------------------------------- board
+
+func set_board(b: Board, animate: bool = false) -> void:
+	board = b
+	var sig := str(b.size())
+	for i in b.size():
+		var e: Dictionary = b.entries[i]
+		sig += "|%d%s%s%s" % [e["id"], e["type"], e["up"], b.primed(i)]
+	if sig == _sig:
+		return
+	var first := _sig == ""
+	_sig = sig
+	lay = BoardLayout.make(b)
+	for n in ring.get_children():
+		n.queue_free()
+	spaces.clear()
+	_fillers.clear()
+	for i in b.size():
+		var c: Dictionary = lay["cells"][i]
+		var p := BoardLayout.entry_parts(b, i, BoardLayout.variant_of(b.entries[i]["id"]))
+		spaces.append(_cell_node(p, c["cell"], c["q"]))
+	for f in lay["fillers"]:
+		var p := BoardLayout.filler_parts(1 + posmod(f["cell"].x * 3 + f["cell"].y, 4))
+		_fillers.append(_cell_node(p, f["cell"], f["q"]))
+	# the gatehouse flag
+	flag = Node3D.new()
+	var fm := MeshInstance3D.new()
+	fm.mesh = VoxelMesh.model("flag_big")
+	fm.position = Vector3(3 * Vox.UNIT, 0, 0)
+	_tag(fm, Vox.grid("flag_big"), Vector3(3, 0, 0.5))
+	flag.add_child(fm)
+	var start_cell: Vector2i = lay["cells"][0]["cell"]
+	# the pole is the tower's cube (1, 12..22, 1), the tower sits at (-3, 6, -3) in the cell
+	# (cell centre = cube 4, 4): pole centre at -5.5 cubes; the flag hangs off its +x face
+	flag.position = BoardLayout.cell_center(start_cell) + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
+	ring.add_child(flag)
+	_build_ground()
+	_cam_goal.fit(BoardLayout.bounds(lay), FIT_RECT)
+	if first or not animate:
+		cam.copy_from(_cam_goal)
+	enemy.position = lay["center"]
+	for id in hz.keys():
+		_place_on(hz[id]["node"], id, 4)
+	for id in locks.keys():
+		_place_on(locks[id], id, 8)
+	if banner_id >= 0:
+		_place_banner(banner_id)
+
+func _cell_node(p: Dictionary, cell: Vector2i, q: int) -> MeshInstance3D:
+	var g := Vox.compose(p["parts"])
+	var n := MeshInstance3D.new()
+	n.mesh = VoxelMesh.build(p["key"], g, Vector3(4, 0, 4))
+	_tag(n, g, Vector3(4, 0, 4))
+	n.position = BoardLayout.cell_center(cell)
+	n.rotation.y = BoardLayout.yaw(q)
+	ring.add_child(n)
+	return n
+
+func _build_ground() -> void:
+	for n in _ground.get_children():
+		n.queue_free()
+	var w: float = lay["w"] + 2
+	var d: float = lay["d"] + 2
+	_ground_quad(Vector3(-2.6, -0.03, -2.6), Vector3(w + 2.6, -0.03, d + 2.6), Color("#6fae4a"), "island")
+	_ground_quad(Vector3(-2.4, -0.02, -2.4), Vector3(w + 2.4, -0.02, d + 2.4), Color("#8fcd63"), "grass")
+	_ground_quad(Vector3(-1.35, -0.01, -1.35), Vector3(w + 1.35, -0.01, d + 1.35), Color("#5bb6e6"), "moat")
+	_ground_quad(Vector3(-0.35, -0.005, -0.35), Vector3(w + 0.35, -0.005, d + 0.35), Color("#b9ae94"), "bank")
+	_ground_quad(Vector3(1, 0, 1), Vector3(w - 1, 0, d - 1), Color("#e9dcb8"), "court")
+
+func _ground_quad(a: Vector3, b: Vector3, col: Color, nm: String) -> void:
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(b.x - a.x, b.z - a.z)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 1.0
+	pm.material = mat
+	m.mesh = pm
+	m.position = Vector3((a.x + b.x) / 2.0, a.y, (a.z + b.z) / 2.0)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.set_meta("quad", [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z)])
+	m.set_meta("col", col)
+	m.name = nm
+	_ground.add_child(m)
+
+# ---------------------------------------------------------------- points for the HUD
+
+func space_top(i: int) -> Vector3:
+	var c: Dictionary = lay["cells"][i]
+	var y := BoardLayout.TOP
+	if i < spaces.size():
+		y += spaces[i].position.y
+	return BoardLayout.cell_center(c["cell"]) + Vector3(0, y, 0)
+
+## The projected top face of entry i (for clicking).
+func space_quad(i: int) -> PackedVector2Array:
+	var p := space_top(i)
+	var out := PackedVector2Array()
+	for o in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
+		out.append(cam.project(p + o))
+	return out
+
+## Entry index under a screen point (nearest to the camera first), or -1.
+func pick_space(s: Vector2) -> int:
+	if lay.is_empty():
+		return -1
+	var best := -1
+	var bd := -INF
+	for i in spaces.size():
+		if Geometry2D.is_point_in_polygon(s, space_quad(i)):
+			var d := cam.depth(space_top(i))
+			if d > bd:
+				bd = d
+				best = i
+	return best
+
+func die_screen(k: int) -> Vector2:
+	return cam.project(dice[k].position)
+
+func pick_die(s: Vector2) -> int:
+	for k in dice.size():
+		if dice[k].visible and k < dice_values.size() and s.distance_to(die_screen(k)) < 0.55 * cam.scale() * DIE_SCALE:
+			return k
+	return -1
+
+func knight_head() -> Vector3:
+	return knight.position + Vector3(0, 13 * Vox.UNIT, 0)
+
+func enemy_head() -> Vector3:
+	return enemy.position + Vector3(0, 16.5 * Vox.UNIT * ENEMY_SCALE, 0)
+
+func enemy_mid() -> Vector3:
+	return enemy.position + Vector3(0, 8 * Vox.UNIT * ENEMY_SCALE, 0)
+
+func hazard_top(id: int) -> Vector3:
+	var i := board.index_of(id)
+	return space_top(i) + Vector3(0, 0.55, 0)
+
+# ---------------------------------------------------------------- state
+
+func set_enemy(nm: String) -> void:
+	enemy_name = nm
+	var col: Color = ENEMY_COL.get(nm, Color("#59c46b"))
+	enemy_mesh.mesh = VoxelMesh.model("enemy", col)
+	_tag(enemy_mesh, Vox.grid("enemy", col), Vector3(4.5, 0, 3))
+	enemy_alive = true
+	enemy.visible = true
+	enemy_mesh.position = Vector3.ZERO
+	enemy_mesh.rotation = Vector3.ZERO
+	enemy_mesh.scale = Vector3.ONE
+
+func enemy_colour() -> Color:
+	return ENEMY_COL.get(enemy_name, Color("#59c46b"))
+
+## Show the Combat state as it is now (no animation, except a short hop if the knight is off).
+func sync(c: Combat) -> void:
+	set_board(c.run.board, true)
+	if enemy_name != c.enemy_name:
+		set_enemy(c.enemy_name)
+	var over: bool = c.phase in ["won", "lost", "reward"]
+	if c.phase == "won" or c.phase == "reward":
+		if enemy_alive:
+			enemy_alive = false
+			enemy.visible = false
+	# hazards
+	for id in hz.keys():
+		if not c.hazards.has(id):
+			hz[id]["node"].queue_free()
+			hz.erase(id)
+	for id in c.hazards:
+		var h: Dictionary = c.hazards[id]
+		var lvl := _level_of(h)
+		if not hz.has(id) or hz[id]["kind"] != h["kind"]:
+			if hz.has(id):
+				hz[id]["node"].queue_free()
+			add_hazard(id, h["kind"], lvl, false)
+		elif hz[id]["level"] != lvl:
+			hz[id]["level"] = lvl
+			hz[id]["node"].scale = _hz_scale(lvl)
+	for id in locks.keys():
+		if not c.lock.has(id):
+			locks[id].queue_free()
+			locks.erase(id)
+	for id in c.lock:
+		if not locks.has(id):
+			add_lock(id, false)
+	set_banner(c.event_id, false)
+	set_intent(-1 if over else c.target_id)
+	var pi := c.run.board.player_index()
+	if pi != knight_i or knight.position.distance_to(BoardLayout.stand(lay, pi)) > 0.01:
+		if not instant and knight.is_inside_tree() and knight.position != Vector3.ZERO and knight.rotation.x == 0.0:
+			hop_knight(pi, 0.22)
+		else:
+			place_knight(pi)
+	if c.phase == "lost":
+		knight.rotation.x = -PI / 2.0
+	show_dice(c.dice if c.phase == "pick" else [])
+
+func _level_of(h: Dictionary) -> int:
+	var base: Dictionary = Balance.HAZARDS[h["kind"]]
+	if Balance.STRENGTHEN_LAND <= 0:
+		return 0
+	return maxi(0, (int(h["land"]) - int(base["land"])) / Balance.STRENGTHEN_LAND)
+
+func _hz_scale(lvl: int) -> Vector3:
+	var s := 1.0 + 0.12 * mini(lvl, 4)
+	return Vector3(1.0 + 0.04 * mini(lvl, 4), s, 1.0 + 0.04 * mini(lvl, 4))
+
+func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
+	var i := board.index_of(id)
+	if i < 0:
+		n.visible = false
+		return
+	var c: Dictionary = lay["cells"][i]
+	n.position = BoardLayout.cell_center(c["cell"]) + Vector3(0, y_cubes * Vox.UNIT, 0)
+	n.rotation.y = BoardLayout.yaw(c["q"])
+
+func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1.0) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = VoxelMesh.model(kind)
+	var sz := Vox.size_of(kind)
+	_tag(n, Vox.grid(kind), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
+	deco.add_child(n)
+	_place_on(n, id, 4)
+	var target_scale := _hz_scale(lvl)
+	hz[id] = {"node": n, "kind": kind, "level": lvl}
+	if not animate:
+		n.scale = target_scale
+		return
+	var tw := create_tween().set_speed_scale(speed)
+	match kind:
+		"wall":   # a Wall rises
+			n.scale = Vector3(1, 0.02, 1)
+			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		"rot", "ooze":   # spreads over the space
+			n.scale = Vector3(0.05, 1, 0.05)
+			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_:   # drops in from above
+			var end := n.position
+			n.position = end + Vector3(0, 1.4, 0)
+			n.scale = target_scale
+			tw.tween_property(n, "position", end, 0.32).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	var p := space_top(board.index_of(id))
+	tw.tween_callback(func(): burst(p, [Color("#8d877c"), Color("#c8c0ae")], 6, 1.2))
+
+func strengthen_hazard(id: int, lvl: int, speed: float = 1.0) -> void:
+	if not hz.has(id):
+		return
+	hz[id]["level"] = lvl
+	var n: Node3D = hz[id]["node"]
+	var goal := _hz_scale(lvl)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(n, "scale", goal * Vector3(1.15, 1.35, 1.15), 0.18)
+	tw.tween_property(n, "scale", goal, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func jab_hazard(id: int, speed: float = 1.0) -> void:
+	if not hz.has(id):
+		return
+	var n: Node3D = hz[id]["node"]
+	var goal: Vector3 = _hz_scale(hz[id]["level"])
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(n, "scale", goal * Vector3(1, 1.45, 1), 0.07)
+	tw.tween_property(n, "scale", goal, 0.15)
+
+func remove_hazard(id: int, with_burst: bool) -> void:
+	if not hz.has(id):
+		return
+	var n: Node3D = hz[id]["node"]
+	if with_burst:
+		var cols: Array = []
+		var g: Dictionary = n.get_meta("grid")
+		for p in g["cells"]:
+			if cols.size() < 4 and not g["cells"][p] in cols:
+				cols.append(g["cells"][p])
+		burst(n.position + Vector3(0, 0.4, 0), cols, 14, 2.0)
+	n.queue_free()
+	hz.erase(id)
+
+func add_lock(id: int, animate: bool, speed: float = 1.0) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = VoxelMesh.model("lock")
+	_tag(n, Vox.grid("lock"), Vector3(4, 0, 4))
+	deco.add_child(n)
+	_place_on(n, id, 8)
+	locks[id] = n
+	if animate:
+		var end := n.position
+		n.position = end + Vector3(0, 0.9, 0)
+		create_tween().set_speed_scale(speed).tween_property(n, "position", end, 0.3) \
+			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+func remove_lock(id: int) -> void:
+	if locks.has(id):
+		locks[id].queue_free()
+		locks.erase(id)
+
+func _place_banner(id: int) -> void:
+	var i := board.index_of(id)
+	if i < 0:
+		banner.visible = false
+		return
+	banner.position = space_top(i) - Vector3(0, spaces[i].position.y, 0)
+	banner.visible = true
+
+func set_banner(id: int, animate: bool, speed: float = 1.0) -> void:
+	var was := banner_id
+	banner_id = id
+	if id < 0 or board.index_of(id) < 0:
+		banner.visible = false
+		return
+	if not animate or was < 0 or not banner.visible:
+		_place_banner(id)
+		return
+	var end := space_top(board.index_of(id))
+	var start := banner.position
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_method(func(t: float):
+		banner.position = start.lerp(end, t) + Vector3(0, sin(t * PI) * 0.8, 0)
+		banner.rotation.y = t * TAU, 0.0, 1.0, 0.4)
+	tw.tween_callback(func(): banner.rotation.y = 0.0)
+
+func set_intent(id: int) -> void:
+	intent_id = id
+	if id < 0 or board == null or board.index_of(id) < 0:
+		intent_frame.visible = false
+		return
+	intent_frame.visible = true
+	intent_frame.material_override = _frame_mat(enemy_colour(), 0.9)
+	intent_frame.position = space_top(board.index_of(id)) + Vector3(0, 0.03, 0)
+
+## Frames on spaces: [{i, col}] (dice targets, reward places).
+func set_frames(list: Array) -> void:
+	for n in frames.get_children():
+		n.queue_free()
+	for f in list:
+		var n := _frame_node(f["col"], 1.08)
+		n.position = space_top(f["i"]) + Vector3(0, 0.02, 0)
+		n.set_meta("i", f["i"])
+		frames.add_child(n)
+
+func _frame_node(col: Color, size: float) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _frame_mesh()
+	n.material_override = _frame_mat(col, 0.95)
+	n.scale = Vector3(size, 1, size)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_meta("col", col)
+	n.set_meta("size", size)
+	return n
+
+static func _frame_mesh() -> ArrayMesh:
+	var cells := {}
+	for x in range(-1, 9):
+		for z in range(-1, 9):
+			if x in [-1, 8] or z in [-1, 8]:
+				cells[Vector3i(x, 0, z)] = Color.WHITE
+	return VoxelMesh.build("frame", {"cells": cells, "glow": {}}, Vector3(4, 0, 4))
+
+static func _frame_mat(col: Color, a: float) -> StandardMaterial3D:
+	var key := col.to_html() + str(a)
+	if not _frame_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(col, a)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.no_depth_test = false
+		_frame_mats[key] = m
+	return _frame_mats[key]
+
+# ---------------------------------------------------------------- the knight
+
+func place_knight(i: int) -> void:
+	knight_i = i
+	knight.position = BoardLayout.stand(lay, i)
+	knight.rotation = Vector3.ZERO
+	knight_mesh.position = Vector3.ZERO
+	_knight_face_enemy = true
+
+## One stomping step onto entry i: a short hop with a bob and a little dust.
+func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
+	var start := knight.position
+	var end := BoardLayout.stand(lay, i)
+	knight_i = i
+	_knight_face_enemy = false
+	_face_dir(end - start)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_method(func(t: float):
+		knight.position = start.lerp(end, t) + Vector3(0, sin(t * PI) * 0.22, 0)
+		knight_mesh.scale = Vector3(1, 1.0 + 0.08 * sin(t * PI), 1), 0.0, 1.0, dur)
+	tw.tween_callback(func():
+		knight_mesh.scale = Vector3.ONE
+		dust(end))
+
+## A shove: slide backwards, no hop.
+func slide_knight(i: int, dur: float, speed: float = 1.0) -> void:
+	var end := BoardLayout.stand(lay, i)
+	knight_i = i
+	create_tween().set_speed_scale(speed).tween_property(knight, "position", end, dur) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func poof_knight(i: int, speed: float = 1.0) -> void:
+	burst(knight.position + Vector3(0, 0.6, 0), [Color("#f3c13a"), Color("#ffffff")], 12, 1.6)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(knight, "scale", Vector3(0.01, 1.6, 0.01), 0.12)
+	tw.tween_callback(func():
+		knight_i = i
+		knight.position = BoardLayout.stand(lay, i)
+		burst(knight.position + Vector3(0, 0.6, 0), [Color("#f3c13a"), Color("#ffffff")], 12, 1.6))
+	tw.tween_property(knight, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## A swing towards the enemy (landing on an Attack).
+func lunge_knight(speed: float = 1.0) -> void:
+	_knight_face_enemy = true
+	var start := knight.position
+	var dir := (enemy.position - start) * Vector3(1, 0, 1)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(knight, "position", start + dir.normalized() * 0.18 + Vector3(0, 0.12, 0), 0.08)
+	tw.tween_property(knight, "position", start, 0.14)
+
+func stomp_knight(speed: float = 1.0) -> void:
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(knight_mesh, "scale", Vector3(1.15, 0.82, 1.15), 0.06)
+	tw.tween_property(knight_mesh, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func hurt_knight(big: bool, speed: float = 1.0) -> void:
+	burst(knight.position + Vector3(0, 0.6, 0), [Color("#2f63b8"), Color("#dde2ea"), Color("#e0523f")], 14 if big else 7, 2.0 if big else 1.4)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(knight_mesh, "position", Vector3(0.06, 0, -0.06), 0.04)
+	tw.tween_property(knight_mesh, "position", Vector3(-0.05, 0, 0.05), 0.05)
+	tw.tween_property(knight_mesh, "position", Vector3.ZERO, 0.06)
+
+## Death: the knight topples over.
+func topple_knight(speed: float = 1.0) -> void:
+	_knight_face_enemy = false
+	create_tween().set_speed_scale(speed).tween_property(knight, "rotation:x", -PI / 2.0, 0.6) \
+		.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+func _face_dir(d: Vector3) -> void:
+	if Vector2(d.x, d.z).length() > 0.001:
+		knight.rotation.y = atan2(d.x, d.z)
+
+# ---------------------------------------------------------------- the enemy
+
+func windup_enemy(long: bool, speed: float = 1.0) -> void:
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(enemy_mesh, "scale", Vector3(1.12, 0.84, 1.12), 0.16 if long else 0.1)
+	tw.tween_property(enemy_mesh, "scale", Vector3(0.92, 1.12, 0.92), 0.08)
+	tw.tween_property(enemy_mesh, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func flinch_enemy(big: bool, speed: float = 1.0) -> void:
+	var col := enemy_colour()
+	burst(enemy_mid(), [col, col.lightened(0.3), col.darkened(0.3)], 16 if big else 8, 2.4 if big else 1.6)
+	var away := (enemy.position - knight.position) * Vector3(1, 0, 1)
+	away = away.normalized() * 0.12 / ENEMY_SCALE
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(enemy_mesh, "position", away, 0.05)
+	tw.tween_property(enemy_mesh, "position", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+## Fight won: the enemy breaks into falling cubes.
+func break_enemy() -> void:
+	if not enemy_alive:
+		return
+	enemy_alive = false
+	var g: Dictionary = enemy_mesh.get_meta("grid")
+	var n := 0
+	for p in g["cells"]:
+		n += 1
+		if n % 9 != 0:
+			continue
+		var w := enemy.position + (Vector3(p) - Vector3(4.5, 0, 3)) * Vox.UNIT * ENEMY_SCALE
+		_bit(w, g["cells"][p], Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 3.2), randf_range(-1.5, 1.5)), 1.4, 0.11)
+	enemy.visible = false
+
+# ---------------------------------------------------------------- dice
+
+## Throw both dice into the courtyard in front of the enemy; tweened, not physics, and the spin
+## comes from the values and the turn, so a seed always looks the same.
+func throw_dice(values: Array, turn: int, speed: float = 1.0) -> float:
+	dice_values = values.duplicate()
+	var dur := 0.8
+	for k in dice.size():
+		var piv: Node3D = dice[k]
+		if k >= values.size():
+			piv.visible = false
+			continue
+		piv.visible = true
+		var end := _die_rest(k, values.size())
+		var start := end + Vector3(-1.6, 1.8, -0.4 + 0.6 * k)
+		var spin := Vector3(2 + (values[k] + turn) % 3, 1 + (values[k] * 3 + k) % 3, 1 + turn % 2) * TAU
+		var final := _die_basis(values[k], k + turn)
+		var tw := create_tween().set_speed_scale(speed)
+		tw.tween_method(func(t: float):
+			var e := 1.0 - pow(1.0 - t, 2.0)
+			var x := start.lerp(end, e)
+			var hop := absf(sin(e * PI * 2.0)) * (1.0 - e) * 1.3
+			piv.position = Vector3(x.x, end.y + hop + (start.y - end.y) * (1.0 - t) * (1.0 - t) * 0.6, x.z)
+			var r := spin * (1.0 - e)
+			piv.basis = Basis.from_euler(r) * final
+			piv.scale = Vector3.ONE * DIE_SCALE, 0.0, 1.0, dur + 0.08 * k)
+	return dur + 0.1
+
+func show_dice(values: Array) -> void:
+	dice_values = values.duplicate()
+	for k in dice.size():
+		var piv: Node3D = dice[k]
+		piv.visible = k < values.size()
+		if piv.visible:
+			piv.position = _die_rest(k, values.size())
+			piv.basis = _die_basis(values[k], k)
+			piv.scale = Vector3.ONE * DIE_SCALE
+
+func _die_rest(k: int, n: int) -> Vector3:
+	var front := Vector3(1, 0, 1).normalized()
+	var side := Vector3(1, 0, -1).normalized()
+	var c: Vector3 = lay.get("center", Vector3.ZERO)
+	var off := 0.0 if n == 1 else (-0.42 if k == 0 else 0.42)
+	return c + front * 1.15 + side * off + Vector3(0, 3.5 * Vox.UNIT * DIE_SCALE, 0)
+
+func _die_basis(v: int, salt: int) -> Basis:
+	var normal: Vector3 = {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.BACK, 5: Vector3.FORWARD,
+		3: Vector3.RIGHT, 4: Vector3.LEFT}[v]
+	var q := Quaternion(normal, Vector3.UP) if normal != Vector3.DOWN else Quaternion(Vector3.RIGHT, PI)
+	return Basis(Vector3.UP, 0.35 + 0.5 * (salt % 3)) * Basis(q)
+
+# ---------------------------------------------------------------- effects
+
+func burst(at: Vector3, cols: Array, n: int, power: float) -> void:
+	for k in n:
+		var a := TAU * k / n + randf() * 0.6
+		var v := Vector3(cos(a), 0, sin(a)) * power * randf_range(0.4, 1.0) + Vector3(0, power * randf_range(0.8, 1.6), 0)
+		_bit(at, cols[k % cols.size()], v, randf_range(0.5, 0.9), randf_range(0.05, 0.09))
+
+func dust(at: Vector3) -> void:
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		_bit(at + Vector3(cos(a), 0, sin(a)) * 0.15, Color("#e6dfcf"), Vector3(cos(a) * 0.5, 0.5, sin(a) * 0.5), 0.35, 0.05)
+
+## Cubes flying from the enemy to a plot (it builds there).
+func fly_cubes(to_id: int, speed: float = 1.0) -> void:
+	var to := space_top(board.index_of(to_id)) + Vector3(0, 0.1, 0)
+	var from := enemy_mid()
+	var col := enemy_colour()
+	for k in 6:
+		var b := _bit(from, col if k % 2 == 0 else Color("#8d877c"), Vector3.ZERO, 10.0, 0.09)
+		var node: Node3D = b[0]
+		var tw := create_tween().set_speed_scale(speed)
+		tw.tween_interval(0.04 * k)
+		tw.tween_method(func(t: float):
+			node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 1.4, 0), 0.0, 1.0, 0.36)
+		tw.tween_callback(func(): b[2] = 0.0)
+
+func shake(amount: float) -> void:
+	if reduce_shake:
+		return
+	_shake = maxf(_shake, amount)
+
+func wave_flag() -> void:
+	_flag_boost = 1.4
+
+func _bit(at: Vector3, col: Color, vel: Vector3, life: float, size: float) -> Array:
+	if _bit_mesh == null:
+		_bit_mesh = BoxMesh.new()
+		_bit_mesh.size = Vector3.ONE
+	var key := col.to_html()
+	if not _bit_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 1.0
+		_bit_mats[key] = m
+	var n := MeshInstance3D.new()
+	n.mesh = _bit_mesh
+	n.material_override = _bit_mats[key]
+	n.position = at
+	n.scale = Vector3.ONE * size
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	var b := [n, vel, life, life, size]
+	_bits.append(b)
+	if _bits.size() > 160:
+		var old: Array = _bits.pop_front()
+		old[0].queue_free()
+	return b
+
+func _process(dt: float) -> void:
+	_t += dt
+	# flying cubes
+	var keep: Array = []
+	for b in _bits:
+		b[2] -= dt
+		var n: Node3D = b[0]
+		if b[2] <= 0.0 or not is_instance_valid(n):
+			if is_instance_valid(n):
+				n.queue_free()
+			continue
+		if b[3] < 5.0:
+			var v: Vector3 = b[1]
+			v.y -= 7.0 * dt
+			b[1] = v
+			n.position += v * dt
+			if n.position.y < 0.03:
+				n.position.y = 0.03
+				b[1] = Vector3(v.x * 0.5, -v.y * 0.3, v.z * 0.5)
+			n.scale = Vector3.ONE * b[4] * clampf(b[2] / (b[3] * 0.5), 0.0, 1.0)
+		keep.append(b)
+	_bits = keep
+	# hover lift
+	for i in spaces.size():
+		var goal := 0.07 if i == hover else 0.0
+		spaces[i].position.y = lerpf(spaces[i].position.y, goal, minf(1.0, dt * 14.0))
+	for f in frames.get_children():
+		var i: int = f.get_meta("i")
+		if i < spaces.size():
+			f.position.y = space_top(i).y + 0.02
+		var pulse: float = 1.0 + 0.04 * sin(_t * 6.0)
+		f.scale = Vector3(f.get_meta("size") * pulse, 1, f.get_meta("size") * pulse)
+	# the intent frame pulses
+	if intent_frame.visible:
+		var s := 1.25 + 0.08 * sin(_t * 5.0)
+		intent_frame.scale = Vector3(s, 1.0 + 1.5 * (0.5 + 0.5 * sin(_t * 5.0)), s)
+		if intent_id >= 0 and board != null and board.index_of(intent_id) >= 0:
+			intent_frame.position.y = space_top(board.index_of(intent_id)).y + 0.03
+	# the enemy always faces the knight; the knight faces the enemy when standing
+	if enemy.visible:
+		var d := (knight.position - enemy.position) * Vector3(1, 0, 1)
+		if d.length() > 0.01:
+			enemy.rotation.y = lerp_angle(enemy.rotation.y, atan2(d.x, d.z), minf(1.0, dt * 8.0))
+		enemy_mesh.position.y = maxf(enemy_mesh.position.y, 0.0)
+	if _knight_face_enemy and knight.rotation.x == 0.0:
+		var d2 := (enemy.position - knight.position) * Vector3(1, 0, 1)
+		if d2.length() > 0.01:
+			knight.rotation.y = lerp_angle(knight.rotation.y, atan2(d2.x, d2.z), minf(1.0, dt * 6.0))
+	# flag
+	if flag != null and is_instance_valid(flag):
+		_flag_boost = maxf(0.0, _flag_boost - dt)
+		var amp := 0.18 + 0.5 * _flag_boost
+		flag.rotation.y = sin(_t * (3.0 + 8.0 * _flag_boost)) * amp
+	# camera: zoom to fit, shake
+	cam.size = lerpf(cam.size, _cam_goal.size, minf(1.0, dt * 4.0))
+	cam.target = cam.target.lerp(_cam_goal.target, minf(1.0, dt * 4.0))
+	_shake = maxf(0.0, _shake - dt * 30.0)
+	var sh := Vector2.ZERO
+	if _shake > 0.0:
+		sh = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
+	cam.apply(camera, sh)
+
+## The knight stops facing its walk direction and turns back to the enemy.
+func idle() -> void:
+	_knight_face_enemy = true
+
+# ---------------------------------------------------------------- CPU preview
+
+## Paint this scene with VoxPaint (for shots). Ground quads, then every voxel mesh.
+func paint(img: Image) -> void:
+	cam.copy_from(_cam_goal)
+	# cube sprites can't turn: snap the figures to quarter turns for the preview
+	var ky := knight.rotation.y
+	var ey := enemy.rotation.y
+	knight.rotation.y = snappedf(ky, PI / 2.0)
+	enemy.rotation.y = snappedf(ey, PI / 2.0)
+	for g in _ground.get_children():
+		if g.has_meta("quad"):
+			VoxPaint.quad(img, cam, g.get_meta("quad"), g.get_meta("col"))
+	var items: Array = []
+	_collect(self, items)
+	VoxPaint.paint(img, cam, items)
+	knight.rotation.y = ky
+	enemy.rotation.y = ey
+	for f in frames.get_children() + [intent_frame]:
+		if f.visible:
+			_paint_frame(img, f)
+
+func _collect(n: Node, items: Array) -> void:
+	for ch in n.get_children():
+		if ch is Node3D and not ch.visible:
+			continue
+		if ch is MeshInstance3D and ch.has_meta("grid"):
+			items.append({"grid": ch.get_meta("grid"), "xform": ch.global_transform, "origin": ch.get_meta("origin")})
+		_collect(ch, items)
+
+func _paint_frame(img: Image, f: Node3D) -> void:
+	var col: Color = f.get_meta("col") if f != intent_frame else enemy_colour()
+	var s: float = f.scale.x * 0.5 * 10.0 / 8.0
+	var p := f.position
+	var pts: Array = []
+	for o in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
+		pts.append(cam.project(p + o * s))
+	Pnt.img = img
+	for k in 4:
+		Pnt.line(null, pts[k], pts[(k + 1) % 4], col, 5.0)
+	Pnt.img = null

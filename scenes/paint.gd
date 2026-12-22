@@ -137,3 +137,43 @@ static func _px(x: int, y: int, col: Color) -> void:
 		img.set_pixel(x, y, col)
 	else:
 		img.set_pixel(x, y, img.get_pixel(x, y).blend(col))
+
+static var _boxes: Dictionary = {}
+
+## Rounded rectangle. In the game a StyleBoxFlat (anti-aliased); on the CPU, row by row.
+static func rrect(ci: CanvasItem, r: Rect2, radius: float, col: Color) -> void:
+	radius = minf(radius, minf(r.size.x, r.size.y) / 2.0)
+	if img == null:
+		var key := "%s|%d" % [col.to_html(), int(radius)]
+		if not _boxes.has(key):
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = col
+			sb.set_corner_radius_all(int(radius))
+			sb.anti_aliasing = true
+			_boxes[key] = sb
+		ci.draw_style_box(_boxes[key], r)
+		return
+	var y0 := int(round(r.position.y))
+	var y1 := int(round(r.end.y))
+	for y in range(y0, y1):
+		var yc := y + 0.5
+		var inset := 0.0
+		var dy := 0.0
+		if yc < r.position.y + radius:
+			dy = r.position.y + radius - yc
+		elif yc > r.end.y - radius:
+			dy = yc - (r.end.y - radius)
+		if dy > 0.0:
+			inset = radius - sqrt(maxf(radius * radius - dy * dy, 0.0))
+		_fill(Rect2(r.position.x + inset, y, r.size.x - 2.0 * inset, 1), col)
+
+## Text with an outline (baseline at pos).
+static func string_outline(ci: CanvasItem, f: Font, pos: Vector2, s: String, fs: int, col: Color, ow: int, ocol: Color) -> void:
+	if img == null:
+		ci.draw_string_outline(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ow * 2, ocol)
+		ci.draw_string(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		return
+	for k in 8:
+		var a := TAU * k / 8.0
+		string(ci, f, pos + Vector2(cos(a), sin(a)) * ow, s, fs, ocol)
+	string(ci, f, pos, s, fs, col)
