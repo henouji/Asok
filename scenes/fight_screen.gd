@@ -703,11 +703,12 @@ func _draw() -> void:
 			Pnt.rect(self, r, col)
 
 func _hz_numbers(h: Dictionary) -> String:
+	var nums := Enemies.hazard_numbers(h)
 	match h["kind"]:
-		"wall": return "Wall: stop" if h["land"] == 0 else "Wall %d" % h["land"]
-		"ooze": return "Ooze: no nudge" if h["land"] == 0 else "Ooze %d/%d" % [h["pass"], h["land"]]
-		"rot": return "Rot 0/%d" % h["land"] if h["pass"] == 0 else "Rot %d/%d" % [h["pass"], h["land"]]
-	return "%d/%d" % [h["pass"], h["land"]]
+		"wall": return "Wall: stop" if nums == "" else "Wall  " + nums
+		"ooze": return "Ooze: no nudge" if nums == "" else "Ooze  " + nums
+		"rot": return "Rot  " + nums if nums != "" else "Rot"
+	return nums
 
 func _draw_board_tags(cam: IsoCam) -> void:
 	# what an Attack / Defend / Charge space does, on a small tag at its front edge: only on the

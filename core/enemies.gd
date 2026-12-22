@@ -22,15 +22,20 @@ static func move(name: String, index: int) -> Array:
 	var m: Array = DATA[name]["moves"]
 	return m[index % m.size()]
 
-## "Spikes 2/8" style label of a hazard dictionary {kind, pass, land}.
+## "Spikes  pass 4  land 10" style label of a hazard dictionary {kind, pass, land}.
 static func hazard_label(h: Dictionary) -> String:
 	var nm: String = Balance.HAZARDS[h["kind"]]["name"]
-	match h["kind"]:
-		"wall":
-			return nm if h["land"] == 0 else "%s %d" % [nm, h["land"]]
-		"ooze":
-			return nm if h["pass"] == 0 and h["land"] == 0 else "%s %d/%d" % [nm, h["pass"], h["land"]]
-	return "%s %d/%d" % [nm, h["pass"], h["land"]]
+	var nums := hazard_numbers(h)
+	return nm if nums == "" else "%s  %s" % [nm, nums]
+
+## Just the damage part, naming each number: "pass 4  land 10", "land 4"; "" if both are 0.
+static func hazard_numbers(h: Dictionary) -> String:
+	var parts: Array[String] = []
+	if h["pass"] > 0:
+		parts.append("pass %d" % h["pass"])
+	if h["land"] > 0:
+		parts.append("land %d" % h["land"])
+	return "  ".join(parts)
 
 static func new_hazard(kind: String) -> Dictionary:
 	var d: Dictionary = Balance.HAZARDS[kind]

@@ -114,7 +114,7 @@ func test_target_shown_before_acting() -> bool:
 	t.check(c.target_id >= 0, "first intent has a target")
 	var ti := c.run.board.index_of(c.target_id)
 	t.check(c.run.board.is_plot(ti), "target is a plot")
-	t.check(c.intent_text() == "Spikes %d/%d" % [SP["pass"], SP["land"]], "intent names it: %s" % c.intent_text())
+	t.check(c.intent_text() == "Spikes  pass %d  land %d" % [SP["pass"], SP["land"]], "intent names it: %s" % c.intent_text())
 	c.target_id = c.run.board.id_at(9)
 	H.go(t, c, 1, 0, false)   # lands on 1
 	t.check(c.hazards.has(c.run.board.id_at(9)), "built on the shown plot")
@@ -168,7 +168,7 @@ func test_strengthen_when_full() -> bool:
 	var np: int = SP["pass"] + Balance.STRENGTHEN_PASS
 	var nl: int = SP["land"] + Balance.STRENGTHEN_LAND
 	t.check(c.hazards.size() == 1 and c.hazards[id9]["land"] == nl, "strengthened the target")
-	t.check(Enemies.hazard_label(c.hazards[id9]) == "Spikes %d/%d" % [np, nl], "label shows new numbers")
+	t.check(Enemies.hazard_label(c.hazards[id9]) == "Spikes  pass %d  land %d" % [np, nl], "label shows new numbers")
 	return true
 
 func test_no_plots_build_fizzles() -> bool:

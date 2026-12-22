@@ -59,7 +59,7 @@ func _init(r: RunState, name: String, cleared: int) -> void:
 func intent() -> Array:
 	return Enemies.move(enemy_name, move_index)
 
-## What the next enemy move does, for the screen: e.g. "Spikes 2/8", "Strengthen Spikes -> 3/11".
+## What the next enemy move does, for the screen: e.g. "Spikes  pass 4  land 10", "Strengthen -> Spikes  pass 5  land 13".
 func intent_text() -> String:
 	var mv := intent()
 	match mv[0]:
@@ -247,7 +247,7 @@ func _pass(i: int) -> void:
 		_ev({"t": "pass", "at": i, "id": e["id"], "what": h["kind"], "dmg": h["pass"]})
 		var lost := _hurt(h["pass"], i, h["kind"], false)
 		dmg_pass += lost[0]
-		_say("Passed %s: %d damage%s." % [Enemies.hazard_label(h), lost[0], _blocked(lost)])
+		_say("Passed %s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
 
 func _blocked(lost: Array) -> String:
 	return "" if lost[1] == 0 else " (%d blocked)" % lost[1]
