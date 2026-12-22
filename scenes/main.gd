@@ -49,9 +49,7 @@ func refresh() -> void:
 	if run == null:
 		return
 	var k: String = run.phase
-	if k == "victory":
-		k = "end"
-	elif k == "defeat":
+	if k == "defeat":
 		k = "end"
 	if k != kind:
 		var s
@@ -59,6 +57,7 @@ func refresh() -> void:
 			"map": s = preload("res://scenes/map_screen.gd").new()
 			"fight": s = preload("res://scenes/fight_screen.gd").new()
 			"rest": s = preload("res://scenes/rest_screen.gd").new()
+			"victory": s = preload("res://scenes/victory_screen.gd").new()
 			_: s = preload("res://scenes/end_screen.gd").new()
 		s.main = self
 		s.run = run

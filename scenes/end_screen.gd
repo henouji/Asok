@@ -10,9 +10,8 @@ func refresh() -> void:
 
 func _draw() -> void:
 	UI.sky(self)
-	var won := run.phase == "victory"
-	UI.text_c(self, "VICTORY" if won else "DEFEAT", Vector2(640, 120), 96, UI.GOLD if won else UI.COL_A, 6, UI.EDGE)
-	var sub := "The Warden is beaten. The keep is safe." if won else "Killed by %s." % run.death_enemy
+	UI.text_c(self, "DEFEAT", Vector2(640, 120), 96, UI.COL_A, 6, UI.EDGE)
+	var sub := "Killed by %s." % run.death_enemy
 	UI.text_c(self, sub, Vector2(640, 205), 28, UI.TEXT, 3, Color("#fffdf6"))
 	var pr := Rect2(440, 250, 400, 280)
 	UI.panel(self, pr)
