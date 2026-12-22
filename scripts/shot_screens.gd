@@ -6,7 +6,7 @@ extends SceneTree
 ## Buttons, the seed field and the checkbox are drawn as toy boxes.
 
 var main
-const DIR := "res://docs/shots/004"
+var DIR := "res://docs/shots/004"
 
 func _init() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
