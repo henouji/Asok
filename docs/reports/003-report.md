@@ -11,6 +11,11 @@
 - **Zoom and follow:** the camera is closer, at most 55% of the whole-ring view. It follows the knight while it marches, leaning a little toward the courtyard. When you pick a die, it widens just enough to show every target. When you place a reward, it shows the whole ring. It never shows empty sky past the ring's edge.
 - The enemy's name and plan stay on screen even when the enemy is out of view.
 - Board badges (hazard numbers, locks, target labels) now slide apart instead of overlapping.
+- **What a space does is now shown** (asked for in play test):
+  - each Attack, Defend and Charge space has a small tag on its front edge: "7 dmg", "+6 Block" or "+1 Charge";
+  - "+" spaces have a gold tag that adds the pass bonus ("10 dmg  pass 2");
+  - the Attack number includes your current Charge, so it is what landing there would deal now.
+- **The icons stand up and are bigger:** an upright sword, shield and crystal, each two cubes deep. They always face the camera side, whichever side of the ring the space is on. The "+" versions are gold (gold-cored sword, gold-rimmed shield, a crystal cluster on a gold band).
 
 ## What was built
 All seven parts of the brief. Rules and numbers are unchanged.

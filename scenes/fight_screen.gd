@@ -580,6 +580,29 @@ func _hz_numbers(h: Dictionary) -> String:
 	return "%d/%d" % [h["pass"], h["land"]]
 
 func _draw_board_tags(cam: IsoCam) -> void:
+	# what each Attack / Defend / Charge space does, on a small tag at its front edge
+	var ch: int = shown.get("charge", run.charge)
+	for i in run.board.size():
+		var e: Dictionary = run.board.entries[i]
+		if e["corner"] or not e["type"] in ["A", "D", "C"]:
+			continue
+		var txt := ""
+		var ink := UI.TEXT
+		match e["type"]:
+			"A":
+				var dmg: int = (Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch
+				txt = "%d dmg" % dmg + ("  pass %d" % Balance.ATTACK_UP_PASS_DAMAGE if e["up"] else "")
+				ink = UI.HURT_INK
+			"D":
+				txt = "+%d Block" % (Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK) \
+					+ ("  pass +%d" % Balance.DEFEND_UP_PASS_BLOCK if e["up"] else "")
+				ink = UI.BLOCK_INK
+			"C":
+				txt = "+%d Charge" % (Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN) \
+					+ ("  pass +%d" % Balance.CHARGE_UP_PASS_GAIN if e["up"] else "")
+				ink = UI.CHARGE_INK
+		var at := cam.project(b3.space_top(i) + Vector3(0, 0, 0.36))
+		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not e["up"] else Color("#fff1c2"), 13)
 	# hazard numbers (pass / land damage) on a small tag over each hazard
 	for id in b3.hz:
 		if run.board.index_of(id) < 0:

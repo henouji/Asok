@@ -12,6 +12,7 @@ const ENEMY_COL := {
 }
 const DIE_SCALE := 0.62
 const ENEMY_SCALE := 1.15
+const ICON_SCALE := 0.9
 const FIT_RECT := Rect2(24, 64, 940, 548)   # where the ring goes on the 1280 x 720 screen
 const ZOOM := 0.55        # closest zoom, as a share of the whole-ring view
 const FOCUS_PAD := 0.9    # world units kept around the knight and each focus point
@@ -151,7 +152,18 @@ func set_board(b: Board, animate: bool = false) -> void:
 	for i in b.size():
 		var c: Dictionary = lay["cells"][i]
 		var p := BoardLayout.entry_parts(b, i, BoardLayout.variant_of(b.entries[i]["id"]))
-		spaces.append(_cell_node(p, c["cell"], c["q"]))
+		var sn := _cell_node(p, c["cell"], c["q"])
+		spaces.append(sn)
+		var icon := BoardLayout.icon_of(b, i)
+		if icon != "":
+			var im := MeshInstance3D.new()
+			im.mesh = VoxelMesh.model(icon)
+			var isz := Vox.size_of(icon)
+			_tag(im, Vox.grid(icon), Vector3(isz.x / 2.0, 0, isz.z / 2.0))
+			im.position = Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.entries[i]["up"] else 1), 0)
+			im.rotation.y = -sn.rotation.y   # faces +z on every side
+			im.scale = Vector3.ONE * ICON_SCALE
+			sn.add_child(im)
 	for f in lay["fillers"]:
 		var p := BoardLayout.filler_parts(1 + posmod(f["cell"].x * 3 + f["cell"].y, 4))
 		_fillers.append(_cell_node(p, f["cell"], f["q"]))

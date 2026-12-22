@@ -106,12 +106,10 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 			{"m": "parapet_broken", "at": Vector3i(0, 6, 0), "variant": variant},
 		]}
 	var up: bool = e["up"]
-	var icon: String = {"A": "icon_sword", "D": "icon_shield", "C": "icon_crystal"}[e["type"]]
 	var parts := [
 		{"m": "walkway", "at": Vector3i.ZERO, "variant": variant},
 		{"m": "parapet", "at": Vector3i(0, 6, 0), "variant": variant},
 		{"m": "plate_up" if up else "plate", "at": Vector3i(0, 6, 0), "tint": space_colour(e["type"])},
-		{"m": icon + ("_up" if up else ""), "at": Vector3i(0, 7, 0)},
 	]
 	var primed := board.primed(i)
 	if primed:
@@ -123,6 +121,14 @@ static func filler_parts(variant: int) -> Dictionary:
 		{"m": "filler", "at": Vector3i.ZERO, "variant": variant},
 		{"m": "parapet", "at": Vector3i(0, 6, 0), "variant": variant},
 	]}
+
+## The standing icon model of entry i ("" for corners and plots). It is its own node, turned to
+## face +z (toward the camera side) whatever side of the ring the space is on.
+static func icon_of(board: Board, i: int) -> String:
+	var e: Dictionary = board.entries[i]
+	if e["corner"] or not e["type"] in ["A", "D", "C"]:
+		return ""
+	return {"A": "icon_sword", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if e["up"] else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
 ## lightness: Defend is darkest, Charge lightest.

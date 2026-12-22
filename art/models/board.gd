@@ -74,55 +74,96 @@ const MODELS := {
 		],
 	},
 	"icon_sword": {
-		# Sword icon (Attack), lying on the inlay, tip towards the top of the screen.
+		# Sword icon (Attack), standing upright, facing +z.
 		"palette": {"k": "#e4e8ef", "K": "#aab1bd", "g": "#f3c13a", "n": "#7a5233"},
 		"layers": [
-			["........", ".kk.....", "..kk....", "...kkg..", "....g...", "...g.n..", "......n.", "........"],
-			["........", "........", "........", "........", "........", "........", "........", "........"],
+			["..ggg..", "..ggg.."],
+			["...n...", "...n..."],
+			["...n...", "...n..."],
+			["ggggggg", "ggggggg"],
+			["..kKk..", "..kKk.."],
+			["..kKk..", "..kKk.."],
+			["..kKk..", "..kKk.."],
+			["..kKk..", "..kKk.."],
+			["..kKk..", "..kKk.."],
+			["...k...", "...k..."],
 		],
 	},
 	"icon_sword_up": {
-		# Sword icon (Attack), lying on the inlay, tip towards the top of the screen.
-		"palette": {"k": "#e4e8ef", "K": "#aab1bd", "g": "#f3c13a", "n": "#7a5233"},
+		# Attack+: a gold-cored sword with a wider guard.
+		"palette": {"w": "#ffffff", "G": "#f3c13a", "g": "#d99a1c", "n": "#7a5233"},
 		"layers": [
-			["kk......", ".kk.....", "..kk..g.", "...kk.g.", "....kg..", "....gn..", "..gg..n.", ".......g"],
-			["........", ".K......", "..K.....", "...K....", "........", "........", "........", "........"],
+			["..ggg..", "..ggg.."],
+			["...n...", "...n..."],
+			["g..n..g", "g..n..g"],
+			["ggggggg", "ggggggg"],
+			["..wGw..", "..wGw.."],
+			["..wGw..", "..wGw.."],
+			["..wGw..", "..wGw.."],
+			["..wGw..", "..wGw.."],
+			["..wGw..", "..wGw.."],
+			["..wGw..", "..wGw.."],
+			["...w...", "...w..."],
 		],
 	},
 	"icon_shield": {
-		# Shield icon (Defend), lying on the inlay.
-		"palette": {"h": "#8d95a3", "l": "#e4e8ef", "b": "#f3c13a"},
+		# Shield icon (Defend), standing upright, facing +z.
+		"palette": {"h": "#aab1bd", "b": "#3f78d8", "y": "#f3c13a"},
 		"layers": [
-			["........", "..hhhh..", ".hllllh.", ".hlbblh.", ".hlbblh.", "..hllh..", "...hh...", "........"],
-			["........", "........", "........", "........", "........", "........", "........", "........"],
+			["...h...", "...h..."],
+			["..hyh..", "..hyh.."],
+			[".hbybh.", ".hbybh."],
+			["hbbybbh", "hbbybbh"],
+			["hyyyyyh", "hyyyyyh"],
+			["hbbybbh", "hbbybbh"],
+			["hbbybbh", "hbbybbh"],
+			["hhhhhhh", "hhhhhhh"],
 		],
 	},
 	"icon_shield_up": {
-		# Shield icon (Defend), lying on the inlay.
-		"palette": {"h": "#8d95a3", "l": "#e4e8ef", "b": "#f3c13a"},
+		# Defend+: a taller shield with a gold rim.
+		"palette": {"g": "#f3c13a", "b": "#3f78d8", "y": "#ffffff"},
 		"layers": [
-			["..hhhh..", ".hllllh.", "hllbbllh", "hlbbbblh", "hllbbllh", ".hllllh.", "..hllh..", "...hh..."],
-			["........", "........", "........", "...bb...", "...bb...", "........", "........", "........"],
+			["...g...", "...g..."],
+			["..gyg..", "..gyg.."],
+			[".gbybg.", ".gbybg."],
+			["gbbybbg", "gbbybbg"],
+			["gbbybbg", "gbbybbg"],
+			["gyyyyyg", "gyyyyyg"],
+			["gbbybbg", "gbbybbg"],
+			["gbbybbg", "gbbybbg"],
+			["ggggggg", "ggggggg"],
 		],
 	},
 	"icon_crystal": {
-		# Crystal icon (Charge), standing on the inlay.
-		"palette": {"x": "#e7c8ff", "X": "#c08af0"},
-		"glow": ["x"],
+		# Crystal icon (Charge), standing upright.
+		"palette": {"l": "#f4e9ff", "L": "#c79bf5", "p": "#8a55d4"},
+		"glow": ["l"],
 		"layers": [
-			{"n": 2, "rows": ["........", "........", "........", "...xx...", "...xx...", "........", "........", "........"]},
-			["........", "........", "........", "...x....", "....X...", "........", "........", "........"],
-			{"n": 2, "rows": ["........", "........", "........", "........", "........", "........", "........", "........"]},
+			["...p...", "...p..."],
+			["..Lpp..", "..Lpp.."],
+			[".lLLpp.", ".lLLpp."],
+			[".lLLLp.", ".lLLLp."],
+			[".lLLLp.", ".lLLLp."],
+			[".llLLp.", ".llLLp."],
+			["..llL..", "..llL.."],
+			["...l...", "...l..."],
 		],
 	},
 	"icon_crystal_up": {
-		# Crystal icon (Charge), standing on the inlay.
-		"palette": {"x": "#e7c8ff", "X": "#c08af0"},
-		"glow": ["x"],
+		# Charge+: a big crystal with two small ones, on a gold band.
+		"palette": {"l": "#f4e9ff", "L": "#c79bf5", "p": "#8a55d4", "g": "#f3c13a"},
+		"glow": ["l"],
 		"layers": [
-			{"n": 3, "rows": ["........", ".....X..", "........", "...xx...", "...xx...", ".X......", "........", "........"]},
-			["........", "........", "........", "...x....", "....x...", "........", "........", "........"],
-			["........", "........", "........", "...x....", "........", "........", "........", "........"],
+			["ggggggggg", "ggggggggg"],
+			["...Lpp...", "...Lpp..."],
+			[".p.LLpp.p", ".p.LLpp.p"],
+			["pLlLLLpLp", "pLlLLLpLp"],
+			["LllLLLpLp", "LllLLLpLp"],
+			["l.lLLLp.l", "l.lLLLp.l"],
+			["..llLLp..", "..llLLp.."],
+			["...llL...", "...llL..."],
+			["....l....", "....l...."],
 		],
 	},
 	"primed": {
