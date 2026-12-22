@@ -44,8 +44,11 @@ Fights are one-on-one duels. You always see what the enemy will do next (its **i
    turn.
    **Reroll tokens** (decided 2026-12-22): a reroll is no longer free. Each one spends a
    reroll token, and tokens are earned on the Start lap. Why: with free rerolls the bot
-   rerolled on 6.65 of 7.83 turns, so it was not a choice. How many you start with and earn
-   per lap is still open.
+   rerolled on 6.65 of 7.83 turns, so it was not a choice.
+   - Start the run with **2** tokens. Passing Start gives **+1**; landing on it exactly gives **+2**.
+   - You can hold at most **3**. Still one reroll per turn.
+   - Tokens **carry over between fights**, like HP, so saving them is part of the run.
+   - About 1 Start lap per fight means roughly 1–2 rerolls per fight.
 3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn,
    and still allowed after a reroll.
    A move is always at least 1 space.
@@ -68,8 +71,8 @@ Every corner has two effects:
 Choosing when to reroll and nudging with Charge make aiming for an exact landing a skill.
 
 ### Start (fixed, always there)
-- **Pass:** level up (see below), and earn reroll tokens.
-- **Land exactly:** level up, and also heal 20% of max HP (and earn reroll tokens).
+- **Pass:** level up (see below), and +1 reroll token.
+- **Land exactly:** level up, heal 20% of max HP, and +2 reroll tokens.
 
 ### The other 3 corners are slots
 They start empty. During a run you find **corner pieces** and install them in a slot, which
@@ -114,15 +117,20 @@ pool, so 3 random cards are offered from all of them:
 do not keep their upgrade (they play as plain spaces); when the jam ends they are upgraded again.
 An Amplifier is not itself upgradable, so Amplifiers next to each other do not chain.
 
-**More buff spaces (settled 2026-12-22; numbers still to be set).** Buffs stay as spaces on the
+**More buff spaces (settled 2026-12-22; numbers are first guesses for the bot to tune).** Buffs stay as spaces on the
 board (no statuses on the knight, no relics for now). These join the reward pool:
-- **Ladder:** pass: nothing. Land: jump to the opposite side of the board, for shorter laps
-  and better aim.
-- **Ballista:** pass: nothing. Land: damage equal to the number of spaces you moved this turn,
-  so big rolls pay off.
+- **Ladder:** pass: nothing. Land: climb to the matching space on the **next side** (the next
+  quadrant, going forward), for shorter laps and better aim.
+  - "Matching" means the same position along the side; if that side is shorter, the last space.
+  - The space you climb to does **not** take effect: the Ladder moves you, it is not a second landing.
+  - Climbing is a jump: the corner in between does nothing, and climbing past Start does
+    **not** count as passing it (no level up, no tokens). A Ladder on the last side costs you that lap.
+- **Ballista:** pass: nothing. Land: **2 damage per space moved** this turn (2–14), so big rolls
+  pay off.
 - **Barricade:** pass: +1 Block. Land: your Block lasts one more move.
 
-Turned down: Sapper (a space that clears hazards).
+Turned down: Sapper (clears hazards), Watchtower (you choose the enemy's next hazard plot),
+Oil Cauldron (destroys the next hazard built beside it). Also not now: statuses on the knight, relics.
 
 ## The map mini-board (run structure)
 
