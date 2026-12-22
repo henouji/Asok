@@ -106,8 +106,9 @@ pool, so 3 random cards are offered from all of them:
 - **Cannon:** pass: nothing. Land: spends all Charge for 10 damage per Charge.
 - **Field Kitchen** (the healer, in theme): pass: heal 1. Land: heal 5.
 
-Open: how an enemy disables the Amplifier (which enemy move, how long), and whether the neighbours
-lose their upgrade while it is off or only stop being upgraded when new spaces appear.
+**Jam:** a new enemy move that disables the Amplifier for 2 turns. While it is jammed its neighbours
+do not keep their upgrade (they play as plain spaces); when the jam ends they are upgraded again.
+An Amplifier is not itself upgradable, so Amplifiers next to each other do not chain.
 
 ## The map mini-board (run structure)
 
