@@ -44,7 +44,8 @@ static var instant := false
 const PLATE := Rect2(16, 12, 1248, 94)
 const HERO := Rect2(16, 12, 720, 94)
 const FOE := Rect2(752, 12, 512, 94)
-const FOE_BAR := Rect2(772, 22, 360, 38)
+const FOE_FACE := Rect2(764, 22, 80, 74)
+const FOE_BAR := Rect2(860, 22, 290, 38)
 const ROLL := Rect2(553, 626, 174, 82)
 const FACE := Rect2(28, 22, 80, 74)
 const BAR := Rect2(124, 22, 480, 38)
@@ -821,13 +822,17 @@ func _draw_foe_plate(col: Color) -> void:
 	UI.panel(self, FOE, UI.PANEL, 22)
 	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["enemy"]
 	var hp: int = shown.get("enemy_hp", c.enemy_hp)
+	# the monster's face, on a backdrop in its own colour
+	Pnt.rrect(self, FOE_FACE, 16, UI.EDGE)
+	Pnt.rrect(self, FOE_FACE.grow(-3), 13, col.lightened(0.75))
+	Pnt.image(self, UI.enemy_portrait(col, 72), FOE_FACE.get_center() - Vector2(36, 34))
 	UI.pill(self, Rect2(FOE_BAR.position + Vector2(sh, 0), FOE_BAR.size), float(hp) / c.enemy_max, col, "", bar_trail["enemy"])
 	var ty := FOE_BAR.get_center().y - UI.bold().get_height(30) / 2.0
 	UI.text(self, "%d/%d" % [hp, c.enemy_max], Vector2(FOE_BAR.end.x + 14, ty), 30, UI.TEXT)
 	var nm := c.enemy_name.to_upper()
-	UI.text(self, nm, Vector2(FOE_BAR.position.x + 4, KEG_Y - 11), 18, col.darkened(0.35))
+	UI.text(self, nm, Vector2(FOE_BAR.position.x + 6, KEG_Y - 11), 18, col.darkened(0.35))
 	if c.is_boss:
-		UI.badge(self, Vector2(FOE_BAR.position.x + 4 + UI.text_w(nm, 18) + 40, KEG_Y), "BOSS", UI.HURT_INK, Color("#fff0e8"), 15)
+		UI.badge(self, Vector2(FOE_BAR.position.x + 6 + UI.text_w(nm, 18) + 40, KEG_Y), "BOSS", UI.HURT_INK, Color("#fff0e8"), 15)
 
 func _intent_badge(center: Vector2, col: Color) -> Rect2:
 	var txt := shown_intent
@@ -1039,7 +1044,17 @@ func _draw_hp_bar(g: Dictionary, blink: float) -> void:
 	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["you"]
 	var r := Rect2(BAR.position + Vector2(sh, 0), BAR.size)
 	var rad := r.size.y / 2.0
-	Pnt.rrect(self, Rect2(r.position + Vector2(0, 4), r.size), rad, Color(0.1, 0.12, 0.25, 0.22))
+	# Block: a blue outline around the whole bar (it grows in and shrinks away with blk_anim)
+	var blk := clampf(blk_anim, 0.0, 1.0) if hp > 0 else 0.0
+	var soaked: int = mini(g.get("soaked", 0), int(round(blk_anim)))
+	var ring := r.grow(6.0 * blk)
+	Pnt.rrect(self, Rect2(ring.position + Vector2(0, 4), ring.size), ring.size.y / 2.0, Color(0.1, 0.12, 0.25, 0.22))
+	if blk > 0.0:
+		Pnt.rrect(self, ring.grow(2), ring.size.y / 2.0 + 2, UI.EDGE)
+		Pnt.rrect(self, ring, ring.size.y / 2.0, UI.COL_D)
+		Pnt.rrect(self, Rect2(ring.position + Vector2(rad, 1.5), Vector2(ring.size.x - rad * 2, 3)), 2, Color("#7fa6e8"))
+		if soaked > 0:   # ghost: the Block a hit would use up flashes
+			Pnt.rrect(self, ring, ring.size.y / 2.0, Color(1, 1, 1, 0.25 + 0.55 * blink))
 	Pnt.rrect(self, r, rad, UI.EDGE)
 	var inner := r.grow(-4)
 	var ir := inner.size.y / 2.0
@@ -1060,25 +1075,17 @@ func _draw_hp_bar(g: Dictionary, blink: float) -> void:
 		var chunk := Rect2(x0, inner.position.y, red_end - x0, inner.size.y)
 		Pnt.rect(self, chunk, Color(1, 1, 1, 0.25 + 0.55 * blink))
 		Pnt.rect(self, Rect2(x0 - 1, inner.position.y, 2, inner.size.y), UI.HURT_INK)
-	# Block: an armour layer that starts at the end of the red and covers the end of the bar
-	if blk_anim > 0.05 and hp > 0:
-		var bw := px * blk_anim
-		var x1 := minf(red_end + bw, inner.end.x)
-		var x0 := maxf(x1 - bw, inner.position.x)
-		var plate := Rect2(x0, r.position.y - 3, maxf(x1 - x0, 4), r.size.y + 6)
-		Pnt.rrect(self, plate, 9, UI.EDGE)
-		var pin := plate.grow(-3)
-		Pnt.rrect(self, pin, 7, UI.COL_D)
-		Pnt.rrect(self, Rect2(pin.position + Vector2(3, 3), Vector2(maxf(pin.size.x - 6, 0), 5)), 3, Color("#7fa6e8"))
-		var soaked: int = mini(g.get("soaked", 0), int(round(blk_anim)))
-		if soaked > 0:   # ghost: the Block a hit would use up flashes (the end of the layer goes first)
-			var sw := px * soaked
-			Pnt.rect(self, Rect2(maxf(pin.end.x - sw, pin.position.x), pin.position.y, minf(sw, pin.size.x), pin.size.y), Color(1, 1, 1, 0.25 + 0.55 * blink))
+	# the Block amount, on a small shield badge at the bar's right end
+	if blk > 0.0:
 		var lab := "+%d" % shown.get("block", run.block)
-		var lw := UI.text_w(lab, 20) + 26
-		var cx := clampf(plate.get_center().x, inner.position.x + lw / 2.0, inner.end.x - lw / 2.0)
-		_small_shield(Vector2(cx - lw / 2.0 + 10, r.get_center().y))
-		UI.text(self, lab, Vector2(cx - lw / 2.0 + 22, r.get_center().y - UI.bold().get_height(20) / 2.0), 20, Color.WHITE, 2, UI.EDGE)
+		if soaked > 0:
+			lab = "+%d → +%d" % [shown.get("block", run.block), maxi(shown.get("block", run.block) - soaked, 0)]
+		var lw := UI.text_w(lab, 18) + 34
+		var br := Rect2(Vector2(r.end.x - lw - 10, r.position.y - 11), Vector2(lw, 26))
+		Pnt.rrect(self, br.grow(2), 13 + 2, UI.EDGE)
+		Pnt.rrect(self, br, 13, UI.COL_D)
+		_small_shield(Vector2(br.position.x + 15, br.get_center().y))
+		UI.text(self, lab, Vector2(br.position.x + 27, br.get_center().y - UI.bold().get_height(18) / 2.0), 18, Color.WHITE)
 	# the numbers
 	var tx := BAR.end.x + 14
 	var ty := r.get_center().y - UI.bold().get_height(30) / 2.0
@@ -1281,10 +1288,5 @@ func _draw_log() -> void:
 	var w := minf(UI.text_w(txt, size, f) + 40, LOG_W)
 	var th := f.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, w - 36, size).y
 	var r := Rect2(PLATE.position.x, LOG_TOP, w, th + 12)
-	UI.panel(self, r, Color("#fffdf6"), 16)
-	# the tail points up at the knight's face
-	var tx := FACE.get_center().x
-	var tail := PackedVector2Array([Vector2(tx - 12, r.position.y + 3), Vector2(tx + 10, r.position.y + 3), Vector2(tx - 4, r.position.y - 10)])
-	Pnt.poly(self, tail, UI.EDGE)
-	Pnt.poly(self, PackedVector2Array([tail[0] + Vector2(4, 1), tail[1] + Vector2(-4, 1), tail[2] + Vector2(0, 5)]), Color("#fffdf6"))
+	UI.panel(self, r, Color("#fffdf6"), 16)   # a plain strip: the knight doesn't speak
 	UI.wrapped(self, txt, Rect2(r.position + Vector2(18, 6), Vector2(w - 36, th)), size, UI.TEXT)

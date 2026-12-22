@@ -162,6 +162,7 @@ static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 	Pnt.poly(ci, pts, col)
 
 static var _portrait: Image = null
+static var _faces := {}
 
 ## The knight's head and shoulders as a small voxel portrait (painted once on the CPU with the
 ## same model and cube painter as the board, from a lower, front-on angle).
@@ -173,6 +174,24 @@ static func portrait(px: int = 72) -> Image:
 	for p in full["cells"]:
 		if p.y >= 6 and p.z <= 2:   # helmet, plume and shoulders; no sword
 			cells[p] = full["cells"][p]
+	_portrait = _paint_face(cells, Vector3(2.5, 0, 2), px)
+	return _portrait
+
+## The enemy's face (eyes, mouth and horns, from the top of its body) in the enemy's colour,
+## painted the same way as the knight's portrait.
+static func enemy_portrait(col: Color, px: int = 72) -> Image:
+	var key := "%s|%d" % [col.to_html(), px]
+	if _faces.has(key):
+		return _faces[key]
+	var full := Vox.grid("enemy", col)
+	var cells := {}
+	for p in full["cells"]:
+		if p.y >= 9:
+			cells[p] = full["cells"][p]
+	_faces[key] = _paint_face(cells, Vector3(4.5, 0, 3), px)
+	return _faces[key]
+
+static func _paint_face(cells: Dictionary, origin: Vector3, px: int) -> Image:
 	var g := {"cells": cells, "glow": {}}
 	var oy := IsoCam.yaw_deg
 	var op := IsoCam.pitch_deg
@@ -182,13 +201,12 @@ static func portrait(px: int = 72) -> Image:
 	ic.view = Vector2(px, px)
 	var pts: Array = []
 	for p in cells:
-		pts.append((Vector3(p) - Vector3(2.5, 0, 2)) * Vox.UNIT)
-		pts.append((Vector3(p) + Vector3(1, 1, 1) - Vector3(2.5, 0, 2)) * Vox.UNIT)
+		pts.append((Vector3(p) - origin) * Vox.UNIT)
+		pts.append((Vector3(p) + Vector3(1, 1, 1) - origin) * Vox.UNIT)
 	ic.fit(pts, Rect2(px * 0.1, px * 0.08, px * 0.8, px * 0.84))
 	IsoCam.yaw_deg = oy
 	IsoCam.pitch_deg = op
 	var im := Image.create(px, px, false, Image.FORMAT_RGBA8)
 	im.fill(Color(0, 0, 0, 0))
-	VoxPaint.paint(im, ic, [{"grid": g, "xform": Transform3D.IDENTITY, "origin": Vector3(2.5, 0, 2)}])
-	_portrait = im
+	VoxPaint.paint(im, ic, [{"grid": g, "xform": Transform3D.IDENTITY, "origin": origin}])
 	return im
