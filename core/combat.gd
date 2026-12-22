@@ -6,6 +6,13 @@ extends RefCounted
 ##
 ## Enemies never attack: each move builds a hazard on a plot (or shoves / locks). The plot the
 ## next build goes on is chosen when the intent is shown (target_id).
+##
+## The rules are instant: the state is final the moment an action returns. Each action also
+## appends what happened, in order, to `events` (small Dictionaries, key "t" = type), so the
+## screens can play it back step by step. The screens empty the list as they play it.
+## Events never change the state and never use the RNG.
+## A win or death partway through a move leaves the player on the space the move started from
+## (the rules since 002); the "win"/"death" event says so in "pos".
 
 var run: RunState
 var enemy_name: String
@@ -30,6 +37,7 @@ var banked: int = 0             # level-ups waiting for their reward
 var levels_gained: int = 0
 var is_boss: bool = false
 var cards_this_turn: Array = [] # card ids drawn during the current turn (for the panel)
+var events: Array = []          # what happened, in order (see the class comment)
 # stats for the bot
 var dmg_pass: int = 0
 var dmg_land: int = 0
@@ -46,6 +54,7 @@ func _init(r: RunState, name: String, cleared: int) -> void:
 	enemy_hp = enemy_max
 	_jump_event()
 	_pick_target()
+	events = []   # the screen builds the fight from the state
 
 func intent() -> Array:
 	return Enemies.move(enemy_name, move_index)
@@ -78,6 +87,7 @@ func roll() -> Array:
 	double_next = false
 	cards_this_turn = []
 	phase = "pick"
+	_ev({"t": "roll", "dice": dice.duplicate()})
 	return dice
 
 func can_nudge() -> bool:
@@ -150,6 +160,8 @@ func play(o: Dictionary) -> void:
 	run.charge -= o["cost"]
 	if o["cost"] > 0:
 		nudged = true
+		_ev({"t": "charge", "n": -o["cost"], "total": run.charge, "why": "nudge"})
+	_ev({"t": "move", "die": o["die"], "nudge": o["nudge"], "steps": o["steps"]})
 	if double_now and dice.size() == 2:
 		dice = [dice[1 - o["die"]]]   # the other die is the second leg
 	else:
@@ -167,6 +179,7 @@ func _continue_turn() -> void:
 	if not dice.is_empty():
 		phase = "pick"
 		_say("Double Step: now move by the other die.")
+		_ev({"t": "double_step", "dice": dice.duplicate()})
 		return
 	_enemy_act(false)
 	if phase == "resolving":
@@ -175,6 +188,7 @@ func _continue_turn() -> void:
 func choose_forge(target_id_in: int) -> bool:
 	if phase != "forge" or not run.board.upgrade(target_id_in):
 		return false
+	_ev({"t": "upgrade", "id": target_id_in, "at": run.board.index_of(target_id_in)})
 	offer = []
 	phase = "resolving"
 	_continue_turn()
@@ -185,33 +199,53 @@ func _move(steps: int, allow_event: bool) -> bool:
 	var b := run.board
 	var p := path_of(b.player_index(), steps)
 	for i in p["passed"]:
+		_ev({"t": "step", "to": i, "id": b.id_at(i)})
 		_pass(i)
 		if _check_over():
 			return false
 	b.player_id = b.id_at(p["landed"])
+	_ev({"t": "step", "to": p["landed"], "id": b.player_id})
 	if p["wall"]:
 		_say("A Wall stops you.")
+		_ev({"t": "wall_stop", "at": p["landed"], "id": b.player_id})
 	return _land(p["landed"], allow_event)
+
+## Move backwards to index `to` (a shove or Go Back): one step event per space, nothing triggers.
+func _back_to(to: int) -> void:
+	var b := run.board
+	var i := b.player_index()
+	while i > to:
+		i -= 1
+		_ev({"t": "step", "to": i, "id": b.id_at(i), "back": true})
+	b.player_id = b.id_at(to)
 
 func _pass(i: int) -> void:
 	var b := run.board
 	var e: Dictionary = b.entry(i)
 	if e["corner"]:
+		if b.corner_data(i)["pass"] != "":
+			_ev({"t": "pass", "at": i, "id": e["id"], "what": e["type"]})
 		_corner_effect(b.corner_data(i)["pass"], false)
 	elif e["up"]:
 		match e["type"]:
 			"A":
+				_ev({"t": "pass", "at": i, "id": e["id"], "what": "attack_up"})
 				enemy_hp -= Balance.ATTACK_UP_PASS_DAMAGE
+				_ev({"t": "hit_enemy", "dmg": Balance.ATTACK_UP_PASS_DAMAGE, "hp": enemy_hp, "src": "attack_up"})
 				_say("Attack+ pass: %d damage." % Balance.ATTACK_UP_PASS_DAMAGE)
 			"D":
+				_ev({"t": "pass", "at": i, "id": e["id"], "what": "defend_up"})
 				run.block += Balance.DEFEND_UP_PASS_BLOCK
+				_ev({"t": "block", "n": Balance.DEFEND_UP_PASS_BLOCK, "total": run.block})
 				_say("Defend+ pass: +%d Block." % Balance.DEFEND_UP_PASS_BLOCK)
 			"C":
-				run.add_charge(Balance.CHARGE_UP_PASS_GAIN)
+				_ev({"t": "pass", "at": i, "id": e["id"], "what": "charge_up"})
+				_add_charge(Balance.CHARGE_UP_PASS_GAIN)
 				_say("Charge+ pass: +%d Charge." % Balance.CHARGE_UP_PASS_GAIN)
 	var h = hazards.get(e["id"])
 	if h != null and h["pass"] > 0:
-		var lost := run.hurt(h["pass"])
+		_ev({"t": "pass", "at": i, "id": e["id"], "what": h["kind"], "dmg": h["pass"]})
+		var lost := _hurt(h["pass"], i, h["kind"], false)
 		dmg_pass += lost[0]
 		_say("Passed %s: %d damage%s." % [Enemies.hazard_label(h), lost[0], _blocked(lost)])
 
@@ -226,39 +260,53 @@ func _land(i: int, allow_event: bool) -> bool:
 	var id: int = e["id"]
 	var h = hazards.get(id)
 	if h != null:
+		_ev({"t": "land", "at": i, "id": id, "what": h["kind"], "dmg": h["land"]})
 		match h["kind"]:
 			"wall":
 				hazards.erase(id)
 				_say("The Wall breaks.")
+				_ev({"t": "wall_break", "at": i, "id": id})
 			"rot":
+				var had := run.charge
 				run.charge = 0
 				_say("Rot: lose all Charge.")
+				_ev({"t": "rot", "at": i, "id": id})
+				if had > 0:
+					_ev({"t": "charge", "n": -had, "total": 0, "why": "rot"})
 			"ooze":
 				ooze_next = true
 				_say("Ooze: no nudge next turn.")
+				_ev({"t": "ooze", "at": i, "id": id})
 		if h["land"] > 0:
-			var lost := run.hurt(h["land"])
+			var lost := _hurt(h["land"], i, h["kind"], true)
 			dmg_land += lost[0]
 			_say("%s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
+	if run.block > 0:
+		_ev({"t": "block", "n": -run.block, "total": 0, "why": "landed"})
 	run.block = 0
 	if _check_over():
 		return false
 	var pause := false
 	if allow_event and id == event_id:
+		_ev({"t": "land", "at": i, "id": id, "what": "event"})
 		_tick_locks()
 		_draw_card()
 		_check_over()
 		return false
 	if lock.has(id):
 		_say("Locked space: nothing happens.")
+		_ev({"t": "land", "at": i, "id": id, "what": "locked"})
 	elif e["corner"]:
 		var d: Dictionary = b.corner_data(i)
+		_ev({"t": "land", "at": i, "id": id, "what": e["type"]})
 		if d["land"] == "":
 			run.empty_corner_landings += 1
 			_say("Empty corner: nothing.")
 		else:
 			pause = _corner_effect(d["land"], true)
 	else:
+		if h == null or e["type"] != "P":
+			_ev({"t": "land", "at": i, "id": id, "what": e["type"], "up": e["up"]})
 		match e["type"]:
 			"A":
 				var base: int = Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE
@@ -267,15 +315,20 @@ func _land(i: int, allow_event: bool) -> bool:
 				var primed := b.primed(i)
 				run.charge = mini(ch, Balance.PRIMED_KEEP) if primed else 0
 				enemy_hp -= dmg
+				_ev({"t": "hit_enemy", "dmg": dmg, "hp": enemy_hp, "src": "attack", "charge_used": ch,
+					"primed": primed})
+				if run.charge != ch:
+					_ev({"t": "charge", "n": run.charge - ch, "total": run.charge, "why": "attack"})
 				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
 					", primed: kept %d" % run.charge if primed and run.charge > 0 else ""])
 			"D":
 				var bl: int = Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK
 				run.block += bl
+				_ev({"t": "block", "n": bl, "total": run.block})
 				_say("Defend: +%d Block." % bl)
 			"C":
 				var g: int = Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN
-				run.add_charge(g)
+				_add_charge(g)
 				_say("Charge: +%d (now %d)." % [g, run.charge])
 			"P":
 				if h == null:
@@ -289,6 +342,9 @@ func _tick_locks() -> void:
 		lock[k] -= 1
 		if lock[k] <= 0:
 			lock.erase(k)
+			_ev({"t": "unlock", "id": k})
+		else:
+			_ev({"t": "lock_tick", "id": k, "n": lock[k]})
 
 ## Returns true if the effect needs the player to choose something.
 func _corner_effect(eff: String, landed: bool) -> bool:
@@ -296,19 +352,20 @@ func _corner_effect(eff: String, landed: bool) -> bool:
 		"level_up", "level_up_heal":
 			_level_up(landed)
 		"heal_2":
-			run.heal(2)
+			_heal(2)
 			_say("Shrine: heal 2.")
 		"heal_25pct":
-			run.heal(run.max_hp * 25 / 100)
+			_heal(run.max_hp * 25 / 100)
 			_say("Shrine: healed.")
 		"charge_1":
-			run.add_charge(1)
+			_add_charge(1)
 			_say("Forge: +1 Charge.")
 		"upgrade_pick":
 			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
 				offer = ["upgrade"]
 				_say("Forge: pick a space to upgrade.")
+				_ev({"t": "forge_pick"})
 				return true
 	return false
 
@@ -318,11 +375,13 @@ func _level_up(landed_on_start: bool) -> void:
 	levels_gained += 1
 	banked += 1
 	run.max_hp += Balance.LEVEL_MAX_HP
-	run.heal(Balance.LEVEL_HEAL)
+	_ev({"t": "level_banked", "banked": banked, "level": run.level, "max_hp": run.max_hp,
+		"hp": run.hp, "landed": landed_on_start})
+	_heal(Balance.LEVEL_HEAL)
 	var msg := "Level up! +1 level banked."
 	if landed_on_start:
 		var hh := run.max_hp * Balance.START_LAND_HEAL_PCT / 100
-		run.heal(hh)
+		_heal(hh)
 		msg += " Start heal %d." % hh
 	_say(msg)
 
@@ -333,6 +392,7 @@ func _draw_card() -> void:
 	cards_drawn += 1
 	cards_this_turn.append(card)
 	_say("Event: %s! %s" % [EventCards.title(card), EventCards.text(card)])
+	_ev({"t": "card", "card": card, "name": EventCards.title(card)})
 	_resolve_card(card)
 
 func _resolve_card(card: String) -> void:
@@ -351,16 +411,19 @@ func _resolve_card(card: String) -> void:
 			double_next = true
 		"sweep":
 			var n := 0
+			var gone: Array = []
 			for i in b.side_indices(b.player_index()):
 				if hazards.erase(b.id_at(i)):
 					n += 1
+					gone.append(b.id_at(i))
+			_ev({"t": "sweep", "ids": gone})
 			_say("%d hazard(s) swept away." % n)
 		"surge":
-			run.add_charge(Balance.CARD_SURGE_CHARGE)
+			_add_charge(Balance.CARD_SURGE_CHARGE)
 		"patch":
-			run.heal(Balance.CARD_PATCH_HEAL)
+			_heal(Balance.CARD_PATCH_HEAL)
 		"go_back":
-			b.player_id = b.id_at(b.back_target(b.player_index(), Balance.CARD_BACK_STEPS))
+			_back_to(b.back_target(b.player_index(), Balance.CARD_BACK_STEPS))
 		"teleport":
 			var cand: Array = []
 			for i in b.size():
@@ -369,6 +432,7 @@ func _resolve_card(card: String) -> void:
 			if not cand.is_empty():
 				var ti: int = cand[run.rng.randi_range(0, cand.size() - 1)]
 				b.player_id = b.id_at(ti)
+				_ev({"t": "teleport", "to": ti, "id": b.player_id})
 				_land(ti, false)
 		"draw_two":
 			if _card_depth < 3:
@@ -389,21 +453,26 @@ func _enemy_act(extra: bool) -> void:
 		run.turns += 1
 	var mv := intent()
 	move_index += 1
+	_ev({"t": "enemy", "name": enemy_name, "move": mv[0], "frenzy": extra})
 	var t := enemy_name + (" (Frenzy): " if extra else ": ")
 	match mv[0]:
 		"build":
 			t += _build(mv[1])
 		"windup":
 			t += "winds up."
+			_ev({"t": "windup"})
 		"shove":
-			var ni := run.board.back_target(run.board.player_index(), Balance.SHOVE_STEPS)
-			run.board.player_id = run.board.id_at(ni)
+			var from := run.board.player_index()
+			var ni := run.board.back_target(from, Balance.SHOVE_STEPS)
+			_ev({"t": "shove", "from": from, "to": ni})
+			_back_to(ni)
 			t += "shoves you back."
 		"lock":
 			t += _do_lock()
 	_say(t)
 	_jump_event()
 	_pick_target()
+	_ev({"t": "intent", "target": target_id, "text": intent_text()})
 	_check_over()
 
 func _valid_target(id: int) -> bool:
@@ -434,12 +503,18 @@ func _build(kind: String) -> String:
 	if not _valid_target(t):
 		t = _choose_plot()
 	if t < 0:
+		_ev({"t": "build_fail"})
 		return "nowhere to build."
+	var at := run.board.index_of(t)
 	if hazards.has(t):
 		hazards[t]["pass"] += Balance.STRENGTHEN_PASS
 		hazards[t]["land"] += Balance.STRENGTHEN_LAND
+		_ev({"t": "strengthen", "at": at, "id": t, "hazard": hazards[t]["kind"],
+			"pass": hazards[t]["pass"], "land": hazards[t]["land"]})
 		return "strengthens it to %s." % Enemies.hazard_label(hazards[t])
 	hazards[t] = Enemies.new_hazard(kind)
+	_ev({"t": "build", "at": at, "id": t, "hazard": kind, "pass": hazards[t]["pass"],
+		"land": hazards[t]["land"]})
 	return "builds %s." % Enemies.hazard_label(hazards[t])
 
 func _do_lock() -> String:
@@ -449,8 +524,11 @@ func _do_lock() -> String:
 				and not lock.has(e["id"]):
 			f.append(e["id"])
 	if f.is_empty():
+		_ev({"t": "lock_fizzle"})
 		return "Lock fizzles."
-	lock[f[run.rng.randi_range(0, f.size() - 1)]] = Balance.LOCK_LANDINGS
+	var lid: int = f[run.rng.randi_range(0, f.size() - 1)]
+	lock[lid] = Balance.LOCK_LANDINGS
+	_ev({"t": "lock", "id": lid, "at": run.board.index_of(lid), "n": Balance.LOCK_LANDINGS})
 	return "a space is locked."
 
 ## Ordinary entries the event space may sit on.
@@ -467,6 +545,7 @@ func _jump_event() -> void:
 	if spots.size() > 1:
 		spots.erase(event_id)   # it always visibly moves when it can
 	event_id = -1 if spots.is_empty() else spots[run.rng.randi_range(0, spots.size() - 1)]
+	_ev({"t": "event_move", "id": event_id, "to": run.board.index_of(event_id) if event_id >= 0 else -1})
 
 # ---- end ----
 
@@ -474,10 +553,12 @@ func _check_over() -> bool:
 	if phase == "won" or phase == "lost":
 		return true
 	if run.hp <= 0:
+		_ev({"t": "death", "pos": run.board.player_index()})
 		_end("lost")
 		_say("You fell.")
 		return true
 	if enemy_hp <= 0:
+		_ev({"t": "win", "pos": run.board.player_index()})
 		_end("won")
 		_say("%s is defeated!" % enemy_name)
 		return true
@@ -491,6 +572,7 @@ func _end(p: String) -> void:
 	lock.clear()
 	event_id = -1
 	target_id = -1
+	_ev({"t": "clear"})
 
 ## After a win: start picking the banked rewards. Returns false if there are none.
 func begin_rewards() -> bool:
@@ -517,3 +599,25 @@ func choose_reward(reward: String, target: int) -> bool:
 
 func _say(s: String) -> void:
 	log = (log + " " + s).strip_edges()
+
+# ---- event log helpers (they only describe; same state changes as before) ----
+
+func _ev(d: Dictionary) -> void:
+	events.append(d)
+
+func _hurt(n: int, at: int, src: String, landed: bool) -> Array:
+	var lost := run.hurt(n)
+	_ev({"t": "hit_player", "dmg": lost[0], "blocked": lost[1], "hp": run.hp, "block": run.block,
+		"at": at, "src": src, "land": landed})
+	return lost
+
+func _heal(n: int) -> void:
+	var got := run.heal(n)
+	if got > 0:
+		_ev({"t": "heal", "n": got, "hp": run.hp})
+
+func _add_charge(n: int) -> void:
+	var before := run.charge
+	run.add_charge(n)
+	if run.charge != before:
+		_ev({"t": "charge", "n": run.charge - before, "total": run.charge})
