@@ -115,7 +115,7 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 			{"m": "plot", "at": Vector3i.ZERO, "variant": variant},
 			{"m": "parapet_broken", "at": Vector3i(0, 6, 0), "variant": variant},
 		]}
-	var up: bool = e["up"]
+	var up: bool = board.up_at(i)
 	var parts := [
 		{"m": "walkway", "at": Vector3i.ZERO, "variant": variant},
 		{"m": "parapet", "at": Vector3i(0, 6, 0), "variant": variant},
@@ -136,9 +136,14 @@ static func filler_parts(variant: int) -> Dictionary:
 ## the space: a cannon aimed at the enemy (Attack), else turned to face +z (the camera side).
 static func icon_of(board: Board, i: int) -> String:
 	var e: Dictionary = board.entries[i]
-	if e["corner"] or not e["type"] in ["A", "D", "C"]:
+	if e["corner"] or not e["type"] in Board.FILLABLE:
 		return ""
-	return {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if e["up"] else "")
+	match e["type"]:
+		"R": return "icon_archer"
+		"X": return "icon_amp_off" if board.jam.has(e["id"]) else "icon_amp"
+		"K": return "icon_mortar"
+		"H": return "icon_pot"
+	return {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if board.up_at(i) else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
 ## lightness: Defend is darkest, Charge lightest.
@@ -147,6 +152,10 @@ static func space_colour(t: String) -> Color:
 		"A": return Color("#e0523f")
 		"D": return Color("#2f5fb8")
 		"C": return Color("#b48ae8")
+		"R": return Color("#3fb35a")
+		"X": return Color("#f3c13a")
+		"K": return Color("#ff8a2a")
+		"H": return Color("#f27da5")
 	return Color.WHITE
 
 ## Variant of the stone mix for an entry (4 looks, so meshes are shared).

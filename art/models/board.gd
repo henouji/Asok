@@ -155,6 +155,78 @@ const MODELS := {
 			["....l....", "....l...."],
 		],
 	},
+	"icon_archer": {
+		# Archer (buff): a wooden bow with a drawn arrow, standing upright, facing +z.
+		"palette": {"w": "#8a5a33", "W": "#b5773c", "s": "#f4f1e8", "g": "#9aa1ad", "r": "#e0523f", "f": "#ffffff"},
+		"layers": [
+			["WWWWWWW", "WWWWWWW"],
+			["..w.s..", "..w.s.."],
+			[".w..s..", ".w..s.."],
+			["w..gs..", "w..gs.."],
+			["w..gs..", "w..gs.."],
+			["w..gs..", "w..gs.."],
+			[".w..s..", ".w..s.."],
+			["..w.s..", "..w.s.."],
+			["...rr..", "...rr.."],
+		],
+	},
+	"icon_amp": {
+		# Amplifier (buff): a stone pylon with a glowing gold orb that powers its neighbours.
+		"palette": {"v": "#a69e8c", "w": "#cfc7b5", "g": "#f3c13a", "y": "#fff1a8", "Y": "#ffffff"},
+		"glow": ["g", "y", "Y"],
+		"layers": [
+			["vvvvvv", "vvvvvv"],
+			[".wwww.", ".wwww."],
+			["..ww..", "..ww.."],
+			["..ww..", "..ww.."],
+			[".gyyg.", ".gyyg."],
+			[".gyYg.", ".gyYg."],
+			["..gg..", "..gg.."],
+		],
+	},
+	"icon_amp_off": {
+		# Jammed Amplifier: the same pylon, the orb dull grey, a red band across it.
+		"palette": {"v": "#a69e8c", "w": "#cfc7b5", "d": "#6b6f7a", "D": "#8a8e99", "r": "#e0523f"},
+		"layers": [
+			["vvvvvv", "vvvvvv"],
+			[".wwww.", ".wwww."],
+			["..ww..", "..ww.."],
+			["..ww..", "..ww.."],
+			[".dDDd.", ".dDDd."],
+			["rrrrrr", "rrrrrr"],
+			["..dd..", "..dd.."],
+		],
+	},
+	"icon_mortar": {
+		# Cannon (buff): a squat iron mortar pointing up, with a lit fuse.
+		"palette": {"b": "#4a4f5c", "B": "#7a8191", "k": "#3b3540", "w": "#8a5a33", "f": "#ffd45e", "o": "#ff8a2a"},
+		"glow": ["f", "o"],
+		"layers": [
+			["wwwwwww", "wwwwwww"],
+			[".kbbbk.", ".kbbbk."],
+			[".bBBBb.", ".bBBBb."],
+			[".bBBBb.", ".bBBBb."],
+			["bbbbbbb", "bbbbbbb"],
+			["bk...kb", "bk...kb"],
+			["b.....b", "b.....b"],
+			["...o...", "...f..."],
+		],
+	},
+	"icon_pot": {
+		# Field Kitchen (buff): an iron stew pot over a little fire, steam rising.
+		"palette": {"k": "#3b3540", "n": "#4a4f5c", "N": "#7a8191", "g": "#6fcf5a", "o": "#ff8a2a", "f": "#ffd45e", "s": "#ffffff", "w": "#8a5a33"},
+		"glow": ["o", "f", "s"],
+		"layers": [
+			["w.ooo.w", "w.ooo.w"],
+			["w.ofo.w", "w.ofo.w"],
+			[".nnnnn.", ".nnnnn."],
+			["nNNNNNn", "nNNNNNn"],
+			["nNNNNNn", "nNNNNNn"],
+			["nggggon", "nggggon"],
+			[".s...s.", "..s.s.."],
+			["...s...", ".s...s."],
+		],
+	},
 	"primed": {
 		# Primed Attack: a small glowing purple cube on the icon.
 		"palette": {"q": "#d9a6ff"},

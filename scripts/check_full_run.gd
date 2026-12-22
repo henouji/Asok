@@ -55,15 +55,26 @@ func _score(c: Combat, o: Dictionary) -> float:
 	else:
 		match e["type"]:
 			"A":
-				var dmg: int = (Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE) \
+				var dmg: int = (Balance.ATTACK_UP_BASE if b.up_at(li) else Balance.ATTACK_BASE) \
 					+ Balance.ATTACK_PER_CHARGE * ch
 				s += dmg
 				if dmg >= c.enemy_hp: s += 100.0
 				if ch == 0 and dmg < c.enemy_hp: s -= 2.0
 			"D":
-				s += 3.0 + (2.0 if e["up"] else 0.0) + (2.0 if c.hazards.size() >= 2 else 0.0)
+				s += 3.0 + (2.0 if b.up_at(li) else 0.0) + (2.0 if c.hazards.size() >= 2 else 0.0)
 			"C":
-				s += (4.0 + (2.0 if e["up"] else 0.0)) if r.charge < 2 else 1.0
+				s += (4.0 + (2.0 if b.up_at(li) else 0.0)) if r.charge < 2 else 1.0
+			"R":
+				s += Balance.ARCHER_LAND_DAMAGE
+				if Balance.ARCHER_LAND_DAMAGE >= c.enemy_hp: s += 100.0
+			"K":
+				var kd: int = Balance.CANNON_PER_CHARGE * ch
+				s += kd if ch > 0 else -3.0
+				if kd >= c.enemy_hp: s += 100.0
+			"H":
+				s += 6.0 if hp_frac < 0.6 else 1.0
+			"X":
+				s += 0.5
 	# passing Start banks a level
 	if 0 in p["passed"]:
 		s += 4.0
@@ -73,7 +84,7 @@ func _score(c: Combat, o: Dictionary) -> float:
 	return s
 
 func _pick_reward(c: Combat) -> String:
-	var order := ["fill_A", "fill_C", "fill_D", "upgrade", "corner_forge", "corner_shrine", "expand", "demolish"]
+	var order := ["fill_A", "fill_X", "fill_R", "fill_C", "fill_D", "fill_H", "fill_K", "upgrade", "corner_forge", "corner_shrine", "expand", "demolish"]
 	for o in order:
 		if o in c.offer: return o
 	return c.offer[0]
@@ -86,6 +97,13 @@ func _pick_target(c: Combat, rw: String) -> int:
 			for id in tg:   # a plot right after a Charge: primed
 				var i := b.index_of(id)
 				if not b.entry(i - 1)["corner"] and b.entry(i - 1)["type"] == "C": return id
+		"fill_X":
+			for id in tg:   # a plot between two ordinary spaces: upgrades both
+				var i := b.index_of(id)
+				var a := b.entry(i - 1)
+				var z := b.entry(i + 1)
+				if not a["corner"] and a["type"] in Board.SPACE_TYPES and not z["corner"] and z["type"] in Board.SPACE_TYPES:
+					return id
 		"fill_C":
 			for id in tg:   # a plot right before an Attack
 				var i := b.index_of(id)

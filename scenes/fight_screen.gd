@@ -173,6 +173,10 @@ func _card_title(r: String) -> String:
 		"fill_A": return "Fill: Attack"
 		"fill_D": return "Fill: Defend"
 		"fill_C": return "Fill: Charge"
+		"fill_R": return "Archer"
+		"fill_X": return "Amplifier"
+		"fill_K": return "Cannon"
+		"fill_H": return "Field Kitchen"
 		"upgrade": return "Upgrade (+)"
 		"expand": return "Expand"
 		"demolish": return "Demolish"
@@ -183,6 +187,10 @@ func _card_title(r: String) -> String:
 func _card_text(r: String) -> String:
 	match r:
 		"fill_A", "fill_D", "fill_C": return "Turn a plot into a space."
+		"fill_R": return "Pass: 3 damage. Land: 8."
+		"fill_X": return "Upgrades both neighbours (+)."
+		"fill_K": return "Land: all Charge, 10 each."
+		"fill_H": return "Pass: heal 1. Land: heal 5."
 		"upgrade": return "A space gets its + tier."
 		"expand": return "Add a new empty plot."
 		"demolish": return "Remove a space or plot."
@@ -461,7 +469,7 @@ func _play_one(e: Dictionary) -> void:
 			await _play_land(e)
 		"hit_enemy":
 			b3.set_frames([])
-			var big: bool = e["src"] == "attack"
+			var big: bool = e["src"] in ["attack", "cannon"]
 			var used: int = e.get("charge_used", 0) if big else 0
 			var kept: int = mini(used, Balance.PRIMED_KEEP) if e.get("primed", false) else 0
 			if e["src"] in ["attack", "attack_up"] and _cannon_at >= 0:
@@ -568,6 +576,14 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.35)
 		"unlock":
 			b3.remove_lock(e["id"])
+		"jam":
+			b3.windup_enemy(false, s)
+			b3.set_board(run.board, true)
+			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "Jammed!", UI.HURT_INK, 26)
+			await _wait(0.35)
+		"unjam":
+			b3.set_board(run.board, true)
+			_float_at(b3.space_top(run.board.index_of(e["id"])) + Vector3(0, 0.6, 0), "Powered!", UI.GOLD_INK, 22)
 		"event_move":
 			b3.set_banner(e["id"], true, s)
 			await _wait(0.3)
@@ -609,6 +625,10 @@ func _play_pass(e: Dictionary) -> void:
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [UI.COL_D, Color.WHITE], 6, 1.2)
 		"charge_up":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [UI.COL_C, Color.WHITE], 6, 1.2)
+		"archer":
+			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [BoardLayout.space_colour("R"), Color.WHITE], 6, 1.2)
+		"kitchen":
+			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [BoardLayout.space_colour("H"), Color.WHITE], 6, 1.2)
 		"shrine":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [Color("#8ff0d0"), Color.WHITE], 8, 1.2)
 		"forge":
@@ -621,9 +641,11 @@ func _play_land(e: Dictionary) -> void:
 			b3.lunge_knight(speed)
 			_cannon_at = _idx(e)
 			await _wait(0.12)
-		"D", "C", "start", "shrine", "forge":
+		"D", "C", "R", "X", "K", "H", "start", "shrine", "forge":
 			b3.stomp_knight(speed)
-			var col: Color = {"D": UI.COL_D, "C": UI.COL_C, "start": UI.GOLD, "shrine": Color("#8ff0d0"), "forge": Color("#ff8a2a")}[w]
+			var col: Color = {"D": UI.COL_D, "C": UI.COL_C, "start": UI.GOLD, "shrine": Color("#8ff0d0"), "forge": Color("#ff8a2a"),
+				"R": BoardLayout.space_colour("R"), "X": BoardLayout.space_colour("X"), "K": BoardLayout.space_colour("K"),
+				"H": BoardLayout.space_colour("H")}[w]
 			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [col, Color.WHITE], 8, 1.3)
 			await _wait(0.1)
 		"empty", "P":
@@ -729,29 +751,42 @@ func _draw_board_tags(cam: IsoCam) -> void:
 	var land := _targets()
 	for i in run.board.size():
 		var e: Dictionary = run.board.entries[i]
-		if e["corner"] or not e["type"] in ["A", "D", "C"]:
+		if e["corner"] or not e["type"] in Board.FILLABLE:
 			continue
 		if not land.has(i) and i != hover:
 			continue
+		var up := run.board.up_at(i)
 		var txt := ""
 		var ink := UI.TEXT
 		match e["type"]:
 			"A":
-				var dmg: int = (Balance.ATTACK_UP_BASE if e["up"] else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch
-				txt = "%d dmg" % dmg + ("  pass %d" % Balance.ATTACK_UP_PASS_DAMAGE if e["up"] else "")
+				var dmg: int = (Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch
+				txt = "%d dmg" % dmg + ("  pass %d" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
 				ink = UI.HURT_INK
 			"D":
-				txt = "+%d Block" % (Balance.DEFEND_UP_BLOCK if e["up"] else Balance.DEFEND_BLOCK) \
-					+ ("  pass +%d" % Balance.DEFEND_UP_PASS_BLOCK if e["up"] else "")
+				txt = "+%d Block" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
+					+ ("  pass +%d" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
 				ink = UI.BLOCK_INK
 			"C":
-				txt = "+%d Charge" % (Balance.CHARGE_UP_GAIN if e["up"] else Balance.CHARGE_GAIN) \
-					+ ("  pass +%d" % Balance.CHARGE_UP_PASS_GAIN if e["up"] else "")
+				txt = "+%d Charge" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
+					+ ("  pass +%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
 				ink = UI.CHARGE_INK
+			"R":
+				txt = "pass %d  land %d" % [Balance.ARCHER_PASS_DAMAGE, Balance.ARCHER_LAND_DAMAGE]
+				ink = UI.GOOD_INK
+			"K":
+				txt = "%d dmg" % (Balance.CANNON_PER_CHARGE * ch) if ch > 0 else "needs Charge"
+				ink = UI.HURT_INK
+			"H":
+				txt = "pass +%d  land +%d" % [Balance.KITCHEN_PASS_HEAL, Balance.KITCHEN_LAND_HEAL]
+				ink = UI.GOOD_INK
+			"X":
+				txt = "jammed" if run.board.jam.has(e["id"]) else "powers neighbours"
+				ink = UI.HURT_INK if run.board.jam.has(e["id"]) else UI.GOLD_INK
 		var at := cam.project(b3.space_top(i) + Vector3(0, 0, 0.36))
 		if b3.icons.has(i) and is_instance_valid(b3.icons[i]):   # just under its icon
 			at = cam.project((b3.icons[i] as Node3D).global_position) + Vector2(0, 16)
-		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not e["up"] else Color("#fff1c2"), 13)
+		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"), 13)
 	# hazard numbers (pass / land damage) on a small tag over each hazard
 	for id in b3.hz:
 		if run.board.index_of(id) < 0:
@@ -804,9 +839,13 @@ func _space_name(i: int) -> String:
 			"shrine": return "Shrine: pass heal 2, land heal 25%"
 			"forge": return "Forge: pass +1 Charge, land = upgrade"
 	match e["type"]:
-		"A": return "Attack" + ("+  (pass: 2 damage)" if e["up"] else "") + ("  primed" if run.board.primed(i) else "")
-		"D": return "Defend" + ("+  (pass: +2 Block)" if e["up"] else "")
-		"C": return "Charge" + ("+  (pass: +1 Charge)" if e["up"] else "")
+		"A": return "Attack" + ("+  (pass: 2 damage)" if run.board.up_at(i) else "") + ("  primed" if run.board.primed(i) else "")
+		"D": return "Defend" + ("+  (pass: +2 Block)" if run.board.up_at(i) else "")
+		"C": return "Charge" + ("+  (pass: +1 Charge)" if run.board.up_at(i) else "")
+		"R": return "Archer: pass 3 damage, land 8"
+		"K": return "Cannon: land = 10 damage per Charge"
+		"H": return "Field Kitchen: pass heal 1, land heal 5"
+		"X": return "Amplifier: neighbours are upgraded (+)" + ("  JAMMED %d" % run.board.jam[e["id"]] if run.board.jam.has(e["id"]) else "")
 		"P": return "Empty plot" if not c.hazards.has(e["id"]) else ""
 	return ""
 
@@ -983,7 +1022,9 @@ func _ghost(o: Dictionary) -> Dictionary:
 					hp = mini(mx, hp + 2)
 				"charge_1":
 					ch = mini(cap, ch + 1)
-		elif e["up"]:
+		elif e["type"] == "H":
+			hp = mini(mx, hp + Balance.KITCHEN_PASS_HEAL)
+		elif b.up_at(i):
 			match e["type"]:
 				"D": block += Balance.DEFEND_UP_PASS_BLOCK
 				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
@@ -1016,7 +1057,9 @@ func _ghost(o: Dictionary) -> Dictionary:
 		else:
 			match le["type"]:
 				"A": ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
-				"C": ch = mini(cap, ch + (Balance.CHARGE_UP_GAIN if le["up"] else Balance.CHARGE_GAIN))
+				"C": ch = mini(cap, ch + (Balance.CHARGE_UP_GAIN if b.up_at(li) else Balance.CHARGE_GAIN))
+				"K": ch = 0
+				"H": hp = mini(mx, hp + Balance.KITCHEN_LAND_HEAL)
 	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "card": card}
 
 func _draw_plate() -> void:
@@ -1241,6 +1284,10 @@ func _reward_icon(c0: Vector2, r: String) -> void:
 		"fill_A": col = UI.COL_A
 		"fill_D": col = UI.COL_D
 		"fill_C": col = UI.COL_C
+		"fill_R": col = BoardLayout.space_colour("R")
+		"fill_X": col = BoardLayout.space_colour("X")
+		"fill_K": col = BoardLayout.space_colour("K")
+		"fill_H": col = BoardLayout.space_colour("H")
 		"upgrade": col = UI.GOLD
 		"demolish": col = Color("#8d877c")
 		"expand": col = Color("#c8c0ae")

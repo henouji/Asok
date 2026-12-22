@@ -157,7 +157,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	var sig := str(b.size())
 	for i in b.size():
 		var e: Dictionary = b.entries[i]
-		sig += "|%d%s%s%s" % [e["id"], e["type"], e["up"], b.primed(i)]
+		sig += "|%d%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"])]
 	if sig == _sig:
 		return
 	var first := _sig == ""
@@ -185,7 +185,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 				var d: Vector3 = (lay["center"] - BoardLayout.cell_center(c["cell"])) * Vector3(1, 0, 1)
 				world_yaw = atan2(d.x, d.z)
 			im.position = Basis(Vector3.UP, -sn.rotation.y) * (inw * BoardLayout.ICON_IN) \
-				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.entries[i]["up"] else 1), 0)
+				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.up_at(i) else 1), 0)
 			im.rotation.y = world_yaw - sn.rotation.y
 			im.scale = Vector3.ONE * ICON_SCALE
 			im.set_meta("yaw", world_yaw)
