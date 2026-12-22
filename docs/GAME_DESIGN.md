@@ -93,6 +93,11 @@ Each time you pass (or land on) Start:
   - **Corner piece** (full game);
   - **Relic** (full game).
 
+**Reward screen (settled):** the board dims and the offered cards sit big in the middle of the screen
+(not a side list). Each card is a big icon, a name and one line. Hovering a card highlights the spaces
+it could affect on the board behind. Cards pop in; the picked one flies to the board and becomes the
+placing step. Which rewards are offered (variety) is still open.
+
 ## The map mini-board (run structure)
 
 Each act has its own small **map board**, separate from the fight board.
