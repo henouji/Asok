@@ -96,7 +96,18 @@ Each time you pass (or land on) Start:
 **Reward screen (settled):** the board dims and the offered cards sit big in the middle of the screen
 (not a side list). Each card is a big icon, a name and one line. Hovering a card highlights the spaces
 it could affect on the board behind. Cards pop in; the picked one flies to the board and becomes the
-placing step. Which rewards are offered (variety) is still open.
+placing step.
+
+**New buff spaces (settled; numbers are first guesses for the bot to tune).** They join the reward
+pool, so 3 random cards are offered from all of them:
+- **Archer:** fills a plot. Pass: shoots 3 damage. Land: shoots 8.
+- **Amplifier:** upgrades (+) both neighbouring spaces the moment it is placed, and stays active: a
+  space placed next to it later is upgraded too. **Enemies can disable it** for a while.
+- **Cannon:** pass: nothing. Land: spends all Charge for 10 damage per Charge.
+- **Field Kitchen** (the healer, in theme): pass: heal 1. Land: heal 5.
+
+Open: how an enemy disables the Amplifier (which enemy move, how long), and whether the neighbours
+lose their upgrade while it is off or only stop being upgraded when new spaces appear.
 
 ## The map mini-board (run structure)
 
