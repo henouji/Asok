@@ -1,6 +1,6 @@
 class_name Combat
 extends RefCounted
-## One fight, step by step. Phases: "roll" -> "pick" -> ("forge")? -> "roll" ...
+## One fight, step by step. Phases: "roll" -> "pick" (keep the die, or reroll once) -> ("forge")? -> "roll" ...
 ## ends in "won" or "lost". After a win with banked levels, RunState switches to "reward"
 ## until every banked level has been picked, then back to "won".
 ##
@@ -23,15 +23,17 @@ var dice: Array = []
 var nudged: bool = false
 var no_nudge: bool = false      # Ooze: no nudge this turn
 var ooze_next: bool = false     # landed on Ooze: no nudge next turn
-var double_next: bool = false   # Double Step drawn: next turn uses both dice
+var rerolled: bool = false      # this die is already a reroll (one reroll per roll)
+var double_next: bool = false   # Double Step drawn: next turn moves twice
 var double_now: bool = false    # this turn is a Double Step
+var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
 var hazards: Dictionary = {}    # plot id -> {kind, pass, land}
 var lock: Dictionary = {}       # id -> landings left
 var target_id: int = -1         # plot the shown intent builds on (-1 = none)
 var event_id: int = -1          # entry the event space sits on (-1 = none)
 var turns: int = 0
-var log: String = "Roll the dice."
+var log: String = "Roll the die."
 var offer: Array = []           # rewards on offer (phase "reward")
 var banked: int = 0             # level-ups waiting for their reward
 var levels_gained: int = 0
@@ -79,15 +81,28 @@ func intent_text() -> String:
 
 func roll() -> Array:
 	assert(phase == "roll")
-	dice = [run.rng.randi_range(1, 6), run.rng.randi_range(1, 6)]
+	dice = [run.rng.randi_range(1, 6)]
+	rerolled = false
 	nudged = false
 	no_nudge = ooze_next
 	ooze_next = false
 	double_now = double_next
 	double_next = false
+	legs_left = 1 if double_now else 0
 	cards_this_turn = []
 	phase = "pick"
 	_ev({"t": "roll", "dice": dice.duplicate()})
+	return dice
+
+func can_reroll() -> bool:
+	return phase == "pick" and not rerolled and dice.size() == 1
+
+## Throw the die away and roll a new one, which must be used. Free, once per roll.
+func reroll() -> Array:
+	assert(can_reroll())
+	dice = [run.rng.randi_range(1, 6)]
+	rerolled = true
+	_ev({"t": "roll", "dice": dice.duplicate(), "reroll": true})
 	return dice
 
 func can_nudge() -> bool:
@@ -162,10 +177,7 @@ func play(o: Dictionary) -> void:
 		nudged = true
 		_ev({"t": "charge", "n": -o["cost"], "total": run.charge, "why": "nudge"})
 	_ev({"t": "move", "die": o["die"], "nudge": o["nudge"], "steps": o["steps"]})
-	if double_now and dice.size() == 2:
-		dice = [dice[1 - o["die"]]]   # the other die is the second leg
-	else:
-		dice = []
+	dice = []
 	phase = "resolving"
 	log = ""
 	if _move(o["steps"], true):
@@ -176,9 +188,12 @@ func play(o: Dictionary) -> void:
 func _continue_turn() -> void:
 	if phase == "won" or phase == "lost":
 		return
-	if not dice.is_empty():
+	if legs_left > 0:
+		legs_left -= 1
+		dice = [run.rng.randi_range(1, 6)]
+		rerolled = false
 		phase = "pick"
-		_say("Double Step: now move by the other die.")
+		_say("Double Step: roll again and move a second time.")
 		_ev({"t": "double_step", "dice": dice.duplicate()})
 		return
 	_enemy_act(false)
@@ -567,6 +582,7 @@ func _check_over() -> bool:
 func _end(p: String) -> void:
 	phase = p
 	dice = []
+	legs_left = 0
 	hazards_at_end = hazards.size()
 	hazards.clear()
 	lock.clear()

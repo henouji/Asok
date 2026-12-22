@@ -3,6 +3,7 @@ extends Control
 var main
 var run: RunState
 var roll_btn: Button
+var reroll_btn: Button
 var centers: Array = []
 
 func _ready() -> void:
@@ -11,15 +12,22 @@ func _ready() -> void:
 		var a := -PI / 2.0 + TAU * i / n
 		centers.append(Vector2(420, 370) + Vector2(cos(a) * 250, sin(a) * 250))
 	roll_btn = UI.button(self, "Roll", Rect2(860, 340, 220, 66), _roll)
+	reroll_btn = UI.button(self, "Reroll", Rect2(980, 343, 160, 66), _reroll)
 	refresh()
 
 func refresh() -> void:
 	roll_btn.visible = run.map_dice.is_empty()
+	reroll_btn.visible = run.can_map_reroll()
 	queue_redraw()
 
 func _roll() -> void:
 	run.map_roll()
 	refresh()
+
+func _reroll() -> void:
+	if run.can_map_reroll():
+		run.map_reroll()
+		refresh()
 
 func _targets() -> Dictionary:
 	var t := {}
@@ -73,11 +81,11 @@ func _draw() -> void:
 	UI.pill(self, Rect2(804, 168, 412, 34), float(run.hp) / run.max_hp, UI.COL_A, "HP %d / %d" % [run.hp, run.max_hp])
 	UI.wrapped(self, run.message, Rect2(804, 218, 412, 80), 17, UI.DIM)
 	if run.map_dice.is_empty():
-		UI.text(self, "Roll two dice, then click a highlighted space.", Vector2(790, 430), 18, UI.TEXT)
+		UI.text(self, "Roll a die, then click the highlighted space (or reroll once).", Vector2(790, 430), 18, UI.TEXT)
 	else:
-		for i in run.map_dice.size():
-			var r := Rect2(860 + i * 120, 330, 92, 92)
-			UI.panel(self, r, Color("#fbf8f0"), 18)
-			UI.text_c(self, str(run.map_dice[i]), r.get_center(), 50, UI.TEXT)
-		UI.text(self, "Click a highlighted space.", Vector2(860, 446), 20, UI.GOLD_INK)
+		var r := Rect2(860, 330, 92, 92)
+		UI.panel(self, r, Color("#fbf8f0"), 18)
+		UI.text_c(self, str(run.map_dice[0]), r.get_center(), 50, UI.TEXT)
+		var tip := "Click the highlighted space, or reroll." if run.can_map_reroll() else "Rerolled: click the highlighted space."
+		UI.text(self, tip, Vector2(860, 446), 20, UI.GOLD_INK)
 	UI.text(self, "Cleared spaces are skipped when counting moves.", Vector2(790, 640), 17, UI.DIM)

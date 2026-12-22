@@ -29,6 +29,10 @@ func test_boss_on_fifth_clear() -> bool:
 	while r.phase != "fight" or not r.combat.is_boss:
 		if r.phase == "map":
 			r.map_roll()
+			t.check(r.map_dice.size() == 1 and r.can_map_reroll(), "one die, reroll on offer")
+			if r.map_dice[0] % 2 == 0:
+				r.map_reroll()
+				t.check(not r.can_map_reroll(), "only one map reroll")
 			r.map_move(r.map_dice[0])
 		elif r.phase == "rest":
 			r.continue_after_rest()

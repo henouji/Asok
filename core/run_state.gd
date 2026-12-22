@@ -17,6 +17,7 @@ var map: MapBoard
 var combat: Combat = null
 var phase: String = "map"
 var map_dice: Array = []
+var map_rerolled: bool = false
 var message: String = ""
 var bag: Array = []
 var last_enemy: String = ""
@@ -64,7 +65,18 @@ func draw_card() -> String:
 # ---- map ----
 func map_roll() -> Array:
 	assert(phase == "map")
-	map_dice = [rng.randi_range(1, 6), rng.randi_range(1, 6)]
+	map_dice = [rng.randi_range(1, 6)]
+	map_rerolled = false
+	return map_dice
+
+func can_map_reroll() -> bool:
+	return phase == "map" and map_dice.size() == 1 and not map_rerolled
+
+## Same rule as fights: one free reroll, and the new die must be used.
+func map_reroll() -> Array:
+	assert(can_map_reroll())
+	map_dice = [rng.randi_range(1, 6)]
+	map_rerolled = true
 	return map_dice
 
 func map_move(steps: int) -> void:
@@ -96,9 +108,9 @@ func _next_enemy() -> String:
 func _start_fight(name: String) -> void:
 	combat = Combat.new(self, name, fights_won)
 	if name == Enemies.BOSS:
-		combat.log = "The Warden blocks the way! Roll the dice."
+		combat.log = "The Warden blocks the way! Roll the die."
 	else:
-		combat.log = "A %s appears. Roll the dice." % name
+		combat.log = "A %s appears. Roll the die." % name
 	last_enemy = name
 	phase = "fight"
 

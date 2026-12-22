@@ -27,7 +27,7 @@ static func go(t, c: Combat, die: int, nudge: int = 0, quiet: bool = true) -> vo
 		if c.enemy_name == "Brute":
 			c.move_index = 0
 			c.target_id = -1
-	c.dice = [die, die]
+	c.dice = [die]
 	c.phase = "pick"
 	for o in c.options():
 		if o["die"] == 0 and o["nudge"] == nudge:

@@ -65,6 +65,8 @@ func _run() -> void:
 						break   # a set-up fight: done once it ends
 					if r.map_dice.is_empty():
 						s._roll()
+					elif r.can_map_reroll() and r.map_dice[0] % 2 == 0:
+						s._reroll()
 					else:
 						r.map_move(r.map_dice[0]); main.refresh()
 				"rest":
@@ -78,6 +80,8 @@ func _run() -> void:
 					actions += 1
 					if c.phase == "roll":
 						s._on_roll()
+					elif c.phase == "pick" and c.can_reroll() and actions % 3 == 0:
+						s._on_reroll()   # the Reroll button: the die tumbles again
 					elif c.phase == "pick":
 						# alternate: click a die, or click a target space
 						var t: Dictionary = s._targets()

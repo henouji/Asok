@@ -4,6 +4,26 @@ extends SceneTree
 ## Sensible, not clever: avoid landing on hazards, prefer routes that pass few hazards, take the
 ## event space when HP is fine, use Charge for strong attacks, fill plots before anything else.
 
+## Best score among the moves the current die allows.
+func _best_score(c: Combat) -> float:
+	var bs := -1e9
+	for o in c.options():
+		bs = maxf(bs, _score(c, o))
+	return bs
+
+## Reroll when the average best over the six possible new dice beats the die in hand.
+func _should_reroll(c: Combat) -> bool:
+	if not c.can_reroll():
+		return false
+	var have := _best_score(c)
+	var keep: Array = c.dice
+	var sum := 0.0
+	for v in range(1, 7):
+		c.dice = [v]
+		sum += _best_score(c)
+	c.dice = keep
+	return sum / 6.0 > have
+
 func _score(c: Combat, o: Dictionary) -> float:
 	var r := c.run
 	var b := r.board
@@ -93,6 +113,7 @@ func _init() -> void:
 	var deaths := {}
 	var deaths_enemy := {}
 	var timeouts := 0
+	var rerolls := 0
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(1, n + 1):
 		var r := RunState.new(seed_i)
@@ -102,7 +123,9 @@ func _init() -> void:
 			match r.phase:
 				"map":
 					r.map_roll()
-					r.map_move(r.map_dice[0] if r.map.target(r.map_dice[0]) != 0 else r.map_dice[1])
+					if r.map.target(r.map_dice[0]) == 0:
+						r.map_reroll()
+					r.map_move(r.map_dice[0])
 				"rest":
 					r.continue_after_rest()
 				"fight":
@@ -110,6 +133,9 @@ func _init() -> void:
 					if c.phase == "roll":
 						c.roll()
 					elif c.phase == "pick":
+						if _should_reroll(c):
+							c.reroll()
+							rerolls += 1
 						var best: Dictionary = {}
 						var bs := -1e9
 						for o in c.options():
@@ -170,6 +196,7 @@ func _init() -> void:
 	print("avg hazards on the board at fight end: %.2f" % (hz_end / f))
 	print("avg final board: %.1f plots + %.1f other spaces" % [float(plots_total) / n, float(spaces_total) / n])
 	print("timeouts (turn cap): %d" % timeouts)
+	print("rerolls per fight: %.2f" % (rerolls / f))
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
 	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))
 	print("deaths by enemy/fight: ", deaths)

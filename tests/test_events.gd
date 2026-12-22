@@ -16,7 +16,7 @@ func _land_event(c: Combat, from: int, ev: int) -> void:
 	H.at(c, from)
 	c.move_index = 0; c.target_id = -1
 	c.event_id = c.run.board.id_at(ev)
-	c.dice = [ev - from, ev - from]
+	c.dice = [ev - from]
 	c.phase = "pick"
 	c.play(c.options()[0])
 
@@ -96,15 +96,16 @@ func test_double_step() -> bool:
 	_land_event(c, 0, 1)
 	t.check(c.double_next, "armed")
 	c.event_id = -1; c.move_index = 0; c.target_id = -1
-	c.dice = [2, 3]
 	c.phase = "roll"
 	c.roll()
-	c.dice = [2, 3]
+	c.dice = [3]
 	t.check(c.double_now, "this turn")
 	var turns := c.turns
-	c.play(c.route_to((1 + 3 + 1) % 24))   # die 3 first, nudged +1 -> 5
-	t.check(c.phase == "pick" and c.dice == [2], "second leg waits, dice %s" % str(c.dice))
+	c.play(c.route_to((1 + 3 + 1) % 24))   # 3, nudged +1 -> 5
+	t.check(c.phase == "pick" and c.dice.size() == 1, "second move has its own roll, dice %s" % str(c.dice))
+	t.check(c.can_reroll(), "the second roll gets its own reroll")
 	t.check(c.turns == turns, "enemy has not acted yet")
+	c.dice = [2]
 	for o in c.options():
 		t.check(o["nudge"] == 0, "only one nudge in total")
 	c.play(c.options()[0])

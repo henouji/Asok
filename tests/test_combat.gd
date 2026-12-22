@@ -9,14 +9,14 @@ var RT: Dictionary = Balance.HAZARDS["rot"]
 func test_nudge_limits() -> bool:
 	var c := H.fight()
 	c.run.charge = 0
-	c.dice = [3, 3]; c.phase = "pick"
+	c.dice = [3]; c.phase = "pick"
 	for o in c.options():
 		t.check(o["nudge"] == 0, "only plain moves")
 	c.run.charge = 2
-	c.dice = [1, 4]
+	c.dice = [1]
 	for o in c.options():
 		t.check(o["steps"] >= 1, "never below 1 step")
-		t.check(not (o["die"] == 0 and o["nudge"] == -1), "1 nudged -1 not allowed")
+		t.check(o["nudge"] != -1, "1 nudged -1 not allowed")
 	c.play(c.route_to(2))
 	t.check(c.run.charge == 1, "charge paid")
 	t.check(c.nudged, "nudged flag")
@@ -25,6 +25,34 @@ func test_nudge_limits() -> bool:
 	c.nudged = true
 	for o in c.options():
 		t.check(o["nudge"] == 0, "no second nudge")
+	return true
+
+func test_one_die_and_one_reroll() -> bool:
+	var c := H.fight()
+	c.roll()
+	t.check(c.dice.size() == 1, "one die, got %s" % str(c.dice))
+	t.check(c.can_reroll(), "reroll on offer")
+	c.events = []
+	c.reroll()
+	t.check(c.dice.size() == 1 and c.dice[0] >= 1 and c.dice[0] <= 6, "the new die replaces it")
+	t.check(c.events.size() == 1 and c.events[0]["t"] == "roll" and c.events[0]["reroll"], "reroll event")
+	t.check(not c.can_reroll(), "only one reroll")
+	t.check(c.phase == "pick", "still picking")
+	return true
+
+func test_nudge_after_reroll() -> bool:
+	var c := H.fight()
+	c.run.charge = 1
+	c.roll()
+	c.reroll()
+	var nudges := 0
+	for o in c.options():
+		if o["nudge"] != 0: nudges += 1
+	t.check(nudges > 0, "nudge still allowed after a reroll")
+	c.event_id = -1; c.move_index = 0; c.target_id = -1
+	c.play(c.options()[0])
+	c.roll()
+	t.check(c.can_reroll(), "next turn gets a fresh reroll")
 	return true
 
 func test_attack_uses_charge() -> bool:

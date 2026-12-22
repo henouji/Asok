@@ -23,7 +23,7 @@ static func text(c: String) -> String:
 	match c:
 		"advance_start": return "Move forward to Start and land on it."
 		"express": return "Move forward to the next Attack space."
-		"double_step": return "Next turn: use both dice, one after the other."
+		"double_step": return "Next turn: move twice. Each move gets its own roll."
 		"sweep": return "Remove every hazard on this side."
 		"surge": return "+%d Charge." % Balance.CARD_SURGE_CHARGE
 		"patch": return "Heal %d." % Balance.CARD_PATCH_HEAL

@@ -129,7 +129,7 @@ func _snap_shown() -> void:
 # ------------------------------------------------------------------ buttons
 
 func _rebuild_buttons() -> void:
-	var key := "%s|%s|%s|%d|%s" % [c.phase, str(c.offer), chosen, c.banked, playing]
+	var key := "%s|%s|%s|%d|%s|%s" % [c.phase, str(c.offer), chosen, c.banked, playing, c.can_reroll()]
 	if key == last_key:
 		return
 	last_key = key
@@ -143,6 +143,11 @@ func _rebuild_buttons() -> void:
 			var rb := UI.button(self, "Roll", ROLL, _on_roll)
 			rb.add_theme_font_size_override("font_size", 30)
 			dyn.append(rb)
+		"pick":
+			if c.can_reroll():
+				var rr := UI.button(self, "Reroll", ROLL, _on_reroll)
+				rr.add_theme_font_size_override("font_size", 28)
+				dyn.append(rr)
 		"won", "lost":
 			var lab := "Continue"
 			if c.phase == "won" and c.banked > 0 and not c.is_boss:
@@ -189,6 +194,12 @@ func _on_roll() -> void:
 	if playing or c.phase != "roll":
 		return
 	c.roll()
+	main.refresh()
+
+func _on_reroll() -> void:
+	if playing or not c.can_reroll():
+		return
+	c.reroll()
 	main.refresh()
 
 func _on_continue() -> void:
@@ -379,8 +390,9 @@ func _apply(e: Dictionary) -> void:
 			if not instant:
 				card_t = 0.0
 		"roll":
-			cards_shown = []
-			card_peek = 0.0
+			if not e.get("reroll", false):
+				cards_shown = []
+				card_peek = 0.0
 
 func _play_events() -> void:
 	playing = true
@@ -1158,9 +1170,8 @@ func _draw_roll_slot() -> void:
 	# no button right now: a quiet empty slot keeps the bottom row in shape
 	Pnt.rrect(self, ROLL, 18, Color(0.23, 0.21, 0.31, 0.22))
 	Pnt.rrect(self, ROLL.grow(-3), 15, Color(1, 0.98, 0.93, 0.55))
-	for k in 2:
-		var dc := ROLL.get_center() + Vector2(-22 + 44 * k, 0)
-		Pnt.rrect(self, Rect2(dc - Vector2(16, 16), Vector2(32, 32)), 7, Color(0.31, 0.3, 0.4, 0.25))
+	var dc := ROLL.get_center()
+	Pnt.rrect(self, Rect2(dc - Vector2(16, 16), Vector2(32, 32)), 7, Color(0.31, 0.3, 0.4, 0.25))
 
 ## Turn, fights won and seed: a thin line at the top right, just under the plate.
 func _draw_status() -> void:
@@ -1244,11 +1255,14 @@ func _hint() -> String:
 	if playing:
 		return "Click or press Space to speed up."
 	match c.phase:
-		"roll": return "Your turn: roll the dice."
+		"roll": return "Your turn: roll the die."
 		"pick":
+			var pre := ""
 			if c.double_now:
-				return "Double Step: " + ("move by one die, then the other." if c.dice.size() == 2 else "now move by the other die.")
-			return "Click a die or a glowing space. Blue = nudged by 1 (-1 Charge)."
+				pre = "Double Step, move %d of 2: " % (2 - c.legs_left)
+			if not c.can_reroll():
+				return pre + "Rerolled: click the die or the glowing space." if c.rerolled else pre + "Click the die or the glowing space."
+			return pre + "Click the die or the glowing space, or reroll. Blue = nudged by 1 (-1 Charge)."
 		"reward": return "Pick a reward card on the right." if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."
 		"won": return "Victory!" + (" Pick your rewards." if c.banked > 0 and not c.is_boss else "")
@@ -1278,7 +1292,7 @@ func _draw_hint() -> void:
 ## what was rolled (the dice show that).
 func _draw_log() -> void:
 	var txt: String = c.log
-	if txt == "Roll the dice.":   # the fight's opening line: the hint already says it
+	if txt == "Roll the die.":   # the fight's opening line: the hint already says it
 		txt = ""
 	if txt == "":
 		return
