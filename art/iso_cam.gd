@@ -1,0 +1,66 @@
+class_name IsoCam
+extends RefCounted
+## The classic isometric orthographic camera as plain maths: 45 degrees round, about 35 down.
+## The 3D Camera3D is set from it (apply), and the HUD and the CPU preview use project(), so
+## labels sit exactly over the 3D objects and shots match the game's layout.
+
+const YAW := 45.0
+const PITCH := 35.264
+
+var view := Vector2(1280, 720)
+var size := 10.0             # world units from the bottom to the top of the view
+var target := Vector3.ZERO   # world point at the view centre
+var basis := Basis.IDENTITY
+
+func _init() -> void:
+	basis = Basis(Vector3.UP, deg_to_rad(YAW)) * Basis(Vector3.RIGHT, -deg_to_rad(PITCH))
+
+## Pixels per world unit.
+func scale() -> float:
+	return view.y / size
+
+func project(p: Vector3) -> Vector2:
+	var d := p - target
+	return view / 2.0 + Vector2(d.dot(basis.x), -d.dot(basis.y)) * scale()
+
+## Where a screen point hits the horizontal plane at height y.
+func plane_point(s: Vector2, y: float) -> Vector3:
+	var o := target + basis.x * ((s.x - view.x / 2.0) / scale()) - basis.y * ((s.y - view.y / 2.0) / scale())
+	var dir := -basis.z
+	var t := (y - o.y) / dir.y
+	return o + dir * t
+
+## Distance towards the camera (bigger = nearer). Used to paint far things first.
+func depth(p: Vector3) -> float:
+	return p.dot(basis.z)
+
+## Size and aim the view so every point lands inside `rect` (screen pixels).
+func fit(points: Array, rect: Rect2) -> void:
+	var rmin := INF
+	var rmax := -INF
+	var umin := INF
+	var umax := -INF
+	for p in points:
+		var r: float = p.dot(basis.x)
+		var u: float = p.dot(basis.y)
+		rmin = minf(rmin, r); rmax = maxf(rmax, r)
+		umin = minf(umin, u); umax = maxf(umax, u)
+	size = maxf((umax - umin) / rect.size.y, (rmax - rmin) / rect.size.x) * view.y
+	var k := scale()
+	var rt := (rmin + rmax) / 2.0 - (rect.get_center().x - view.x / 2.0) / k
+	var ut := (umin + umax) / 2.0 + (rect.get_center().y - view.y / 2.0) / k
+	target = basis.x * rt + basis.y * ut
+
+func copy_from(o: IsoCam) -> void:
+	size = o.size
+	target = o.target
+	view = o.view
+
+func apply(cam: Camera3D, shake: Vector2 = Vector2.ZERO) -> void:
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.size = size
+	cam.near = 0.1
+	cam.far = 200.0
+	var t := target + (basis.x * shake.x - basis.y * shake.y) / scale()
+	cam.transform = Transform3D(basis, t + basis.z * 60.0)
