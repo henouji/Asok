@@ -236,8 +236,6 @@ func _build_ground() -> void:
 	var w: float = lay["w"] + 2
 	var d: float = lay["d"] + 2
 	_build_island(w, d)
-	_ground_quad(Vector3(-1.35, -0.01, -1.35), Vector3(w + 1.35, -0.01, d + 1.35), Color("#5bb6e6"), "moat")
-	_ground_quad(Vector3(-0.35, -0.005, -0.35), Vector3(w + 0.35, -0.005, d + 0.35), Color("#b9ae94"), "bank")
 	_ground_quad(Vector3(1, 0, 1), Vector3(w - 1, 0, d - 1), Color("#e9dcb8"), "court")
 
 ## The keep stands on a rounded voxel island floating in the sky: big grass cubes on top with a
@@ -296,6 +294,7 @@ func _build_island(w: float, d: float) -> void:
 	isl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	isl.name = "island"
 	_ground.add_child(isl)
+	var wet := _build_water(w, d, ctr, cells, span, top, ph)
 	# trees and rocks on the grass between the moat and the edge, away from the camera side
 	var placed: Array = []
 	var tries := 0
@@ -307,6 +306,8 @@ func _build_island(w: float, d: float) -> void:
 		var pos := ctr + off
 		if absf(pos.x - ctr.x) < w / 2.0 + 2.6 and absf(pos.z - ctr.z) < d / 2.0 + 2.6:
 			continue   # inside the moat, or so close to it that a tree could hide the walls
+		if _near_water(wet, pos, 0.75):
+			continue   # on the stream or its banks
 		var free := true
 		for q in placed:
 			if q.distance_to(pos) < 1.1:
@@ -339,6 +340,149 @@ func _build_island(w: float, d: float) -> void:
 		cl.position = ctr + Vector3(cos(a), 0, sin(a)) * (reach + rng.randf_range(1.5, 4.0)) + Vector3(0, rng.randf_range(-4.0, -2.0), 0)
 		cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_ground.add_child(cl)
+
+## The moat and its stream, as one voxel mesh of small cubes (WATER_CUBE) laid over the grass.
+## The moat follows the walls with rounded corners and wobbly banks: a thin, uneven strip of sand
+## and pebbles at the foot of the walls, water that is pale in the shallows and deeper blue in the
+## middle (with a few lily pads and glints), then a broken rim of sand, pebbles and reeds on the
+## grass side. A stream leaves the moat on the +x side, meanders to the island's edge and falls off
+## it as a waterfall. Returns the wet cells ({Vector2i: true}, WATER_CUBE grid from WATER_O) so
+## trees keep off them.
+const WATER_CUBE := 0.25
+const WATER_O := Vector2(-3.0, -3.0)   # world x, z of grid cell (0, 0), relative to the ring's corner
+
+func _build_water(w: float, d: float, ctr: Vector3, isl: Dictionary, span: int, top: int, ph: float) -> Dictionary:
+	var cs := WATER_CUBE
+	var nx := int(ceil((w - 2.0 * WATER_O.x) / cs))
+	var nz := int(ceil((d - 2.0 * WATER_O.y) / cs))
+	var on_island := func(px: float, pz: float) -> bool:
+		var ix := roundi((px - ctr.x) / ISLAND_CUBE)
+		var iz := roundi((pz - ctr.z) / ISLAND_CUBE)
+		return isl.has(Vector3i(ix + span, top, iz + span))
+	var cells := {}   # Vector3i -> Color
+	var wet := {}
+	# the stream: leaves the moat at the middle of the +x side, meanders off toward +x
+	var sz0 := d * 0.55
+	var stream_c := func(px: float) -> float:
+		var t := px - w
+		return sz0 + 0.45 * sin(1.3 * t + ph) * minf(t * 0.6, 1.0)
+	var stream_hw := func(px: float) -> float:
+		return 0.34 + 0.07 * sin(2.7 * (px - w) + 1.3 * ph)
+	var ends := {}   # grid row gz -> the stream's last water cell gx in it (for the waterfall)
+	var far := nx + int(ceil(10.0 / cs))   # the stream runs on past the grid until the island ends
+	for gx in range(0, far):
+		for gz in range(0, nz):
+			var px := WATER_O.x + (gx + 0.5) * cs
+			var pz := WATER_O.y + (gz + 0.5) * cs
+			if not on_island.call(px, pz):
+				continue
+			var dx := maxf(maxf(-px, px - w), 0.0)
+			var dz := maxf(maxf(-pz, pz - d), 0.0)
+			var dd := Vector2(dx, dz).length()   # distance out from the walls (round at the corners)
+			if dd <= 0.0:
+				continue   # under the walls / the courtyard
+			var a := atan2(pz - ctr.z, px - ctr.x)
+			var bank := 0.22 + 0.1 * sin(5.0 * a + ph) + 0.07 * sin(11.0 * a + 2.0 * ph)
+			var outer := 1.3 + 0.3 * sin(3.0 * a + 2.0 * ph) + 0.18 * sin(7.0 * a + ph) + 0.08 * sin(13.0 * a)
+			var rim := 0.25 if sin(9.0 * a + ph) + 0.6 * sin(17.0 * a) > -0.4 else 0.0
+			var n := _hash(gx, gz, 1)
+			var n2 := _hash(gx, gz, 2)
+			var kind := ""      # "bank", "water", "shore"
+			var shore_d := 0.0  # water: distance to the nearest bank
+			if dd < bank:
+				kind = "bank"
+			elif dd < outer:
+				kind = "water"
+				shore_d = minf(dd - bank, outer - dd)
+			elif dd < outer + rim:
+				kind = "shore"
+			# the stream
+			if px > w:
+				var off := absf(pz - stream_c.call(px))
+				var hw: float = stream_hw.call(px)
+				if off < hw and kind != "bank":
+					if kind != "water" or shore_d < hw - off:
+						kind = "water"
+						shore_d = hw - off
+					if px > w + 0.5:
+						ends[gz] = maxi(ends.get(gz, -1), gx)
+				elif off < hw + 0.22 and kind == "" and n2 > 0.25:
+					kind = "shore"
+			if kind == "":
+				continue
+			var p := Vector3i(gx, 0, gz)
+			wet[Vector2i(gx, gz)] = true
+			match kind:
+				"bank":
+					cells[p] = Color("#cdbf98") if n > 0.45 else (Color("#bdb08b") if n > 0.15 else Color("#a29b8c"))
+				"shore":
+					if n > 0.8:
+						cells[p] = Color("#9b958a")   # a pebble
+					elif n > 0.35:
+						cells[p] = Color("#d6c79c")
+					else:
+						cells[p] = Color("#6fae4a")   # damp grass
+					if n2 > 0.9:   # a tuft of reeds
+						cells[Vector3i(gx, 1, gz)] = Color("#5fa843") if n2 > 0.95 else Color("#4f9a3a")
+				"water":
+					# depth bands, their edges softened by a slow ripple (not per-cube noise)
+					var dep := shore_d + 0.07 * sin(px * 3.1 + pz * 1.7 + ph) + 0.05 * sin(pz * 4.3 - px * 2.2)
+					var c: Color
+					if dep < 0.16:
+						c = Color("#8fd8f2")
+					elif dep < 0.38:
+						c = Color("#6cc2ec")
+					elif dep < 0.58:
+						c = Color("#52aee3")
+					else:
+						c = Color("#3f9bd8")
+					if shore_d > 0.3 and n2 > 0.975:
+						c = Color("#5aa03c") if n > 0.2 else Color("#f3a4c6")   # a lily pad (sometimes in flower)
+					elif shore_d > 0.25 and n2 < 0.015:
+						c = Color("#d4f2ff")   # a glint
+					cells[p] = c
+	# the waterfall: where a stream row runs off the island, water pours down its side
+	for gz in ends:
+		var gx: int = ends[gz] + 1
+		if on_island.call(WATER_O.x + (gx + 0.5) * cs, WATER_O.y + (gz + 0.5) * cs):
+			continue   # the row stops at the stream's side, not at the edge
+		var drop := 14 + int(6.0 * _hash(gx, gz, 3))
+		for k in drop:
+			var y := -k
+			var n := _hash(gx * 3 + k, gz, 4)
+			if k > drop - 4 and n < 0.45:
+				continue   # the fall breaks up into spray at the bottom
+			var foam := n > (0.75 - 0.03 * k)
+			cells[Vector3i(gx, y, gz)] = Color("#eef9ff") if foam else (Color("#7fcdef") if n > 0.3 else Color("#68bfe9"))
+			wet[Vector2i(gx, gz)] = true
+	var g := {"cells": cells, "glow": {}}
+	var origin := Vector3(0, 1, 0)
+	var m := MeshInstance3D.new()
+	m.mesh = VoxelMesh.build("water|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	_tag(m, g, origin)
+	m.set_meta("under", true)
+	m.scale = Vector3.ONE * (cs / Vox.UNIT)
+	m.position = Vector3(WATER_O.x, -0.005, WATER_O.y)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.name = "water"
+	_ground.add_child(m)
+	return wet
+
+## Is a wet cell within r of world point pos?
+static func _near_water(wet: Dictionary, pos: Vector3, r: float) -> bool:
+	var gx := int(floor((pos.x - WATER_O.x) / WATER_CUBE))
+	var gz := int(floor((pos.z - WATER_O.y) / WATER_CUBE))
+	var k := int(ceil(r / WATER_CUBE))
+	for x in range(gx - k, gx + k + 1):
+		for z in range(gz - k, gz + k + 1):
+			if wet.has(Vector2i(x, z)):
+				return true
+	return false
+
+## A fixed 0..1 value per grid cell (and salt).
+static func _hash(x: int, z: int, salt: int) -> float:
+	var h := sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453
+	return h - floorf(h)
 
 ## A round-topped tree, 7 x 7 cubes: a trunk and a blobby crown (three shapes).
 static func _tree_grid(v: int) -> Dictionary:
