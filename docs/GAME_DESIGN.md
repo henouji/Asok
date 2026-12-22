@@ -37,8 +37,10 @@ version of keeping a deck thin.
 
 Fights are one-on-one duels. You always see what the enemy will do next (its **intent**).
 
-1. **Roll 2d6.** Each die shows where it would take you; both landing spaces are highlighted.
-2. **Pick one die** and move that many spaces forward.
+1. **Roll one die.** Its landing space is highlighted.
+2. **Keep or reroll** (decided 2026-12-22). Move that many spaces forward, or roll a second
+   die for free and move by that one instead. Only one die is ever shown, so nobody reads two
+   dice as a sum (playtesters did with the old "roll 2d6, pick one" rule).
 3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn.
    A move is always at least 1 space.
 4. **Passing corners** triggers their pass effects on the way (passing Start = level up).
@@ -57,7 +59,7 @@ Every corner has two effects:
 - a **pass** effect: small, and it happens every time you go past it;
 - a **land** effect: big, and it only happens if you stop on it exactly.
 
-Picking a die and nudging with Charge make aiming for an exact landing a skill.
+Choosing when to reroll and nudging with Charge make aiming for an exact landing a skill.
 
 ### Start (fixed, always there)
 - **Pass:** level up (see below).
@@ -94,7 +96,7 @@ Each time you pass (or land on) Start:
 Each act has its own small **map board**, separate from the fight board.
 
 - A ring of encounter spaces, plus the Entrance where you start.
-- Move the same way: **roll 2d6, pick one die.** No Charge on the map.
+- Move with dice (whether the map uses keep-or-reroll too is an open question). No Charge on the map.
 - Landing on a space starts that encounter: a Fight takes you to the fight board, and a Rest
   heals 30% of max HP.
 - A space you've landed on is **cleared**: from then on it is **skipped when counting moves**,
@@ -145,8 +147,8 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
     each space.
   - **The enemy is shown at the middle of the board,** in the courtyard inside the ring, facing
     the knight. Its name, HP bar and intent float above its head, not in a side panel.
-  - **Voxel dice tumble** in the courtyard, in front of the enemy, and settle; then you click the one to
-    use.
+  - **A voxel die tumbles** in the courtyard, in front of the enemy, and settles; then you
+    keep it or reroll.
   - **Hits are punchy:** screen shake, cubes bursting off, big damage numbers, a short freeze on
     impact.
 - **UI: chunky toy.** Rounded, thick panels, a bold rounded font and bright colours, laid over
@@ -185,6 +187,8 @@ Exact rules and first numbers for the next build: `docs/done/002-hazard-board.md
 
 - Should taking unblocked damage drain your Charge? It would add risk to saving up.
 - Should more than one nudge be allowed per turn?
+- Reroll details, proposed but not confirmed: only one reroll per turn (the second die is
+  final); nudge still allowed after a reroll; does the map use the same keep-or-reroll rule?
 - How should enemies get stronger from act to act?
 - Gold and shop prices; what relics do.
 - Is landing on an empty corner too punishing? The demo bot measures how often it happens.
