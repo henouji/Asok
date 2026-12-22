@@ -13,9 +13,15 @@ const ENEMY_COL := {
 const DIE_SCALE := 0.62
 const ENEMY_SCALE := 1.15
 const FIT_RECT := Rect2(24, 64, 940, 548)   # where the ring goes on the 1280 x 720 screen
+const ZOOM := 0.55        # closest zoom, as a share of the whole-ring view
+const FOCUS_PAD := 0.9    # world units kept around the knight and each focus point
+const PULL := 0.2         # how far the view leans from the knight toward the courtyard
 
 var cam := IsoCam.new()
-var _cam_goal := IsoCam.new()
+var _cam_goal := IsoCam.new()   # the overview: the whole ring
+var _bounds: Array = []
+var cam_overview := false       # show the whole ring (placing rewards, picking a forge upgrade)
+var cam_focus: Array = []       # world points to keep in view besides the knight (dice targets)
 var camera: Camera3D
 var lay: Dictionary = {}
 var board: Board
@@ -162,9 +168,10 @@ func set_board(b: Board, animate: bool = false) -> void:
 	flag.position = BoardLayout.cell_center(start_cell) + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
 	ring.add_child(flag)
 	_build_ground()
-	_cam_goal.fit(BoardLayout.bounds(lay), FIT_RECT)
+	_bounds = BoardLayout.bounds(lay)
+	_cam_goal.fit(_bounds, FIT_RECT)
 	if first or not animate:
-		cam.copy_from(_cam_goal)
+		cam.copy_from(follow_goal())
 	enemy.position = lay["center"]
 	for id in hz.keys():
 		_place_on(hz[id]["node"], id, 4)
@@ -637,8 +644,9 @@ func show_dice(values: Array) -> void:
 			piv.scale = Vector3.ONE * DIE_SCALE
 
 func _die_rest(k: int, n: int) -> Vector3:
-	var front := Vector3(1, 0, 1).normalized()
-	var side := Vector3(1, 0, -1).normalized()
+	var yaw := deg_to_rad(IsoCam.yaw_deg)
+	var front := Vector3(sin(yaw), 0, cos(yaw))   # towards the camera
+	var side := Vector3(cos(yaw), 0, -sin(yaw))
 	var c: Vector3 = lay.get("center", Vector3.ZERO)
 	var off := 0.0 if n == 1 else (-0.42 if k == 0 else 0.42)
 	return c + front * 1.15 + side * off + Vector3(0, 3.5 * Vox.UNIT * DIE_SCALE, 0)
@@ -762,13 +770,59 @@ func _process(dt: float) -> void:
 		var amp := 0.18 + 0.5 * _flag_boost
 		flag.rotation.y = sin(_t * (3.0 + 8.0 * _flag_boost)) * amp
 	# camera: zoom to fit, shake
-	cam.size = lerpf(cam.size, _cam_goal.size, minf(1.0, dt * 4.0))
-	cam.target = cam.target.lerp(_cam_goal.target, minf(1.0, dt * 4.0))
+	var goal := follow_goal()
+	if instant:
+		cam.copy_from(goal)
+	else:
+		cam.size = lerpf(cam.size, goal.size, minf(1.0, dt * 3.0))
+		cam.target = cam.target.lerp(goal.target, minf(1.0, dt * 5.0))
 	_shake = maxf(0.0, _shake - dt * 30.0)
 	var sh := Vector2.ZERO
 	if _shake > 0.0:
 		sh = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	cam.apply(camera, sh)
+
+## Where the camera wants to be: zoomed in on the knight (and the dice targets, if any), pulled a
+## little toward the courtyard so the enemy stays near, and never showing past the ring's edge.
+## In overview mode, the whole ring.
+func follow_goal() -> IsoCam:
+	var g := IsoCam.new()
+	g.copy_from(_cam_goal)
+	if cam_overview or knight == null or lay.is_empty():
+		return g
+	var pts: Array = []
+	for p in [knight.position] + cam_focus:
+		for o in [Vector3(-FOCUS_PAD, 0, -FOCUS_PAD), Vector3(FOCUS_PAD, 0, FOCUS_PAD),
+				Vector3(-FOCUS_PAD, 0, FOCUS_PAD), Vector3(FOCUS_PAD, 0, -FOCUS_PAD)]:
+			pts.append(p + o)
+			pts.append(p + o + Vector3(0, 1.4, 0))
+	var f := IsoCam.new()
+	f.copy_from(_cam_goal)
+	f.fit(pts, FIT_RECT)
+	g.size = clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
+	var k := g.scale()
+	# centre the focus, then pull toward the overview a little
+	var c := f.target - f.basis.z * f.target.dot(f.basis.z)
+	var oc := _cam_goal.target - g.basis.z * _cam_goal.target.dot(g.basis.z)
+	g.target = c.lerp(oc, PULL)
+	# keep the ring filling the view: no empty sky on a side the ring is wider than
+	var r := Rect2(g.project(_bounds[0]), Vector2.ZERO)
+	for p in _bounds:
+		r = r.expand(g.project(p))
+	var d := Vector2.ZERO
+	for ax in 2:
+		var lo: float = r.position[ax]
+		var hi: float = r.end[ax]
+		var flo: float = FIT_RECT.position[ax]
+		var fhi: float = FIT_RECT.end[ax]
+		if hi - lo <= fhi - flo:
+			d[ax] = (flo + fhi) / 2.0 - (lo + hi) / 2.0
+		elif lo > flo:
+			d[ax] = flo - lo
+		elif hi < fhi:
+			d[ax] = fhi - hi
+	g.target += -g.basis.x * d.x / k + g.basis.y * d.y / k
+	return g
 
 ## The knight stops facing its walk direction and turns back to the enemy.
 func idle() -> void:
@@ -778,7 +832,7 @@ func idle() -> void:
 
 ## Paint this scene with VoxPaint (for shots). Ground quads, then every voxel mesh.
 func paint(img: Image) -> void:
-	cam.copy_from(_cam_goal)
+	cam.copy_from(follow_goal())
 	# cube sprites can't turn: snap the figures to quarter turns for the preview
 	var ky := knight.rotation.y
 	var ey := enemy.rotation.y

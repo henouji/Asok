@@ -1,11 +1,13 @@
 class_name IsoCam
 extends RefCounted
-## The classic isometric orthographic camera as plain maths: 45 degrees round, about 35 down.
+## The orthographic fight camera as plain maths: 25 degrees round and 55 down, a turned 3/4
+## view from above, so every side of the ring shows its spaces (the classic 45/35 isometric view
+## hid the near sides behind their parapets).
 ## The 3D Camera3D is set from it (apply), and the HUD and the CPU preview use project(), so
 ## labels sit exactly over the 3D objects and shots match the game's layout.
 
-const YAW := 45.0
-const PITCH := 35.264
+static var yaw_deg := 25.0      # round the board
+static var pitch_deg := 55.0    # down from level
 
 var view := Vector2(1280, 720)
 var size := 10.0             # world units from the bottom to the top of the view
@@ -13,7 +15,10 @@ var target := Vector3.ZERO   # world point at the view centre
 var basis := Basis.IDENTITY
 
 func _init() -> void:
-	basis = Basis(Vector3.UP, deg_to_rad(YAW)) * Basis(Vector3.RIGHT, -deg_to_rad(PITCH))
+	basis = make_basis()
+
+static func make_basis() -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(yaw_deg)) * Basis(Vector3.RIGHT, -deg_to_rad(pitch_deg))
 
 ## Pixels per world unit.
 func scale() -> float:
@@ -36,6 +41,7 @@ func depth(p: Vector3) -> float:
 
 ## Size and aim the view so every point lands inside `rect` (screen pixels).
 func fit(points: Array, rect: Rect2) -> void:
+	basis = make_basis()
 	var rmin := INF
 	var rmax := -INF
 	var umin := INF
@@ -54,6 +60,7 @@ func fit(points: Array, rect: Rect2) -> void:
 func copy_from(o: IsoCam) -> void:
 	size = o.size
 	target = o.target
+	basis = o.basis
 	view = o.view
 
 func apply(cam: Camera3D, shake: Vector2 = Vector2.ZERO) -> void:

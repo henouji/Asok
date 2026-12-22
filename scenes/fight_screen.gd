@@ -202,9 +202,15 @@ func _update_frames() -> void:
 	var t := _targets()
 	for i in t:
 		list.append({"i": i, "col": UI.GOLD if t[i]["cost"] == 0 else UI.NUDGE})
-	for id in _place_targets():
+	var places := _place_targets()
+	for id in places:
 		list.append({"i": run.board.index_of(id), "col": UI.GOOD})
 	b3.set_frames(list)
+	# the camera: the whole ring when placing, else close on the knight and the dice targets
+	b3.cam_overview = not places.is_empty() or c.phase in ["reward", "forge"]
+	b3.cam_focus = []
+	for i in t:
+		b3.cam_focus.append(b3.space_top(i))
 
 func screen_pos_of(i: int) -> Vector2:
 	return b3.cam.project(b3.space_top(i))
@@ -298,6 +304,8 @@ func _play_events() -> void:
 	hover = -1
 	b3.hover = -1
 	b3.set_frames([])
+	b3.cam_focus = []          # the camera follows the knight
+	b3.cam_overview = false
 	_rebuild_buttons()
 	while c != null and not c.events.is_empty():
 		var e: Dictionary = c.events.pop_front()
@@ -550,6 +558,7 @@ func _draw() -> void:
 	if c == null or b3 == null or b3.lay.is_empty():
 		return
 	var cam := b3.cam
+	_taken.clear()
 	_draw_board_tags(cam)
 	_draw_enemy_hud(cam)
 	_draw_target_labels(cam)
@@ -583,17 +592,36 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		elif c.hazards.has(id):
 			txt = _hz_numbers(c.hazards[id])
 		if txt != "":
-			UI.badge(self, cam.project(b3.hazard_top(id)), txt, UI.HURT_INK, UI.PANEL, 15)
+			_badge_free(cam.project(b3.hazard_top(id)), Vector2.UP, txt, UI.HURT_INK, UI.PANEL, 15)
 	for id in b3.locks:
 		var i := run.board.index_of(id)
 		if i >= 0 and c.lock.has(id):
-			UI.badge(self, cam.project(b3.space_top(i) + Vector3(0, 0.55, 0)), "Locked %d" % c.lock[id], UI.DIM, UI.PANEL, 14)
+			_badge_free(cam.project(b3.space_top(i) + Vector3(0, 0.55, 0)), Vector2.UP, "Locked %d" % c.lock[id], UI.DIM, UI.PANEL, 14)
 	# corner names on hover
 	if hover >= 0 and hover < run.board.size() and not playing:
 		var e: Dictionary = run.board.entries[hover]
 		var txt := _space_name(hover)
 		if txt != "":
 			UI.badge(self, cam.project(b3.space_top(hover) + Vector3(0, 0.9 if e["corner"] else 0.35, 0)), txt, UI.TEXT, Color("#fffdf6"), 16)
+
+## Board badges drawn this frame, so later ones can keep clear of them.
+var _taken: Array[Rect2] = []
+
+## A badge that slides along `dir` until it no longer overlaps one drawn before it.
+func _badge_free(center: Vector2, dir: Vector2, txt: String, ink: Color, fill: Color, size: int) -> void:
+	var sz := Vector2(UI.text_w(txt, size) + 18, size + 12.0)
+	var step := dir.normalized() * 5.0 if dir != Vector2.ZERO else Vector2(0, -5)
+	for k in 40:
+		var r := Rect2(center - sz / 2.0, sz).grow(2)
+		var hit := false
+		for t in _taken:
+			if t.intersects(r):
+				hit = true
+				break
+		if not hit:
+			break
+		center += step
+	_taken.append(UI.badge(self, center, txt, ink, fill, size))
 
 func _space_name(i: int) -> String:
 	var e: Dictionary = run.board.entries[i]
@@ -615,6 +643,8 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 	if not alive and c.phase in ["won", "reward"]:
 		return
 	var head := cam.project(b3.enemy_head())
+	var fr: Rect2 = Board3D.FIT_RECT
+	head = Vector2(clampf(head.x, fr.position.x + 120, fr.end.x - 120), clampf(head.y, fr.position.y + 74, fr.end.y - 60))
 	var col := b3.enemy_colour()
 	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["enemy"]
 	var top := head.y - 70
@@ -697,7 +727,7 @@ func _draw_target_labels(cam: IsoCam) -> void:
 		var ink: Color = UI.HURT_INK if pv["total"] > 0 else UI.GOOD_INK
 		var p := cam.project(b3.space_top(i))
 		var out := (p - cam.project(b3.lay["center"] + Vector3(0, BoardLayout.TOP, 0))).normalized()
-		UI.badge(self, p + out * 46 + Vector2(0, -6), txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 15)
+		_badge_free(p + out * 46 + Vector2(0, -6), out, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 15)
 	# the number on each die, under it
 	if c.phase == "pick":
 		for k in c.dice.size():

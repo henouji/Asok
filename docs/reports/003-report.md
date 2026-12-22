@@ -6,6 +6,12 @@
 **Godot:** the `godot` on the PATH is **4.8**. As in 002, I ran it with `XDG_DATA_HOME` pointed at a scratch folder that links to the installed 4.8 templates, because `/opt/godot-data` is read-only. Nothing was downloaded for the export.
 **Not checked: the live link.** `~/www/asok` and port 8094 don't exist for the user I run as. The fresh build is in `build/web`, the folder the link serves. A temporary local server on that folder returned 200 for `index.html`, `index.wasm`, `index.pck` and `index.js`. There is no browser here.
 
+## After the report: camera (asked for in play test)
+- **Angle:** 25° round and 55° down (was the classic 45° / 35° isometric view, whose near walls hid their spaces). You picked it from five painted angles.
+- **Zoom and follow:** the camera is closer, at most 55% of the whole-ring view. It follows the knight while it marches, leaning a little toward the courtyard. When you pick a die, it widens just enough to show every target. When you place a reward, it shows the whole ring. It never shows empty sky past the ring's edge.
+- The enemy's name and plan stay on screen even when the enemy is out of view.
+- Board badges (hazard numbers, locks, target labels) now slide apart instead of overlapping.
+
 ## What was built
 All seven parts of the brief. Rules and numbers are unchanged.
 - **Part 1, the event log:** `Combat` now fills `combat.events`, an ordered list of small dictionaries, on every player and enemy action. The rules still resolve instantly; the events only describe what happened. They cover:
