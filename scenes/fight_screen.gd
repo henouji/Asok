@@ -612,6 +612,8 @@ func _draw_board_tags(cam: IsoCam) -> void:
 					+ ("  pass +%d" % Balance.CHARGE_UP_PASS_GAIN if e["up"] else "")
 				ink = UI.CHARGE_INK
 		var at := cam.project(b3.space_top(i) + Vector3(0, 0, 0.36))
+		if b3.icons.has(i) and is_instance_valid(b3.icons[i]):   # just under its icon
+			at = cam.project((b3.icons[i] as Node3D).global_position) + Vector2(0, 16)
 		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not e["up"] else Color("#fff1c2"), 13)
 	# hazard numbers (pass / land damage) on a small tag over each hazard
 	for id in b3.hz:
@@ -644,7 +646,7 @@ var _taken: Array[Rect2] = []
 func _badge_free(center: Vector2, dir: Vector2, txt: String, ink: Color, fill: Color, size: int) -> void:
 	var sz := Vector2(UI.text_w(txt, size) + 18, size + 12.0)
 	var step := dir.normalized() * 5.0 if dir != Vector2.ZERO else Vector2(0, -5)
-	for k in 40:
+	for k in 12:   # at most 60 px, so a badge stays near its space
 		var r := Rect2(center - sz / 2.0, sz).grow(2)
 		var hit := false
 		for t in _taken:

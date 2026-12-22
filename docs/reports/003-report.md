@@ -8,9 +8,9 @@
 
 ## After the report: camera (asked for in play test)
 - **Angle:** 25° round and 55° down (was the classic 45° / 35° isometric view, whose near walls hid their spaces). You picked it from five painted angles.
-- **Zoom and follow:** the camera is closer, at most 55% of the whole-ring view. It follows the knight while it marches, leaning a little toward the courtyard. When you pick a die, it widens just enough to show every target. When you place a reward, it shows the whole ring. It never shows empty sky past the ring's edge.
+- **Zoom and follow:** the camera is closer, but never so close that less than **90% of the board's spaces** are on screen (outside the side panel and the bottom bar). It checks this every frame and zooms out as needed; at most it zooms to 55% of the whole-ring view. It follows the knight while it marches, leaning a little toward the courtyard. When you pick a die, it widens just enough to show every target. When you place a reward, it shows the whole ring. It never shows empty sky past the ring's edge.
 - The enemy's name and plan stay on screen even when the enemy is out of view.
-- Board badges (hazard numbers, locks, target labels) now slide apart instead of overlapping.
+- Board badges (hazard numbers, locks, target labels) now slide apart instead of overlapping, by at most 60 px so each stays near its space. Effect tags sit just under their icon.
 - **What a space does is now shown** (asked for in play test):
   - each Attack, Defend and Charge space has a small tag on its front edge: "7 dmg", "+6 Block" or "+1 Charge";
   - "+" spaces have a gold tag that adds the pass bonus ("10 dmg  pass 2");

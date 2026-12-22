@@ -17,6 +17,7 @@ const FIT_RECT := Rect2(24, 64, 940, 548)   # where the ring goes on the 1280 x 
 const ZOOM := 0.55        # closest zoom, as a share of the whole-ring view
 const FOCUS_PAD := 0.9    # world units kept around the knight and each focus point
 const PULL := 0.2         # how far the view leans from the knight toward the courtyard
+const SHOW_SHARE := 0.9   # at least this share of the board's spaces stays on screen
 
 var cam := IsoCam.new()
 var _cam_goal := IsoCam.new()   # the overview: the whole ring
@@ -831,7 +832,8 @@ func _process(dt: float) -> void:
 	cam.apply(camera, sh)
 
 ## Where the camera wants to be: zoomed in on the knight (and the dice targets, if any), pulled a
-## little toward the courtyard so the enemy stays near, and never showing past the ring's edge.
+## little toward the courtyard so the enemy stays near, never showing past the ring's edge, and
+## never so close that less than 90% of the board's spaces are on screen.
 ## In overview mode, the whole ring.
 func follow_goal() -> IsoCam:
 	var g := IsoCam.new()
@@ -847,13 +849,35 @@ func follow_goal() -> IsoCam:
 	var f := IsoCam.new()
 	f.copy_from(_cam_goal)
 	f.fit(pts, FIT_RECT)
-	g.size = clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
-	var k := g.scale()
-	# centre the focus, then pull toward the overview a little
 	var c := f.target - f.basis.z * f.target.dot(f.basis.z)
 	var oc := _cam_goal.target - g.basis.z * _cam_goal.target.dot(g.basis.z)
-	g.target = c.lerp(oc, PULL)
-	# keep the ring filling the view: no empty sky on a side the ring is wider than
+	# the closest zoom that still shows at least SHOW_SHARE of the board's spaces
+	var tops: Array = []
+	for cell in lay["cells"]:
+		tops.append(BoardLayout.cell_center(cell["cell"]) + Vector3(0, BoardLayout.TOP, 0))
+	var size := clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
+	while true:
+		g.size = size
+		_aim(g, c.lerp(oc, PULL))
+		if size >= _cam_goal.size or shown_share(g, tops) >= SHOW_SHARE:
+			break
+		size = minf(size * 1.03, _cam_goal.size)
+	return g
+
+## Share of the points that land inside the open part of the screen (not under the HUD).
+func shown_share(g: IsoCam, pts: Array) -> float:
+	var r := FIT_RECT.grow(-8)
+	var n := 0
+	for p in pts:
+		if r.has_point(g.project(p)):
+			n += 1
+	return float(n) / maxf(1.0, pts.size())
+
+## Aim g at `at`, then keep the ring filling the view: no empty sky on a side the ring is wider
+## than.
+func _aim(g: IsoCam, at: Vector3) -> void:
+	var k := g.scale()
+	g.target = at
 	var r := Rect2(g.project(_bounds[0]), Vector2.ZERO)
 	for p in _bounds:
 		r = r.expand(g.project(p))
@@ -870,7 +894,6 @@ func follow_goal() -> IsoCam:
 		elif hi < fhi:
 			d[ax] = fhi - hi
 	g.target += -g.basis.x * d.x / k + g.basis.y * d.y / k
-	return g
 
 ## The knight stops facing its walk direction and turns back to the enemy.
 func idle() -> void:
