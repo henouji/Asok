@@ -11,7 +11,7 @@ func _best_score(c: Combat) -> float:
 		bs = maxf(bs, _score(c, o))
 	return bs
 
-## Reroll when the average best over the six possible new dice beats the die in hand.
+## Reroll when it helps on average: after a reroll the bot can still use the first die.
 func _should_reroll(c: Combat) -> bool:
 	if not c.can_reroll():
 		return false
@@ -20,7 +20,7 @@ func _should_reroll(c: Combat) -> bool:
 	var sum := 0.0
 	for v in range(1, 7):
 		c.dice = [v]
-		sum += _best_score(c)
+		sum += maxf(have, _best_score(c))
 	c.dice = keep
 	return sum / 6.0 > have
 
@@ -125,7 +125,7 @@ func _init() -> void:
 					r.map_roll()
 					if r.map.target(r.map_dice[0]) == 0:
 						r.map_reroll()
-					r.map_move(r.map_dice[0])
+					r.map_move(r.map_dice[0] if r.map.target(r.map_dice[0]) != 0 else r.map_dice[-1])
 				"rest":
 					r.continue_after_rest()
 				"fight":

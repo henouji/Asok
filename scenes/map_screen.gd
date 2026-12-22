@@ -81,11 +81,14 @@ func _draw() -> void:
 	UI.pill(self, Rect2(804, 168, 412, 34), float(run.hp) / run.max_hp, UI.COL_A, "HP %d / %d" % [run.hp, run.max_hp])
 	UI.wrapped(self, run.message, Rect2(804, 218, 412, 80), 17, UI.DIM)
 	if run.map_dice.is_empty():
-		UI.text(self, "Roll a die, then click the highlighted space (or reroll once).", Vector2(790, 430), 18, UI.TEXT)
+		UI.text(self, "Roll a die. Reroll once if you like, then use either die.", Vector2(790, 430), 18, UI.TEXT)
 	else:
-		var r := Rect2(860, 330, 92, 92)
-		UI.panel(self, r, Color("#fbf8f0"), 18)
-		UI.text_c(self, str(run.map_dice[0]), r.get_center(), 50, UI.TEXT)
-		var tip := "Click the highlighted space, or reroll." if run.can_map_reroll() else "Rerolled: click the highlighted space."
+		for i in run.map_dice.size():
+			var r := Rect2(860 + i * 150, 330, 92, 92)
+			UI.panel(self, r, Color("#fbf8f0"), 18)
+			UI.text_c(self, str(run.map_dice[i]), r.get_center(), 50, UI.TEXT)
+		if run.map_dice.size() == 2:
+			UI.text_c(self, "or", Vector2(981, 376), 24, UI.DIM)
+		var tip := "Click the highlighted space, or reroll." if run.can_map_reroll() else "Use either die: click a highlighted space."
 		UI.text(self, tip, Vector2(860, 446), 20, UI.GOLD_INK)
 	UI.text(self, "Cleared spaces are skipped when counting moves.", Vector2(790, 640), 17, UI.DIM)

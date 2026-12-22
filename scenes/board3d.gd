@@ -964,9 +964,10 @@ func break_enemy() -> void:
 
 # ---------------------------------------------------------------- dice
 
-## Throw both dice into the courtyard in front of the enemy; tweened, not physics, and the spin
-## comes from the values and the turn, so a seed always looks the same.
-func throw_dice(values: Array, turn: int, speed: float = 1.0) -> float:
+## Throw the dice into the courtyard in front of the enemy; tweened, not physics, and the spin
+## comes from the values and the turn, so a seed always looks the same. The first `keep` dice are
+## already on the table (a reroll): they only slide aside to make room.
+func throw_dice(values: Array, turn: int, speed: float = 1.0, keep: int = 0) -> float:
 	dice_values = values.duplicate()
 	var dur := 0.8
 	for k in dice.size():
@@ -976,6 +977,10 @@ func throw_dice(values: Array, turn: int, speed: float = 1.0) -> float:
 			continue
 		piv.visible = true
 		var end := _die_rest(k, values.size())
+		if k < keep:
+			create_tween().set_speed_scale(speed).tween_property(piv, "position", end, 0.25) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			continue
 		var start := end + Vector3(-1.6, 1.8, -0.4 + 0.6 * k)
 		var spin := Vector3(2 + (values[k] + turn) % 3, 1 + (values[k] * 3 + k) % 3, 1 + turn % 2) * TAU
 		var final := _die_basis(values[k], k + turn)

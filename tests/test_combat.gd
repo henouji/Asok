@@ -32,9 +32,14 @@ func test_one_die_and_one_reroll() -> bool:
 	c.roll()
 	t.check(c.dice.size() == 1, "one die, got %s" % str(c.dice))
 	t.check(c.can_reroll(), "reroll on offer")
+	var first: int = c.dice[0]
 	c.events = []
 	c.reroll()
-	t.check(c.dice.size() == 1 and c.dice[0] >= 1 and c.dice[0] <= 6, "the new die replaces it")
+	t.check(c.dice.size() == 2 and c.dice[0] == first and c.dice[1] >= 1 and c.dice[1] <= 6, "first die kept, new one added")
+	var dice_used := {}
+	for o in c.options():
+		dice_used[o["die"]] = true
+	t.check(dice_used.size() == 2, "either die can be used")
 	t.check(c.events.size() == 1 and c.events[0]["t"] == "roll" and c.events[0]["reroll"], "reroll event")
 	t.check(not c.can_reroll(), "only one reroll")
 	t.check(c.phase == "pick", "still picking")

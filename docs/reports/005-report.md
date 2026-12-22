@@ -36,3 +36,16 @@ nearly doubled. No numbers were changed; that is for the user to decide.
    Entrance.
 
 Shots: `docs/shots/005/` (a die with Reroll, after a reroll, the map with one die).
+
+## After the report: pick either die after a reroll (user, 2026-12-22)
+After a reroll the first die stays: you can move by **either** die. The first die slides aside
+and only the new one tumbles in; their labels read "move 5" and "or 3". The map shows "6 or 4".
+
+| | 2d6, pick one | must use the reroll | reroll, use either |
+|---|---|---|---|
+| win rate | 56.0% | 32.0% | **61.5%** |
+| damage per fight (pass / land) | 10.98 (9.07 / 1.90) | 12.08 (8.63 / 3.45) | 10.64 (8.71 / 1.93) |
+| rerolls per fight | – | 4.17 | 6.65 |
+
+**Design note:** a free reroll that keeps the first die can never hurt, so the bot rerolls
+almost every turn (6.65 rerolls in 7.83 turns). It is the old two-dice choice, shown one die at a time.

@@ -72,10 +72,10 @@ func map_roll() -> Array:
 func can_map_reroll() -> bool:
 	return phase == "map" and map_dice.size() == 1 and not map_rerolled
 
-## Same rule as fights: one free reroll, and the new die must be used.
+## Same rule as fights: one free reroll, then either die can be used.
 func map_reroll() -> Array:
 	assert(can_map_reroll())
-	map_dice = [rng.randi_range(1, 6)]
+	map_dice = [map_dice[0], rng.randi_range(1, 6)]
 	map_rerolled = true
 	return map_dice
 

@@ -21,9 +21,9 @@ func _run() -> void:
 	main.refresh()
 	main.screen.b3.show_dice(c.dice)
 	await _shot("01-die-with-reroll")
-	# 02: after the reroll: a new die, no Reroll button
+	# 02: after the reroll: the first die and the new one, either can be used; no Reroll button
 	c.reroll()
-	c.dice = [3]
+	c.dice = [5, 3]
 	c.events = []
 	main.refresh()
 	main.screen.b3.show_dice(c.dice)
@@ -33,4 +33,7 @@ func _run() -> void:
 	main.run.map_roll()
 	main.refresh()
 	await _shot("03-map-one-die")
+	main.run.map_reroll()
+	main.refresh()
+	await _shot("04-map-after-reroll")
 	quit()

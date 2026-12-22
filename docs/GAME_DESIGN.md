@@ -39,9 +39,9 @@ Fights are one-on-one duels. You always see what the enemy will do next (its **i
 
 1. **Roll one die.** Its landing space is highlighted.
 2. **Keep or reroll** (decided 2026-12-22). Move that many spaces forward, or roll a second
-   die for free and move by that one instead. Only one die is ever shown, so nobody reads two
-   dice as a sum (playtesters did with the old "roll 2d6, pick one" rule). One reroll per
-   turn: the second die is final.
+   die for free, then move by **either** die. The dice come one at a time, so nobody reads
+   them as a sum (playtesters did with the old "roll 2d6, pick one" rule). One reroll per
+   turn.
 3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn,
    and still allowed after a reroll.
    A move is always at least 1 space.
@@ -98,7 +98,7 @@ Each time you pass (or land on) Start:
 Each act has its own small **map board**, separate from the fight board.
 
 - A ring of encounter spaces, plus the Entrance where you start.
-- Move the same way: **roll one die, keep or reroll.** No Charge on the map.
+- Move the same way: **roll one die, or reroll once and use either.** No Charge on the map.
 - Landing on a space starts that encounter: a Fight takes you to the fight board, and a Rest
   heals 30% of max HP.
 - A space you've landed on is **cleared**: from then on it is **skipped when counting moves**,

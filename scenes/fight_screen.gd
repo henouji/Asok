@@ -435,7 +435,7 @@ func _play_one(e: Dictionary) -> void:
 	var s := speed
 	match e["t"]:
 		"roll":
-			var d := b3.throw_dice(e["dice"], c.turns, s)
+			var d := b3.throw_dice(e["dice"], c.turns, s, 1 if e.get("reroll", false) else 0)
 			b3.set_frames([])
 			await _wait(d)
 		"move":
@@ -916,7 +916,9 @@ func _draw_target_labels(cam: IsoCam) -> void:
 	if c.phase == "pick":
 		for k in c.dice.size():
 			if k < b3.dice.size() and b3.dice[k].visible:
-				UI.badge(self, b3.die_screen(k) + Vector2(0, 30), str(c.dice[k]), UI.TEXT, Color("#fffdf6"), 15)
+				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("move %d" if k == 0 else "or %d") % c.dice[k]
+				var dx := 0.0 if c.dice.size() == 1 else (-34.0 if k == 0 else 26.0)   # keep the two apart
+				UI.badge(self, b3.die_screen(k) + Vector2(dx, 30), lab, UI.TEXT, Color("#fffdf6"), 15)
 
 func _draw_floaters(cam: IsoCam) -> void:
 	for f in floaters:
@@ -1261,7 +1263,7 @@ func _hint() -> String:
 			if c.double_now:
 				pre = "Double Step, move %d of 2: " % (2 - c.legs_left)
 			if not c.can_reroll():
-				return pre + "Rerolled: click the die or the glowing space." if c.rerolled else pre + "Click the die or the glowing space."
+				return pre + "Rerolled: use either die. Click one, or a glowing space." if c.rerolled else pre + "Click the die or the glowing space."
 			return pre + "Click the die or the glowing space, or reroll. Blue = nudged by 1 (-1 Charge)."
 		"reward": return "Pick a reward card on the right." if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."

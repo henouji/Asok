@@ -32,7 +32,7 @@ func test_boss_on_fifth_clear() -> bool:
 			t.check(r.map_dice.size() == 1 and r.can_map_reroll(), "one die, reroll on offer")
 			if r.map_dice[0] % 2 == 0:
 				r.map_reroll()
-				t.check(not r.can_map_reroll(), "only one map reroll")
+				t.check(not r.can_map_reroll() and r.map_dice.size() == 2, "only one map reroll, both dice kept")
 			r.map_move(r.map_dice[0])
 		elif r.phase == "rest":
 			r.continue_after_rest()

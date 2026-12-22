@@ -1,6 +1,6 @@
 class_name Combat
 extends RefCounted
-## One fight, step by step. Phases: "roll" -> "pick" (keep the die, or reroll once) -> ("forge")? -> "roll" ...
+## One fight, step by step. Phases: "roll" -> "pick" (reroll once, then use either die) -> ("forge")? -> "roll" ...
 ## ends in "won" or "lost". After a win with banked levels, RunState switches to "reward"
 ## until every banked level has been picked, then back to "won".
 ##
@@ -23,7 +23,7 @@ var dice: Array = []
 var nudged: bool = false
 var no_nudge: bool = false      # Ooze: no nudge this turn
 var ooze_next: bool = false     # landed on Ooze: no nudge next turn
-var rerolled: bool = false      # this die is already a reroll (one reroll per roll)
+var rerolled: bool = false      # the reroll is used (one per roll); dice = [first, reroll]
 var double_next: bool = false   # Double Step drawn: next turn moves twice
 var double_now: bool = false    # this turn is a Double Step
 var legs_left: int = 0          # Double Step: moves still to come after this one
@@ -97,10 +97,10 @@ func roll() -> Array:
 func can_reroll() -> bool:
 	return phase == "pick" and not rerolled and dice.size() == 1
 
-## Throw the die away and roll a new one, which must be used. Free, once per roll.
+## Roll a second die, free, once per roll. Then either die can be used.
 func reroll() -> Array:
 	assert(can_reroll())
-	dice = [run.rng.randi_range(1, 6)]
+	dice = [dice[0], run.rng.randi_range(1, 6)]
 	rerolled = true
 	_ev({"t": "roll", "dice": dice.duplicate(), "reroll": true})
 	return dice
