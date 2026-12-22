@@ -63,12 +63,7 @@ func _run() -> void:
 				"map":
 					if p[1] != "":
 						break   # a set-up fight: done once it ends
-					if r.map_dice.is_empty():
-						s._roll()
-					elif r.can_map_reroll() and r.map_dice[0] % 2 == 0:
-						s._reroll()
-					else:
-						r.map_move(r.map.targets(r.map_dice[0])[0]); main.refresh()
+					r.map_move(r.map_targets()[-1]); main.refresh()
 				"rest":
 					r.continue_after_rest(); main.refresh()
 				"fight":

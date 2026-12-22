@@ -1,10 +1,8 @@
 extends Control
-## The map: a branching path from the Entrance (left) to the boss (right). Roll, then click
-## one of the lit spaces; the links you could march along light up. Art comes later.
+## The map: a branching path from the Entrance (left) to the boss (right), in voxels (Map3D).
+## The spaces in the next row that you can reach are lit: click one to march there.
 var main
 var run: RunState
-var roll_btn: Button
-var reroll_btn: Button
 var vpc: SubViewportContainer
 var vp: SubViewport
 var b3: Map3D
@@ -27,25 +25,20 @@ func _ready() -> void:
 	b3 = Map3D.new()
 	b3.instant = instant
 	vp.add_child(b3)
-	roll_btn = UI.button(self, "Roll", Rect2(760, 483, 220, 66), _roll)
-	reroll_btn = UI.button(self, "Reroll", Rect2(880, 483, 160, 66), _reroll)
 	refresh()
 
 func refresh() -> void:
-	roll_btn.visible = run.map_dice.is_empty() and not marching
-	reroll_btn.visible = run.can_map_reroll() and not marching
-	var t := run.map_targets() if not marching else {}
+	var t := _lit()
 	b3.show_map(run.map, t, _route_links(t))
 	queue_redraw()
 
-func _roll() -> void:
-	run.map_roll()
-	refresh()
-
-func _reroll() -> void:
-	if run.can_map_reroll():
-		run.map_reroll()
-		refresh()
+## The spaces you can move to now, as a set (none while marching).
+func _lit() -> Dictionary:
+	var t := {}
+	if not marching:
+		for id in run.map_targets():
+			t[id] = true
+	return t
 
 func _gui_input(ev: InputEvent) -> void:
 	if marching:
@@ -97,13 +90,9 @@ func _draw() -> void:
 	UI.text(self, "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
 	UI.badge(self, Vector2(1180, 38), "Seed %d" % run.seed_value, UI.DIM, UI.PANEL, 16)
 	var m := run.map
-	var targets := run.map_targets() if not marching else {}
-	# names over the ends, the die number over each lit space
+	# names under the two ends
 	UI.badge(self, b3.cam.project(b3.tile_top(0)) + Vector2(0, 46), "Entrance", UI.GOLD_INK, UI.PANEL, 14)
 	UI.badge(self, b3.cam.project(b3.tile_top(m.boss_id())) + Vector2(0, 58), "Boss: Warden", Color("#6a3bb0"), UI.PANEL, 15)
-	for id in targets:
-		var p := b3.cam.project(b3.tile_top(id) + Vector3(0, 1.25, 0))
-		UI.badge(self, p, str(targets[id]), UI.TEXT, Color("#fff1a8"), 18)
 	if b3.hover >= 0:
 		var t: String = m.nodes[b3.hover]["type"]
 		var tip: String = {"fight": "Fight: a monster", "rest": "Rest: heal 30% HP", "boss": "The Warden"}.get(t, "")
@@ -112,23 +101,24 @@ func _draw() -> void:
 	# the run panel
 	var pr := Rect2(30, 440, 640, 250)
 	UI.panel(self, pr)
-	var bi := m.boss_in()
-	UI.text(self, "Boss in %d space%s" % [bi, "" if bi == 1 else "s"], Vector2(54, 460), 32, UI.GOLD_INK)
+	var left := m.boss_in() - 1   # stops before the boss
+	UI.text(self, "Next stop: the boss" if left <= 0 else "%d stop%s before the boss" % [left, "" if left == 1 else "s"], Vector2(54, 460), 32, UI.GOLD_INK)
 	UI.text(self, "Level %d   ·   Fights won %d" % [run.level, run.fights_won], Vector2(54, 510), 20, UI.TEXT)
 	UI.pill(self, Rect2(54, 548, 592, 34), float(run.hp) / run.max_hp, UI.COL_A, "HP %d / %d" % [run.hp, run.max_hp])
 	UI.wrapped(self, run.message, Rect2(54, 598, 592, 80), 17, UI.DIM)
-	# the dice
-	if marching:
-		pass
-	elif run.map_dice.is_empty():
-		UI.text(self, "Roll a die. Reroll once if you like, then use either die.", Vector2(700, 580), 18, UI.TEXT)
-	else:
-		for i in run.map_dice.size():
-			var r := Rect2(760 + i * 150, 470, 92, 92)
-			UI.panel(self, r, Color("#fbf8f0"), 18)
-			UI.text_c(self, str(run.map_dice[i]), r.get_center(), 50, UI.TEXT)
-		if run.map_dice.size() == 2:
-			UI.text_c(self, "or", Vector2(881, 516), 24, UI.DIM)
-		var tip := "Click a lit space, or reroll." if run.can_map_reroll() else "Use either die: click a lit space."
-		UI.text(self, tip, Vector2(760, 586), 20, UI.GOLD_INK)
-	UI.wrapped(self, "March forward that many spaces; at a fork you choose the way. The spaces you pass are gone, and the boss stops you.", Rect2(700, 626, 540, 60), 15, UI.DIM)
+	# what to do
+	var pr2 := Rect2(700, 440, 550, 250)
+	UI.panel(self, pr2)
+	var nf := 0
+	var nr := 0
+	for id in run.map_targets():
+		if m.nodes[id]["type"] == "fight": nf += 1
+		elif m.nodes[id]["type"] == "rest": nr += 1
+	var head := "Marching..." if marching else ("Onward to the Warden!" if m.boss_in() == 1 else "Pick your next stop")
+	UI.text(self, head, Vector2(724, 460), 28, UI.GOLD_INK)
+	if not marching and m.boss_in() > 1:
+		var opts: Array = []
+		if nf > 0: opts.append("a fight" if nf == 1 else "%d fights" % nf)
+		if nr > 0: opts.append("a rest")
+		UI.text(self, "Ahead: " + " or ".join(opts) + ".", Vector2(724, 506), 20, UI.TEXT)
+	UI.wrapped(self, "Click a lit space in the next row. Each move goes one row on; at a fork you choose the way. Fights earn levels, rests heal 30% HP.", Rect2(724, 548, 506, 120), 17, UI.DIM)

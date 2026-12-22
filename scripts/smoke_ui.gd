@@ -21,10 +21,7 @@ func _run() -> void:
 			var s = main.screen
 			match r.phase:
 				"map":
-					if r.map_dice.is_empty():
-						s._roll()
-					else:
-						r.map_move(r.map.targets(r.map_dice[0])[0]); main.refresh()
+					r.map_move(r.map_targets()[0]); main.refresh()
 				"rest":
 					r.continue_after_rest(); main.refresh()
 				"fight":

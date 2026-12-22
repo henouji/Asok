@@ -6,7 +6,7 @@ extends Node3D
 ## Same camera, light and CPU preview as the fight board (Board3D). It only shows things: the map
 ## screen tells it what to show and draws the text over it at cam.project() of tile_top().
 
-const DX := 1.7          # world units between rows, along the screen's right
+const DX := 2.6          # world units between rows, along the screen's right
 const DZ := 1.9          # world units between lanes, towards the camera
 const TILE := 10         # cubes across a space (1.25 world units)
 const BOSS_TILE := 14
@@ -111,6 +111,8 @@ func pick(s: Vector2) -> int:
 	return -1
 
 func knight_spot(id: int) -> Vector3:
+	if map.nodes[id]["type"] == "entrance":
+		return tile_top(id) + toward * 0.75 + right * 0.45   # in front of the tower, on the grass side
 	return tile_top(id) + toward * 0.3 - right * 0.25
 
 # ---------------------------------------------------------------- building
@@ -345,7 +347,7 @@ func _build_island() -> void:
 		tries += 1
 		var u := rng.randf_range(-lh + 0.8, lh - 0.8)
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
-		var v := side * rng.randf_range(DZ + 1.1, wh - 0.3)
+		var v := side * rng.randf_range(DZ + 1.5, wh - 0.2)
 		var pos := ctr + right * u + toward * v
 		var a2 := (u) / lh
 		var b2 := v / (wh + 0.45 * sin((pos.dot(right)) * 0.9 + ph))

@@ -42,64 +42,47 @@ func test_links_go_one_row_forward_and_rejoin() -> bool:
 	t.check(forks > 0 and joins > 0, "forks %d, rejoins %d" % [forks, joins])
 	return true
 
-func test_targets_follow_the_branches() -> bool:
-	var m := RunState.new(4).map
-	t.check(m.targets(1) == m.rows[1], "one step from the Entrance: either space of row 1")
-	m.move_to(m.rows[1][0])
-	var two: Array = m.targets(2)
-	for id in two:
-		t.check(m.row_of(id) == 3, "two steps: row 3")
-	var by_hand := {}
-	for a in m.nodes[m.pos]["next"]:
-		for b in m.nodes[a]["next"]:
-			by_hand[b] = true
-	var keys := by_hand.keys()
-	keys.sort()
-	t.check(two == keys, "targets are every space two links on")
+func test_moves_follow_the_links() -> bool:
+	var r := RunState.new(4)
+	t.check(r.map_targets() == r.map.rows[1], "from the Entrance: either space of row 1")
+	r.map.move_to(r.map.rows[1][0])
+	r.map.clear_here()
+	t.check(r.map_targets() == r.map.nodes[r.map.pos]["next"], "then only the linked spaces")
+	for id in r.map_targets():
+		t.check(r.map.row_of(id) == 2, "one row on")
 	return true
 
-func test_boss_stops_you() -> bool:
-	var m := RunState.new(2).map
-	m.move_to(m.rows[Balance.MAP_ROWS][0])
-	t.check(m.boss_in() == 1, "boss in 1")
-	t.check(m.targets(6) == [m.boss_id()], "an overshoot ends on the boss")
-	return true
-
-func test_run_reaches_boss() -> bool:
-	var r := RunState.new(3)
-	var n := 0
-	while r.phase != "fight" or not r.combat.is_boss:
-		if r.phase == "map":
-			r.map_roll()
-			t.check(r.map_dice.size() == 1 and r.can_map_reroll(), "one die, reroll on offer")
-			if r.map_dice[0] % 2 == 0:
-				r.map_reroll()
-				t.check(not r.can_map_reroll() and r.map_dice.size() == 2, "only one map reroll, both dice kept")
-				t.check(r.map_targets().size() >= 1, "either die can be used")
-			var before := r.map.row_of(r.map.pos)
-			var pick: int = r.map_targets().keys()[-1]
-			r.map_move(pick)
-			t.check(r.map.row_of(r.map.pos) > before, "always moves forward")
-		elif r.phase == "rest":
-			r.continue_after_rest()
-		elif r.phase == "fight":
-			r.combat.phase = "won"
-			r.finish_fight()
-		n += 1
-		if n > 100:
-			t.check(false, "never reached boss")
-			return true
-	t.check(r.map.pos == r.map.boss_id(), "boss fight on the boss space")
-	t.check(r.combat.enemy_name == "Warden", "warden")
+func test_five_stops_then_the_boss() -> bool:
+	for s in [3, 8, 21]:
+		var r := RunState.new(s)
+		var stops := 0
+		var n := 0
+		while r.phase != "fight" or not r.combat.is_boss:
+			if r.phase == "map":
+				var before := r.map.row_of(r.map.pos)
+				r.map_move(r.map_targets()[-1])
+				t.check(r.map.row_of(r.map.pos) == before + 1, "each move goes one row on")
+				if not (r.phase == "fight" and r.combat.is_boss):
+					stops += 1
+			elif r.phase == "rest":
+				r.continue_after_rest()
+			elif r.phase == "fight":
+				r.combat.phase = "won"
+				r.finish_fight()
+			n += 1
+			if n > 100:
+				t.check(false, "never reached boss")
+				return true
+		t.check(stops == Balance.MAP_ROWS, "%d stops before the boss, got %d" % [Balance.MAP_ROWS, stops])
+		t.check(r.map.pos == r.map.boss_id(), "boss fight on the boss space")
+		t.check(r.combat.enemy_name == "Warden", "warden")
 	return true
 
 func test_trail_follows_the_links() -> bool:
 	var m := RunState.new(6).map
-	for d in [3, 5, 2]:
-		m.move_to(m.targets(d)[-1])
-	t.check(m.trail.size() == m.row_of(m.pos) + 1, "one trail space per row marched")
+	for k in 3:
+		m.move_to(m.nodes[m.pos]["next"][-1])
+	t.check(m.trail == m.path, "one row a move: the trail is the stops")
 	for k in range(1, m.trail.size()):
 		t.check(m.nodes[m.trail[k - 1]]["next"].has(m.trail[k]), "each trail step is a link")
-	for id in m.path:
-		t.check(m.trail.has(id), "every stop is on the trail")
 	return true

@@ -1,8 +1,7 @@
 class_name MapBoard
 extends RefCounted
 ## The map: a branching path from the Entrance (node 0) to the boss (the last node), in rows.
-## Paths split and rejoin; every link goes one row forward, so a move of N steps from any space
-## ends N rows ahead, on whichever space the branches you pick lead to.
+## Paths split and rejoin; every link goes one row forward. Each move follows one link.
 
 var nodes: Array = []   # {type:"entrance"/"fight"/"rest"/"boss", row, col, next:[ids], cleared}
 var rows: Array = []    # rows[r] = node ids in that row, top to bottom
@@ -58,22 +57,7 @@ func boss_id() -> int:
 func row_of(id: int) -> int:
 	return nodes[id]["row"]
 
-## The spaces a move of `steps` can end on. The boss stops you: overshooting ends on it.
-func targets(steps: int) -> Array:
-	if row_of(pos) + steps >= row_of(boss_id()):
-		return [boss_id()]
-	var here: Array = [pos]
-	for s in steps:
-		var nxt: Array = []
-		for i in here:
-			for j in nodes[i]["next"]:
-				if not nxt.has(j):
-					nxt.append(j)
-		here = nxt
-	here.sort()
-	return here
-
-## Moves to a space (one of targets()). Returns its type.
+## Moves to a space ahead (normally one linked from here). Returns its type.
 func move_to(id: int) -> String:
 	trail.append_array(_route(pos, id))
 	pos = id

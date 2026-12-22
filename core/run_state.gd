@@ -16,8 +16,6 @@ var board: Board
 var map: MapBoard
 var combat: Combat = null
 var phase: String = "map"
-var map_dice: Array = []
-var map_rerolled: bool = false
 var message: String = ""
 var bag: Array = []
 var last_enemy: String = ""
@@ -63,35 +61,15 @@ func draw_card() -> String:
 	return event_deck.pop_back()
 
 # ---- map ----
-func map_roll() -> Array:
-	assert(phase == "map")
-	map_dice = [rng.randi_range(1, 6)]
-	map_rerolled = false
-	return map_dice
+## The spaces you can move to: the ones linked from where you stand, in the next row.
+func map_targets() -> Array:
+	if phase != "map":
+		return []
+	return map.nodes[map.pos]["next"]
 
-func can_map_reroll() -> bool:
-	return phase == "map" and map_dice.size() == 1 and not map_rerolled
-
-## Same rule as fights: one free reroll, then either die can be used.
-func map_reroll() -> Array:
-	assert(can_map_reroll())
-	map_dice = [map_dice[0], rng.randi_range(1, 6)]
-	map_rerolled = true
-	return map_dice
-
-## Where each die can take you: space id -> the die that gets there (the first die if both do).
-func map_targets() -> Dictionary:
-	var t := {}
-	for d in map_dice:
-		for id in map.targets(d):
-			if not t.has(id):
-				t[id] = d
-	return t
-
-## Moves to a space one of the dice reaches (see map_targets) and starts its encounter.
+## Moves to one of map_targets() and starts its encounter.
 func map_move(id: int) -> void:
 	assert(phase == "map" and map_targets().has(id))
-	map_dice = []
 	match map.move_to(id):
 		"fight":
 			_start_fight(_next_enemy())

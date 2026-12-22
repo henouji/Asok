@@ -116,14 +116,13 @@ func _pick_target(c: Combat, rw: String) -> int:
 				if b.entries[b.index_of(id)]["type"] == "C" and b.counts()["C"] > 2: return id
 	return tg[(tg.size() / 2) % tg.size()]
 
-## Map bot: rest when hurt, otherwise fight, and the shorter step (more fights, more levels).
+## Map bot: rest when hurt, otherwise fight (more levels).
 func _map_score(r: RunState, id: int) -> float:
 	var t: String = r.map.nodes[id]["type"]
 	var hurt := float(r.hp) / r.max_hp < 0.6
-	var steps := r.map.row_of(id) - r.map.row_of(r.map.pos)
 	match t:
-		"rest": return 20.0 - steps if hurt else 5.0 - steps
-		"fight": return 5.0 - steps if hurt else 20.0 - steps
+		"rest": return 20.0 if hurt else 5.0
+		"fight": return 5.0 if hurt else 20.0
 	return 0.0   # the boss
 
 func _map_pick(r: RunState) -> int:
@@ -163,10 +162,7 @@ func _init() -> void:
 			guard += 1
 			match r.phase:
 				"map":
-					r.map_roll()
 					map_moves += 1
-					if _map_score(r, _map_pick(r)) < 17:   # no fight (or rest when hurt) within 3 steps
-						r.map_reroll()
 					r.map_move(_map_pick(r))
 				"rest":
 					r.continue_after_rest()

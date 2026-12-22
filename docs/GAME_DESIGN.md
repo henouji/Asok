@@ -141,23 +141,22 @@ after K clears).
 
 - The map runs from the Entrance to the **boss**, in rows. **Paths split and rejoin**: each space
   leads to one or two spaces in the next row, so there are many routes and they all meet at the boss.
-- Move the same way as in fights: **roll one die, or reroll once and use either.** No Charge on the map.
-- **March that many spaces forward. At a fork you pick the branch.** On screen, every space
-  you could end on is lit, and you click one; the die it uses is shown on it.
-- You fight or rest **where you stop**. The spaces you march past are gone, so big rolls mean
-  fewer fights and your route decides which encounters you get.
-- A Fight takes you to the fight board, and a Rest heals 30% of max HP.
-- **The boss stops you:** a roll that would carry you past it ends on it, and the boss fight starts.
-- Demo map: 14 rows between the Entrance and the boss, alternating 2 and 3 spaces wide. Fights
-  only in rows 1–2, then each row has a 45% chance to hold one Rest. Some links are left out at
-  random so that not every space forks. Shown as "Boss in N spaces".
+- **One row per move, no dice on the map** (2026-12-22; replaces rolling to march). The spaces
+  you can reach in the next row are lit; click one. At a fork you choose the way.
+- Every row is a stop: a Fight takes you to the fight board, and a Rest heals 30% of max HP.
+  After the last row, the next move is the boss.
+- Demo map: **5 rows** between the Entrance and the boss (so 5 stops, then the Warden),
+  2, 3, 2, 3, 2 spaces wide. Row 1 is all Fights; from row 2 on, each row has a 45% chance to
+  hold one Rest. Some links are left out at random so that not every space forks. Shown as
+  "N stops before the boss".
+- Bot (200 runs): 63% wins (the old ring: 64.5%), 0.65 rests per run.
 - Full game: more space types (Fight, Elite, Rest, Shop, Treasure, Event), and 3 acts, each with
   a new map and harder enemies.
 - **Voxel look** (2026-12-22): the path is laid across a long floating island, Entrance on the
   left and boss on the right, with the fight board's camera and light. Spaces are stone slabs with
   a coloured top. A Fight shows a dark monster shape (which monster is still a surprise), a Rest
   a campfire, and the boss the Warden on a big purple slab. Links are stepping stones: they glow on
-  routes you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
+  the links you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
   and cleared ones get a little gold flag. The knight hops along the route to the space you click.
 
 ## Enemies

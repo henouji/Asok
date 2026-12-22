@@ -28,12 +28,4 @@ func _run() -> void:
 	main.refresh()
 	main.screen.b3.show_dice(c.dice)
 	await _shot("02-after-reroll")
-	# 03: the map with one die and its Reroll button
-	main.start_run("123")
-	main.run.map_roll()
-	main.refresh()
-	await _shot("03-map-one-die")
-	main.run.map_reroll()
-	main.refresh()
-	await _shot("04-map-after-reroll")
 	quit()

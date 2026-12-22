@@ -11,29 +11,22 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	main.start_run("123")
 	await _shot("01-map-start")
-	# 02: one die from the Entrance: both spaces it can reach are lit, with their routes
-	main.run.map_roll()
-	main.run.map_dice = [3]
-	main.refresh()
-	await _shot("02-one-die")
-	# 03: after a reroll, either die can be used: two rows lit
-	main.run.map_reroll()
-	main.run.map_dice = [3, 5]
-	main.refresh()
-	await _shot("03-after-reroll")
-	# 04: mid-run, a trail behind, spaces passed faded
+	# 02: two stops in, a trail behind, the next row lit
 	var r: RunState = main.run
-	r.map_dice = []
-	for d in [2, 4, 3]:
-		var m := r.map
-		m.move_to(m.targets(d)[0])
-		m.clear_here()
-	r.map_dice = [2]
+	for k in 2:
+		r.map.move_to(r.map_targets()[-1])
+		r.map.clear_here()
 	main.refresh()
-	await _shot("04-mid-run")
-	# 05: close to the boss: a big roll ends on it
-	r.map.move_to(r.map.rows[Balance.MAP_ROWS - 1][0])
-	r.map_dice = [5]
+	await _shot("02-mid-run")
+	# 03: hovering a lit space shows what it is
+	main.screen.b3.hover = r.map_targets()[0]
 	main.refresh()
-	await _shot("05-boss-stops-you")
+	await _shot("03-hover")
+	# 04: last row done: next stop is the boss
+	main.screen.b3.hover = -1
+	while r.map.boss_in() > 1:
+		r.map.move_to(r.map_targets()[0])
+		r.map.clear_here()
+	main.refresh()
+	await _shot("04-boss-next")
 	quit()
