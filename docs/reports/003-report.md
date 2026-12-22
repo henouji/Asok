@@ -1,7 +1,7 @@
 # Report 003: the voxel look
 
 **Play it:** https://homeserver.tail1b4894.ts.net/asok/  (tailnet only; try `?seed=123`)
-**Built from commit:** `da296ba` (branch `sleepytoken/voxel-look`), with the new camera. Only this line of the report came after it.
+**Built from commit:** `10357fd` (branch `sleepytoken/voxel-look`), with the new camera and space tags. Only this line of the report came after it.
 **Real 3D was never seen.** This machine has no GPU and no X server. I tried a software renderer: I fetched Xvfb and Mesa packages into `build/` (inside the repo, nothing system-wide), but this session's safety check blocked running them. I stopped there, removed the folder, and used the CPU previews (Part 6) for every shot. The 3D code runs headless without errors, and the 3D camera uses the same maths as the CPU preview. But lighting, shadows, materials and every animation are **unseen**. Your browser play test is the first real look.
 **Godot:** the `godot` on the PATH is **4.8**. As in 002, I ran it with `XDG_DATA_HOME` pointed at a scratch folder that links to the installed 4.8 templates, because `/opt/godot-data` is read-only. Nothing was downloaded for the export.
 **Not checked: the live link.** `~/www/asok` and port 8094 don't exist for the user I run as. The fresh build is in `build/web`, the folder the link serves. A temporary local server on that folder returned 200 for `index.html`, `index.wasm`, `index.pck` and `index.js`. There is no browser here.
