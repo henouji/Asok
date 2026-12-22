@@ -30,6 +30,7 @@ var _sig := ""
 var ring: Node3D
 var deco: Node3D            # hazards and locks (kept when the ring is rebuilt)
 var spaces: Array = []      # MeshInstance3D per board index
+var icons: Dictionary = {}  # board index -> icon node (cannon, shield, crystal)
 var _fillers: Array = []
 var hover := -1
 var hz: Dictionary = {}     # entry id -> {node, kind, level}
@@ -148,6 +149,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	for n in ring.get_children():
 		n.queue_free()
 	spaces.clear()
+	icons.clear()
 	_fillers.clear()
 	for i in b.size():
 		var c: Dictionary = lay["cells"][i]
@@ -160,10 +162,19 @@ func set_board(b: Board, animate: bool = false) -> void:
 			im.mesh = VoxelMesh.model(icon)
 			var isz := Vox.size_of(icon)
 			_tag(im, Vox.grid(icon), Vector3(isz.x / 2.0, 0, isz.z / 2.0))
-			im.position = Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.entries[i]["up"] else 1), 0)
-			im.rotation.y = -sn.rotation.y   # faces +z on every side
+			var inw := BoardLayout.inward(c["side"])
+			var world_yaw := 0.0   # faces +z (the camera side) on every side
+			if b.entries[i]["type"] == "A":   # a cannon aims at the enemy
+				var d: Vector3 = (lay["center"] - BoardLayout.cell_center(c["cell"])) * Vector3(1, 0, 1)
+				world_yaw = atan2(d.x, d.z)
+			im.position = Basis(Vector3.UP, -sn.rotation.y) * (inw * BoardLayout.ICON_IN) \
+				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.entries[i]["up"] else 1), 0)
+			im.rotation.y = world_yaw - sn.rotation.y
 			im.scale = Vector3.ONE * ICON_SCALE
+			im.set_meta("yaw", world_yaw)
+			im.set_meta("home", im.position)
 			sn.add_child(im)
+			icons[i] = im
 	for f in lay["fillers"]:
 		var p := BoardLayout.filler_parts(1 + posmod(f["cell"].x * 3 + f["cell"].y, 4))
 		_fillers.append(_cell_node(p, f["cell"], f["q"]))
@@ -563,6 +574,31 @@ func lunge_knight(speed: float = 1.0) -> void:
 	tw.tween_property(knight, "position", start + dir.normalized() * 0.18 + Vector3(0, 0.12, 0), 0.08)
 	tw.tween_property(knight, "position", start, 0.14)
 
+## The cannon on space i fires at the enemy: recoil, a puff of smoke, a cannonball in an arc.
+## Returns the flight time (at speed 1), or 0 if there is no cannon there.
+func fire_cannon(i: int, big: bool, speed: float = 1.0) -> float:
+	if not icons.has(i) or board == null or board.entries[i]["type"] != "A":
+		return 0.0
+	var n: Node3D = icons[i]
+	var home: Vector3 = n.get_meta("home")
+	var aim: Vector3 = n.global_transform.basis.z.normalized()
+	var muzzle := n.global_transform * (Vector3(0, 2.5, 3.5) * Vox.UNIT)
+	var pb: Basis = (n.get_parent() as Node3D).global_transform.basis
+	var back: Vector3 = pb.inverse() * (-aim * 0.12)
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_property(n, "position", home + back, 0.05)
+	tw.tween_property(n, "position", home, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	burst(muzzle, [Color("#f4f1ea"), Color("#c9c4ba"), Color("#ffb347")], 8 if big else 5, 0.9)
+	var ball := _bit(muzzle, Color("#2d3038"), Vector3.ZERO, 10.0, 0.16 if big else 0.11)
+	var node: Node3D = ball[0]
+	var to := enemy_mid()
+	var dur := 0.34 if big else 0.26
+	var bt := create_tween().set_speed_scale(speed)
+	bt.tween_method(func(t: float):
+		node.position = muzzle.lerp(to, t) + Vector3(0, sin(t * PI) * (0.9 if big else 0.6), 0), 0.0, 1.0, dur)
+	bt.tween_callback(func(): ball[2] = 0.0)
+	return dur
+
 func stomp_knight(speed: float = 1.0) -> void:
 	var tw := create_tween().set_speed_scale(speed)
 	tw.tween_property(knight_mesh, "scale", Vector3(1.15, 0.82, 1.15), 0.06)
@@ -850,6 +886,11 @@ func paint(img: Image) -> void:
 	var ey := enemy.rotation.y
 	knight.rotation.y = snappedf(ky, PI / 2.0)
 	enemy.rotation.y = snappedf(ey, PI / 2.0)
+	var iy := {}
+	for i in icons:
+		var n: Node3D = icons[i]
+		iy[i] = n.rotation.y
+		n.rotation.y = snappedf(n.get_meta("yaw"), PI / 2.0) - spaces[i].rotation.y
 	for g in _ground.get_children():
 		if g.has_meta("quad"):
 			VoxPaint.quad(img, cam, g.get_meta("quad"), g.get_meta("col"))
@@ -858,6 +899,8 @@ func paint(img: Image) -> void:
 	VoxPaint.paint(img, cam, items)
 	knight.rotation.y = ky
 	enemy.rotation.y = ey
+	for i in iy:
+		icons[i].rotation.y = iy[i]
 	for f in frames.get_children() + [intent_frame]:
 		if f.visible:
 			_paint_frame(img, f)

@@ -15,7 +15,8 @@
   - each Attack, Defend and Charge space has a small tag on its front edge: "7 dmg", "+6 Block" or "+1 Charge";
   - "+" spaces have a gold tag that adds the pass bonus ("10 dmg  pass 2");
   - the Attack number includes your current Charge, so it is what landing there would deal now.
-- **The icons stand up and are bigger:** an upright sword, shield and crystal, each two cubes deep. They always face the camera side, whichever side of the ring the space is on. The "+" versions are gold (gold-cored sword, gold-rimmed shield, a crystal cluster on a gold band).
+- **Attack spaces are cannons** (asked for in play test): an iron cannon on a wooden carriage, aimed at the monster. Attack+ is a brass cannon on a red carriage. When you land on Attack, it recoils, puffs smoke and lobs a cannonball at the monster; the hit lands when the ball arrives. Passing an Attack+ fires a smaller shot. The icons now sit on the inner half of each space (the cannon pokes over the courtyard edge) and the knight stands on the outer half, so it no longer hides the icon.
+- **The other icons stand up and are bigger:** an upright sword, shield and crystal, each two cubes deep. They always face the camera side, whichever side of the ring the space is on. The "+" versions are gold (gold-cored sword, gold-rimmed shield, a crystal cluster on a gold band).
 
 ## What was built
 All seven parts of the brief. Rules and numbers are unchanged.

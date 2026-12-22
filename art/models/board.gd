@@ -73,37 +73,26 @@ const MODELS := {
 			["........", ".GGGGGG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GGGGGG.", "........"],
 		],
 	},
-	"icon_sword": {
-		# Sword icon (Attack), standing upright, facing +z.
-		"palette": {"k": "#e4e8ef", "K": "#aab1bd", "g": "#f3c13a", "n": "#7a5233"},
+	"icon_cannon": {
+		# Cannon (Attack): iron barrel on a wooden carriage, the muzzle toward +z (aimed at the enemy).
+		"palette": {"w": "#8a5a33", "k": "#3b3540", "K": "#9aa1ad", "b": "#4a4f5c", "B": "#7a8191", "r": "#2d3038", "h": "#111111"},
 		"layers": [
-			["..ggg..", "..ggg.."],
-			["...n...", "...n..."],
-			["...n...", "...n..."],
-			["ggggggg", "ggggggg"],
-			["..kKk..", "..kKk.."],
-			["..kKk..", "..kKk.."],
-			["..kKk..", "..kKk.."],
-			["..kKk..", "..kKk.."],
-			["..kKk..", "..kKk.."],
-			["...k...", "...k..."],
+			[".www.", ".www.", "kwwwk", ".www.", ".....", ".....", "....."],
+			[".www.", "kwwwk", "KwwwK", "kwbwk", "..b..", "..b..", "..r.."],
+			["..b..", ".bbb.", "kbbbk", ".bbb.", ".bbb.", ".bbb.", ".rrr."],
+			["..B..", ".bBb.", ".bBb.", ".bBb.", ".bBb.", ".bBb.", ".rhr."],
+			[".....", "..b..", "..b..", "..b..", "..b..", "..b..", "..r.."],
 		],
 	},
-	"icon_sword_up": {
-		# Attack+: a gold-cored sword with a wider guard.
-		"palette": {"w": "#ffffff", "G": "#f3c13a", "g": "#d99a1c", "n": "#7a5233"},
+	"icon_cannon_up": {
+		# Attack+: a brass cannon with a bright band, on a red carriage.
+		"palette": {"w": "#7a3f2a", "k": "#3b3540", "K": "#f3c13a", "g": "#c98f2a", "G": "#f6d16b", "r": "#8a5a14", "h": "#111111", "y": "#fff1a8", "Y": "#ffffff"},
 		"layers": [
-			["..ggg..", "..ggg.."],
-			["...n...", "...n..."],
-			["g..n..g", "g..n..g"],
-			["ggggggg", "ggggggg"],
-			["..wGw..", "..wGw.."],
-			["..wGw..", "..wGw.."],
-			["..wGw..", "..wGw.."],
-			["..wGw..", "..wGw.."],
-			["..wGw..", "..wGw.."],
-			["..wGw..", "..wGw.."],
-			["...w...", "...w..."],
+			[".www.", ".www.", "kwwwk", ".www.", ".....", ".....", "....."],
+			[".www.", "kwwwk", "KwwwK", "kwgwk", "..g..", "..g..", "..r.."],
+			["..g..", ".ggg.", "kgggk", ".ggg.", ".yyy.", ".ggg.", ".rrr."],
+			["..G..", ".gGg.", ".gGg.", ".gGg.", ".yYy.", ".gGg.", ".rhr."],
+			[".....", "..g..", "..g..", "..g..", "..g..", "..g..", "..r.."],
 		],
 	},
 	"icon_shield": {

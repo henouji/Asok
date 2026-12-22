@@ -319,6 +319,8 @@ func _play_events() -> void:
 		_settle()
 		queue_redraw()
 
+var _cannon_at := -1   # the Attack space whose cannon fires at the next hit on the enemy
+
 func _wait(sec: float) -> void:
 	await get_tree().create_timer(sec / speed).timeout
 
@@ -362,8 +364,14 @@ func _play_one(e: Dictionary) -> void:
 			await _play_land(e)
 		"hit_enemy":
 			b3.set_frames([])
-			await _freeze()
 			var big: bool = e["src"] == "attack"
+			if e["src"] in ["attack", "attack_up"] and _cannon_at >= 0:
+				var fly := b3.fire_cannon(_cannon_at, big, speed)
+				_cannon_at = -1
+				if fly > 0.0:
+					b3.shake(2.0)
+					await _wait(fly)
+			await _freeze()
 			b3.flinch_enemy(big, speed)
 			b3.shake(9.0 if big else 4.0)
 			bar_shake["enemy"] = 1.0
@@ -487,6 +495,7 @@ func _play_pass(e: Dictionary) -> void:
 			b3.jab_hazard(e["id"], speed)
 		"attack_up":
 			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "Attack+", UI.HURT_INK, 20)
+			_cannon_at = _idx(e)
 		"defend_up":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [UI.COL_D, Color.WHITE], 6, 1.2)
 		"charge_up":
@@ -501,6 +510,7 @@ func _play_land(e: Dictionary) -> void:
 	match w:
 		"A":
 			b3.lunge_knight(speed)
+			_cannon_at = _idx(e)
 			await _wait(0.12)
 		"D", "C", "start", "shrine", "forge":
 			b3.stomp_knight(speed)

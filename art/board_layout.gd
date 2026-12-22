@@ -60,11 +60,21 @@ static func _side_slots(s: int, w: int, d: int) -> Array:
 static func cell_center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
 
-## Where the knight stands on entry i (corners: the inner part of the platform, off the tower).
+## Toward the courtyard from a space on side s.
+static func inward(side: int) -> Vector3:
+	return [Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)][side]
+
+const STAND_OUT := 0.16    # the knight stands on the outer half (by the parapet)
+const ICON_IN := 0.2       # the icon sits on the inner half (a cannon pokes over the edge)
+
+## Where the knight stands on entry i (corners: the inner part of the platform, off the tower;
+## spaces: the outer half, so the icon on the inner half stays in view).
 static func stand(lay: Dictionary, i: int) -> Vector3:
 	var c: Dictionary = lay["cells"][i]
 	var p := cell_center(c["cell"]) + Vector3(0, TOP, 0)
-	if c["corner"]:
+	if not c["corner"]:
+		p -= inward(c["side"]) * STAND_OUT
+	else:
 		var inward: Vector3 = (lay["center"] - cell_center(c["cell"])) * Vector3(1, 0, 1)
 		p += Vector3(signf(inward.x), 0, signf(inward.z)) * 0.17
 	return p
@@ -122,13 +132,13 @@ static func filler_parts(variant: int) -> Dictionary:
 		{"m": "parapet", "at": Vector3i(0, 6, 0), "variant": variant},
 	]}
 
-## The standing icon model of entry i ("" for corners and plots). It is its own node, turned to
-## face +z (toward the camera side) whatever side of the ring the space is on.
+## The icon model of entry i ("" for corners and plots). It is its own node on the inner half of
+## the space: a cannon aimed at the enemy (Attack), else turned to face +z (the camera side).
 static func icon_of(board: Board, i: int) -> String:
 	var e: Dictionary = board.entries[i]
 	if e["corner"] or not e["type"] in ["A", "D", "C"]:
 		return ""
-	return {"A": "icon_sword", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if e["up"] else "")
+	return {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if e["up"] else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
 ## lightness: Defend is darkest, Charge lightest.
