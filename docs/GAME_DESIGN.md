@@ -136,17 +136,23 @@ Oil Cauldron (destroys the next hazard built beside it). Also not now: statuses 
 
 Each act has its own small **map board**, separate from the fight board.
 
-- A ring of encounter spaces, plus the Entrance where you start.
-- Move the same way: **roll one die, or reroll once and use either.** No Charge on the map.
-- Landing on a space starts that encounter: a Fight takes you to the fight board, and a Rest
-  heals 30% of max HP.
-- A space you've landed on is **cleared**: from then on it is **skipped when counting moves**,
-  so the ring shrinks as you go.
-- **The boss arrives after K clears.** You will never get every encounter, so your route
-  decides which ones you get.
-- Demo map: 8 spaces (6 Fight, 2 Rest), boss after **5** clears, shown as "Boss in N clears".
-- Full game: about 10 spaces per act (Fight, Elite, Rest, Shop, Treasure, Event) with K ≈ 6.
-  There are 3 acts, each with a new map and harder enemies.
+**A branching path to the boss** (decided 2026-12-22; replaces the ring where the boss came
+after K clears).
+
+- The map runs from the Entrance to the **boss**, in rows. **Paths split and rejoin**: each space
+  leads to one or two spaces in the next row, so there are many routes and they all meet at the boss.
+- Move the same way as in fights: **roll one die, or reroll once and use either.** No Charge on the map.
+- **March that many spaces forward. At a fork you pick the branch.** On screen, every space
+  you could end on is lit, and you click one; the die it uses is shown on it.
+- You fight or rest **where you stop**. The spaces you march past are gone, so big rolls mean
+  fewer fights and your route decides which encounters you get.
+- A Fight takes you to the fight board, and a Rest heals 30% of max HP.
+- **The boss stops you:** a roll that would carry you past it ends on it, and the boss fight starts.
+- Demo map: 14 rows between the Entrance and the boss, alternating 2 and 3 spaces wide. Fights
+  only in rows 1–2, then each row has a 45% chance to hold one Rest. Some links are left out at
+  random so that not every space forks. Shown as "Boss in N spaces".
+- Full game: more space types (Fight, Elite, Rest, Shop, Treasure, Event), and 3 acts, each with
+  a new map and harder enemies.
 
 ## Enemies
 

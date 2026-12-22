@@ -79,16 +79,25 @@ func map_reroll() -> Array:
 	map_rerolled = true
 	return map_dice
 
-func map_move(steps: int) -> void:
-	assert(phase == "map")
+## Where each die can take you: space id -> the die that gets there (the first die if both do).
+func map_targets() -> Dictionary:
+	var t := {}
+	for d in map_dice:
+		for id in map.targets(d):
+			if not t.has(id):
+				t[id] = d
+	return t
+
+## Moves to a space one of the dice reaches (see map_targets) and starts its encounter.
+func map_move(id: int) -> void:
+	assert(phase == "map" and map_targets().has(id))
 	map_dice = []
-	map.pos = map.target(steps)
-	var t: String = map.entries[map.pos]["type"]
-	match t:
-		"entrance":
-			message = "Back at the Entrance. Nothing happens."
+	match map.move_to(id):
 		"fight":
 			_start_fight(_next_enemy())
+		"boss":
+			message = "The Warden blocks the way!"
+			_start_fight(Enemies.BOSS)
 		"rest":
 			var h := heal(max_hp * Balance.REST_HEAL_PCT / 100)
 			map.clear_here()
@@ -115,14 +124,7 @@ func _start_fight(name: String) -> void:
 	phase = "fight"
 
 func continue_after_rest() -> void:
-	_after_clear()
-
-func _after_clear() -> void:
-	if map.boss_in() == 0:
-		message = "The Warden blocks the way!"
-		_start_fight(Enemies.BOSS)
-	else:
-		phase = "map"
+	phase = "map"
 
 ## Call when combat.phase is "won" or "lost". After a won normal fight with banked levels it
 ## first switches the combat to "reward"; call again once the rewards are picked.
@@ -145,4 +147,4 @@ func finish_fight() -> void:
 		fights_won += 1
 		map.clear_here()
 		combat = null
-		_after_clear()
+		phase = "map"

@@ -116,6 +116,26 @@ func _pick_target(c: Combat, rw: String) -> int:
 				if b.entries[b.index_of(id)]["type"] == "C" and b.counts()["C"] > 2: return id
 	return tg[(tg.size() / 2) % tg.size()]
 
+## Map bot: rest when hurt, otherwise fight, and the shorter step (more fights, more levels).
+func _map_score(r: RunState, id: int) -> float:
+	var t: String = r.map.nodes[id]["type"]
+	var hurt := float(r.hp) / r.max_hp < 0.6
+	var steps := r.map.row_of(id) - r.map.row_of(r.map.pos)
+	match t:
+		"rest": return 20.0 - steps if hurt else 5.0 - steps
+		"fight": return 5.0 - steps if hurt else 20.0 - steps
+	return 0.0   # the boss
+
+func _map_pick(r: RunState) -> int:
+	var best := -1
+	var bs := -1e9
+	for id in r.map_targets():
+		var sc := _map_score(r, id)
+		if sc > bs:
+			bs = sc
+			best = id
+	return best
+
 func _init() -> void:
 	var n := 200
 	var wins := 0
@@ -132,6 +152,9 @@ func _init() -> void:
 	var deaths_enemy := {}
 	var timeouts := 0
 	var rerolls := 0
+	var map_moves := 0
+	var map_rests := 0
+	var reached_boss := 0
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(1, n + 1):
 		var r := RunState.new(seed_i)
@@ -141,9 +164,10 @@ func _init() -> void:
 			match r.phase:
 				"map":
 					r.map_roll()
-					if r.map.target(r.map_dice[0]) == 0:
+					map_moves += 1
+					if _map_score(r, _map_pick(r)) < 17:   # no fight (or rest when hurt) within 3 steps
 						r.map_reroll()
-					r.map_move(r.map_dice[0] if r.map.target(r.map_dice[0]) != 0 else r.map_dice[-1])
+					r.map_move(_map_pick(r))
 				"rest":
 					r.continue_after_rest()
 				"fight":
@@ -194,6 +218,9 @@ func _init() -> void:
 						timeouts += 1
 						r.hp = 0
 						c._check_over()
+		for id in r.map.path:
+			if r.map.nodes[id]["type"] == "rest": map_rests += 1
+		if r.map.path[-1] == r.map.boss_id(): reached_boss += 1
 		if r.phase == "victory":
 			wins += 1
 		elif r.phase == "defeat":
@@ -215,6 +242,7 @@ func _init() -> void:
 	print("avg final board: %.1f plots + %.1f other spaces" % [float(plots_total) / n, float(spaces_total) / n])
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f" % (rerolls / f))
+	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
 	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))
 	print("deaths by enemy/fight: ", deaths)

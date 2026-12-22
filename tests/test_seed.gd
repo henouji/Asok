@@ -10,7 +10,7 @@ func _play(seed_in: int) -> String:
 		match r.phase:
 			"map":
 				r.map_roll()
-				r.map_move(r.map_dice[0])
+				r.map_move(r.map.targets(r.map_dice[0])[0])
 			"rest":
 				r.continue_after_rest()
 			"fight":

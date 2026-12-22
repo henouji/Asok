@@ -59,7 +59,11 @@ const MIN_SPACES := 8
 ## Start layout, per side: A=Attack D=Defend C=Charge .=plot (6 A, 4 D, 3 C, 7 plots)
 const START_SIDES := ["A.DC.", "AD.A.", ".CAD.", "A.DCA"]
 
-const MAP_FIGHTS := 6
-const MAP_RESTS := 2
-const BOSS_AFTER_CLEARS := 5
+## The map: rows of spaces between the Entrance and the boss, 2 and 3 wide in turn.
+const MAP_ROWS := 14
+## Rests: none before this row; from it on, each row has this chance of holding one Rest.
+const MAP_REST_FROM_ROW := 3
+const MAP_REST_CHANCE_PCT := 45
+## Chance that a link into or out of a row's middle space is left out, so not every space forks.
+const MAP_DROP_LINK_PCT := 35
 const BOT_TURN_CAP := 200

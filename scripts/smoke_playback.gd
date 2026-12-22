@@ -68,7 +68,7 @@ func _run() -> void:
 					elif r.can_map_reroll() and r.map_dice[0] % 2 == 0:
 						s._reroll()
 					else:
-						r.map_move(r.map_dice[0]); main.refresh()
+						r.map_move(r.map.targets(r.map_dice[0])[0]); main.refresh()
 				"rest":
 					r.continue_after_rest(); main.refresh()
 				"fight":
