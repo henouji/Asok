@@ -103,25 +103,6 @@ static func badge(ci: CanvasItem, center: Vector2, s: String, ink: Color = TEXT,
 	text_c(ci, s, center + Vector2(0, 1), size, ink)
 	return r
 
-## Charge as crystal pips.
-static func pips(ci: CanvasItem, pos: Vector2, have: int, cap: int) -> void:
-	for i in cap:
-		var c := pos + Vector2(i * 34 + 14, 14)
-		var d := PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 0), c + Vector2(0, 15), c + Vector2(-11, 0)])
-		var d2 := PackedVector2Array([c + Vector2(0, -11), c + Vector2(7.5, 0), c + Vector2(0, 11), c + Vector2(-7.5, 0)])
-		Pnt.poly(ci, d, EDGE)
-		Pnt.poly(ci, d2, COL_C if i < have else Color("#e8e2f2"))
-		if i < have:
-			Pnt.poly(ci, PackedVector2Array([c + Vector2(0, -11), c + Vector2(3.5, -4), c + Vector2(0, 0), c + Vector2(-3.5, -4)]), Color(1, 1, 1, 0.6))
-
-## Block as a shield badge with the number.
-static func shield(ci: CanvasItem, c: Vector2, n: int) -> void:
-	var outer := PackedVector2Array([c + Vector2(-17, -18), c + Vector2(17, -18), c + Vector2(17, 2), c + Vector2(0, 20), c + Vector2(-17, 2)])
-	var inner := PackedVector2Array([c + Vector2(-13, -14), c + Vector2(13, -14), c + Vector2(13, 0), c + Vector2(0, 15), c + Vector2(-13, 0)])
-	Pnt.poly(ci, outer, EDGE)
-	Pnt.poly(ci, inner, COL_D if n > 0 else Color("#c9cfdb"))
-	text_c(ci, str(n), c + Vector2(0, -2), 18, Color.WHITE if n > 0 else DIM)
-
 static func button(parent: Control, label: String, rect: Rect2, cb: Callable) -> Button:
 	var b := ToyButton.new()
 	b.text = label
@@ -137,3 +118,77 @@ static func sky(ci: CanvasItem) -> void:
 	for k in 48:
 		var t := k / 47.0
 		Pnt.rect(ci, Rect2(0, k * 15, 1280, 16), SKY_TOP.lerp(Color("#d4f0ff"), t))
+
+## A gunpowder keg (Charge), centred at c, scaled by s, turned by ang (it rolls).
+## state: "lit" (a filled keg, fuse sparking), "empty" (a dim slot), "ghost" (a keg you'd gain).
+static func keg(ci: CanvasItem, c: Vector2, s: float = 1.0, ang: float = 0.0, state: String = "lit", alpha: float = 1.0) -> void:
+	var shape := [Vector2(-9, -15), Vector2(9, -15), Vector2(12, -8), Vector2(13, 0), Vector2(12, 8),
+		Vector2(9, 15), Vector2(-9, 15), Vector2(-12, 8), Vector2(-13, 0), Vector2(-12, -8)]
+	var tf := func(pts: Array, grow: float = 1.0) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for p in pts:
+			out.append(c + (p * grow * s).rotated(ang))
+		return out
+	if state == "empty":
+		Pnt.poly(ci, tf.call(shape, 1.12), Color(0.23, 0.21, 0.31, 0.35 * alpha))
+		Pnt.poly(ci, tf.call(shape, 0.92), Color(0.93, 0.9, 0.84, 0.9 * alpha))
+		for y in [-8.0, 8.0]:
+			Pnt.poly(ci, tf.call([Vector2(-11, y - 1.5), Vector2(11, y - 1.5), Vector2(11, y + 1.5), Vector2(-11, y + 1.5)]), Color(0.72, 0.68, 0.62, 0.9 * alpha))
+		return
+	var a := alpha * (0.55 if state == "ghost" else 1.0)
+	Pnt.poly(ci, tf.call(shape, 1.16), Color(EDGE, a))
+	Pnt.poly(ci, tf.call(shape), Color(Color("#b5773c"), a))
+	for x in [-5.0, 0.0, 5.0]:   # staves
+		Pnt.poly(ci, tf.call([Vector2(x - 0.8, -14), Vector2(x + 0.8, -14), Vector2(x + 0.8, 14), Vector2(x - 0.8, 14)]), Color(Color("#8c5527"), a))
+	Pnt.poly(ci, tf.call([Vector2(-8, -14), Vector2(-2, -14), Vector2(-3, 14), Vector2(-8, 14)]), Color(1, 1, 1, 0.16 * a))
+	for y in [-8.0, 8.0]:        # iron hoops
+		Pnt.poly(ci, tf.call([Vector2(-12, y - 2), Vector2(12, y - 2), Vector2(12.5, y + 2), Vector2(-12.5, y + 2)]), Color(Color("#3f3a4c"), a))
+	Pnt.poly(ci, tf.call([Vector2(-9, -15), Vector2(9, -15), Vector2(7, -12), Vector2(-7, -12)]), Color(Color("#d89b5a"), a))
+	if state == "lit":
+		var tip: Vector2 = c + (Vector2(5, -22) * s).rotated(ang)
+		Pnt.line(ci, c + (Vector2(1, -15) * s).rotated(ang), tip, Color(EDGE, a), 2.0 * s)
+		var flick := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.03 + c.x)
+		Pnt.circle(ci, tip, 6.0 * s * flick, Color(1.0, 0.6, 0.15, 0.45 * a))
+		Pnt.circle(ci, tip, 3.2 * s, Color(Color("#ffd45e"), a))
+		Pnt.circle(ci, tip, 1.5 * s, Color(1, 1, 0.9, a))
+
+## A five-pointed star (the "levels banked" badge).
+static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 10:
+		var rad := r if k % 2 == 0 else r * 0.48
+		var a := -PI / 2.0 + k * PI / 5.0
+		pts.append(c + Vector2(cos(a), sin(a)) * rad)
+	Pnt.poly(ci, pts, col)
+
+static var _portrait: Image = null
+
+## The knight's head and shoulders as a small voxel portrait (painted once on the CPU with the
+## same model and cube painter as the board, from a lower, front-on angle).
+static func portrait(px: int = 72) -> Image:
+	if _portrait != null and _portrait.get_width() == px:
+		return _portrait
+	var full := Vox.grid("knight")
+	var cells := {}
+	for p in full["cells"]:
+		if p.y >= 6 and p.z <= 2:   # helmet, plume and shoulders; no sword
+			cells[p] = full["cells"][p]
+	var g := {"cells": cells, "glow": {}}
+	var oy := IsoCam.yaw_deg
+	var op := IsoCam.pitch_deg
+	IsoCam.yaw_deg = 28.0   # VoxPaint draws the top, +z and +x faces
+	IsoCam.pitch_deg = 18.0
+	var ic := IsoCam.new()
+	ic.view = Vector2(px, px)
+	var pts: Array = []
+	for p in cells:
+		pts.append((Vector3(p) - Vector3(2.5, 0, 2)) * Vox.UNIT)
+		pts.append((Vector3(p) + Vector3(1, 1, 1) - Vector3(2.5, 0, 2)) * Vox.UNIT)
+	ic.fit(pts, Rect2(px * 0.1, px * 0.08, px * 0.8, px * 0.84))
+	IsoCam.yaw_deg = oy
+	IsoCam.pitch_deg = op
+	var im := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	VoxPaint.paint(im, ic, [{"grid": g, "xform": Transform3D.IDENTITY, "origin": Vector3(2.5, 0, 2)}])
+	_portrait = im
+	return im

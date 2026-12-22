@@ -24,16 +24,37 @@ var floaters: Array = []
 var flash := 0.0                # red edge flash when you are hit
 var bar_trail := {"you": 1.0, "enemy": 1.0}
 var bar_shake := {"you": 0.0, "enemy": 0.0}
-var card_t := 9.0
+var card_t := 9.0               # time since the newest event card was drawn (slide in, tuck away)
+var card_peek := 0.0            # the tucked cards slide out while the mouse is over them
 var placed_id := -1             # entry just changed by a reward (gets a sparkle)
+var hover_die := -1
+var mouse := Vector2(-100, -100)
+var blk_anim := 0.0             # the Block layer's size in HP (grows in, shrinks away)
+var keg_drop: Array = [9.0, 9.0, 9.0]   # time since a keg dropped into each slot
+var keg_kept := 9.0             # time since a primed Attack kept a keg
+var puffs: Array = []           # {p: screen point, t}
+var rolling: Array = []         # kegs rolling into a cannon: {k: slot, i: board index, t, delay}
 
 ## Shots and the smoke test: no animation, events applied at once.
 static var instant := false
 
-const RIGHT := Rect2(994, 16, 270, 282)
-const CARDS := Rect2(994, 312, 270, 300)
-const ROLL := Rect2(24, 634, 200, 66)
-const LOG := Rect2(246, 636, 724, 66)
+## The hero plate runs along the top (asked for after the brief); the log strip sits just under
+## it, and the Roll button is at the bottom middle, with the hint at the bottom left.
+const PLATE := Rect2(16, 12, 1248, 94)
+const ROLL := Rect2(553, 626, 174, 82)
+const FACE := Rect2(28, 22, 80, 74)
+const BAR := Rect2(124, 22, 900, 38)
+const KEG_X := 216.0            # centre of the first keg slot (row 2 of the plate)
+const KEG_Y := 84.0
+const KEG_STEP := 40.0
+const LOG_TOP := 116.0
+const LOG_W := 880.0
+const HINT_Y := 668.0
+## The right side stays clear for the board; reward cards and event cards come in over it.
+const CARDS := Rect2(994, 160, 270, 330)
+const EVENTS := Rect2(994, 150, 270, 0)
+const CARD_TAB := 44.0          # how much of a tucked event card stays on screen
+const REWARD_FIT := Rect2(16, 156, 962, 460)  # the board's open area while reward cards show
 
 func _ready() -> void:
 	vpc = SubViewportContainer.new()
@@ -57,6 +78,7 @@ func _ready() -> void:
 		b3.set_enemy(c.enemy_name)
 		b3.sync(c)
 		_snap_shown()
+		blk_anim = float(run.block)
 	refresh()
 
 func refresh() -> void:
@@ -93,6 +115,8 @@ func _snap_shown() -> void:
 		"enemy_hp": maxi(c.enemy_hp, 0), "banked": c.banked, "level": run.level}
 	bar_trail["you"] = float(run.hp) / run.max_hp
 	bar_trail["enemy"] = float(maxi(c.enemy_hp, 0)) / c.enemy_max
+	if instant:
+		blk_anim = float(run.block)
 	shown_intent = c.intent_text()
 	shown_target = c.target_id
 	cards_shown = c.cards_this_turn.duplicate()
@@ -111,7 +135,9 @@ func _rebuild_buttons() -> void:
 		return
 	match c.phase:
 		"roll":
-			dyn.append(UI.button(self, "Roll", ROLL, _on_roll))
+			var rb := UI.button(self, "Roll", ROLL, _on_roll)
+			rb.add_theme_font_size_override("font_size", 30)
+			dyn.append(rb)
 		"won", "lost":
 			var lab := "Continue"
 			if c.phase == "won" and c.banked > 0 and not c.is_boss:
@@ -208,6 +234,7 @@ func _update_frames() -> void:
 	b3.set_frames(list)
 	# the camera: the whole ring when placing, else close on the knight and the dice targets
 	b3.cam_overview = not places.is_empty() or c.phase in ["reward", "forge"]
+	b3.set_fit_rect(REWARD_FIT if c.phase == "reward" else Board3D.FIT_RECT)
 	b3.cam_focus = []
 	for i in t:
 		b3.cam_focus.append(b3.space_top(i))
@@ -215,11 +242,36 @@ func _update_frames() -> void:
 func screen_pos_of(i: int) -> Vector2:
 	return b3.cam.project(b3.space_top(i))
 
+## Camera control: drag with the right (or middle) button to pan, the wheel to zoom, R to reset.
+## Works during playback too.
+func _camera_input(ev: InputEvent) -> bool:
+	if ev is InputEventMouseMotion and ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+		b3.pan_by(ev.relative)
+		return true
+	if ev is InputEventMouseButton and ev.pressed:
+		match ev.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				b3.zoom_by(0.9)
+				return true
+			MOUSE_BUTTON_WHEEL_DOWN:
+				b3.zoom_by(1.1)
+				return true
+			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
+				return true
+	return false
+
 func _gui_input(ev: InputEvent) -> void:
+	if _camera_input(ev):
+		return
 	if ev is InputEventMouseMotion:
+		mouse = ev.position
 		var h := -1 if playing else b3.pick_space(ev.position)
-		if h != hover:
+		var hd := b3.pick_die(ev.position) if not playing and c != null and c.phase == "pick" else -1
+		if hd >= 0:
+			h = -1   # the die wins over the space under it
+		if h != hover or hd != hover_die:
 			hover = h
+			hover_die = hd
 			b3.hover = h
 			queue_redraw()
 		return
@@ -258,6 +310,20 @@ func _gui_input(ev: InputEvent) -> void:
 			main.refresh()
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		var pan := {KEY_LEFT: Vector2(60, 0), KEY_A: Vector2(60, 0), KEY_RIGHT: Vector2(-60, 0), KEY_D: Vector2(-60, 0),
+			KEY_UP: Vector2(0, 60), KEY_W: Vector2(0, 60), KEY_DOWN: Vector2(0, -60), KEY_S: Vector2(0, -60)}
+		if pan.has(ev.keycode):
+			b3.pan_by(pan[ev.keycode])
+			get_viewport().set_input_as_handled()
+			return
+		match ev.keycode:
+			KEY_R:
+				b3.reset_view()
+			KEY_EQUAL, KEY_KP_ADD:
+				b3.zoom_by(0.9)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				b3.zoom_by(1.1)
 	if playing and ev is InputEventKey and ev.pressed and ev.keycode == KEY_SPACE:
 		speed = 4.0
 		get_viewport().set_input_as_handled()
@@ -274,6 +340,9 @@ func _apply(e: Dictionary) -> void:
 	match e["t"]:
 		"hit_enemy":
 			shown["enemy_hp"] = maxi(e["hp"], 0)
+			if e["src"] == "attack" and e.get("charge_used", 0) > 0:
+				# the kegs go into the cannon; a primed Attack keeps one lit
+				shown["charge"] = mini(e["charge_used"], Balance.PRIMED_KEEP) if e.get("primed", false) else 0
 		"hit_player":
 			shown["hp"] = e["hp"]
 			shown["block"] = e["block"]
@@ -282,7 +351,16 @@ func _apply(e: Dictionary) -> void:
 		"block":
 			shown["block"] = e["total"]
 		"charge":
-			shown["charge"] = e["total"]
+			var old: int = shown.get("charge", 0)
+			var now: int = e["total"]
+			if not instant:
+				if now > old:   # a keg drops into each new slot
+					for k in range(old, mini(now, Balance.CHARGE_CAP)):
+						keg_drop[k] = 0.0
+				elif now < old and e.get("why", "") != "attack":   # spent: the kegs puff away
+					for k in range(now, old):
+						_puff(_keg_pos(k))
+			shown["charge"] = now
 		"level_banked":
 			shown["banked"] = e["banked"]
 			shown["level"] = e["level"]
@@ -297,11 +375,13 @@ func _apply(e: Dictionary) -> void:
 				card_t = 0.0
 		"roll":
 			cards_shown = []
+			card_peek = 0.0
 
 func _play_events() -> void:
 	playing = true
 	speed = 1.0
 	hover = -1
+	hover_die = -1
 	b3.hover = -1
 	b3.set_frames([])
 	b3.cam_focus = []          # the camera follows the knight
@@ -365,17 +445,29 @@ func _play_one(e: Dictionary) -> void:
 		"hit_enemy":
 			b3.set_frames([])
 			var big: bool = e["src"] == "attack"
+			var used: int = e.get("charge_used", 0) if big else 0
+			var kept: int = mini(used, Balance.PRIMED_KEEP) if e.get("primed", false) else 0
 			if e["src"] in ["attack", "attack_up"] and _cannon_at >= 0:
-				var fly := b3.fire_cannon(_cannon_at, big, speed)
+				if used > kept:   # the lit kegs empty with a puff and roll into the cannon
+					for k in range(kept, used):
+						_puff(_keg_pos(k))
+						rolling.append({"k": k, "i": _cannon_at, "t": 0.0, "delay": 0.07 * (k - kept)})
+					await _wait(0.4 + 0.07 * (used - kept - 1))
+				if kept > 0:
+					keg_kept = 0.0
+				var fly := b3.fire_cannon(_cannon_at, big, speed, used)
 				_cannon_at = -1
 				if fly > 0.0:
-					b3.shake(2.0)
+					b3.shake(2.0 + 1.5 * used)
 					await _wait(fly)
 			await _freeze()
 			b3.flinch_enemy(big, speed)
-			b3.shake(9.0 if big else 4.0)
+			b3.shake((9.0 if big else 4.0) + 2.0 * used)
 			bar_shake["enemy"] = 1.0
-			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), "-%d" % e["dmg"], UI.HURT, 54 if big else 36, true)
+			var txt := "-%d" % e["dmg"]
+			if used > 0:   # the damage as its parts: the cannon + the kegs
+				txt = "%d + %d" % [e["dmg"] - Balance.ATTACK_PER_CHARGE * used, Balance.ATTACK_PER_CHARGE * used]
+			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), txt, UI.HURT, (54 if big else 36) + 4 * used, true)
 			await _wait(0.38 if big else 0.22)
 		"hit_player":
 			if e["dmg"] <= 0 and e["blocked"] <= 0:
@@ -559,6 +651,25 @@ func _process(dt: float) -> void:
 		if you > bar_trail["you"]: bar_trail["you"] = you
 		if en > bar_trail["enemy"]: bar_trail["enemy"] = en
 	card_t += dt
+	var over := not cards_shown.is_empty() and (_cards_rect().has_point(mouse) or _tab_rect().has_point(mouse))
+	card_peek = move_toward(card_peek, 1.0 if over else 0.0, dt * 5.0)
+	var goal_blk := float(shown.get("block", run.block))
+	blk_anim = move_toward(blk_anim, goal_blk, dt * maxf(12.0, absf(goal_blk - blk_anim) * 5.0))
+	for k in keg_drop.size():
+		keg_drop[k] += dt
+	keg_kept += dt
+	var kp: Array = []
+	for pf in puffs:
+		pf["t"] += dt
+		if pf["t"] < 0.5:
+			kp.append(pf)
+	puffs = kp
+	var kr: Array = []
+	for r in rolling:
+		r["t"] += dt * speed
+		if r["t"] < r["delay"] + 0.4:
+			kr.append(r)
+	rolling = kr
 	queue_redraw()
 
 # ------------------------------------------------------------------ HUD
@@ -573,10 +684,13 @@ func _draw() -> void:
 	_draw_enemy_hud(cam)
 	_draw_target_labels(cam)
 	_draw_floaters(cam)
-	_draw_player_panel()
 	_draw_cards()
 	_draw_hint()
+	_draw_status()
 	_draw_log()
+	_draw_plate()
+	_draw_roll_slot()
+	_draw_rolling(cam)
 	if flash > 0.0:
 		var col := Color(0.85, 0.1, 0.1, 0.45 * flash)
 		for r in [Rect2(0, 0, 1280, 18), Rect2(0, 702, 1280, 18), Rect2(0, 18, 18, 684), Rect2(1262, 18, 18, 684)]:
@@ -678,7 +792,7 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 	if not alive and c.phase in ["won", "reward"]:
 		return
 	var head := cam.project(b3.enemy_head())
-	var fr: Rect2 = Board3D.FIT_RECT
+	var fr: Rect2 = b3.fit_rect
 	head = Vector2(clampf(head.x, fr.position.x + 120, fr.end.x - 120), clampf(head.y, fr.position.y + 74, fr.end.y - 60))
 	var col := b3.enemy_colour()
 	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["enemy"]
@@ -787,22 +901,111 @@ func _draw_floaters(cam: IsoCam) -> void:
 		else:
 			UI.text_c(self, f["s"], p, size, Color(col, a), 3, Color(1.0, 0.99, 0.96, a))
 
-func _draw_player_panel() -> void:
-	UI.panel(self, RIGHT)
-	var x := RIGHT.position.x + 18
-	var y := RIGHT.position.y + 14
-	UI.text(self, "YOU", Vector2(x, y), 24, UI.TEXT)
-	UI.badge(self, Vector2(RIGHT.end.x - 62, y + 15), "Level %d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 16)
-	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["you"]
-	var hp: int = shown.get("hp", run.hp)
-	var mx: int = shown.get("max_hp", run.max_hp)
-	UI.pill(self, Rect2(x + sh, y + 42, RIGHT.size.x - 36, 34), float(hp) / mx, UI.COL_A, "HP %d / %d" % [hp, mx], bar_trail["you"])
-	UI.shield(self, Vector2(x + 18, y + 112), shown.get("block", run.block))
-	UI.text(self, "Block", Vector2(x + 42, y + 100), 18, UI.BLOCK_INK)
-	UI.text(self, "Charge", Vector2(x + 112, y + 100), 18, UI.CHARGE_INK)
-	UI.pips(self, Vector2(x + 112, y + 124), shown.get("charge", run.charge), Balance.CHARGE_CAP)
+# ------------------------------------------------------------------ the hero plate
+
+func _keg_pos(k: int) -> Vector2:
+	return Vector2(KEG_X + KEG_STEP * k, KEG_Y)
+
+func _puff(p: Vector2) -> void:
+	if not instant:
+		puffs.append({"p": p, "t": 0.0})
+
+## The move the mouse is on (a die or a target space), for the ghost preview, or {}.
+func _ghost_option() -> Dictionary:
+	if playing or c.phase != "pick":
+		return {}
+	if hover_die >= 0:
+		for o in c.options():
+			if o["die"] == hover_die and o["nudge"] == 0:
+				return o
+	var t := _targets()
+	if t.has(hover):
+		return t[hover]
+	return {}
+
+## What a move would leave you with: {hp, max_hp, soaked (Block used up by hits), charge, card}.
+## It follows the same steps as Combat._move (passes, then the landing); it changes nothing.
+## Event cards are not predicted (card = true when the move lands on the event space).
+func _ghost(o: Dictionary) -> Dictionary:
+	var b := run.board
+	var p := c.path_of(b.player_index(), o["steps"])
+	var hp := run.hp
+	var mx := run.max_hp
+	var block := run.block
+	var soaked := 0
+	var ch := run.charge - int(o["cost"])
+	var cap := Balance.CHARGE_CAP
+	for i in p["passed"]:
+		var e: Dictionary = b.entry(i)
+		if e["corner"]:
+			match b.corner_data(i)["pass"]:
+				"level_up", "level_up_heal":
+					mx += Balance.LEVEL_MAX_HP
+					hp = mini(mx, hp + Balance.LEVEL_HEAL)
+				"heal_2":
+					hp = mini(mx, hp + 2)
+				"charge_1":
+					ch = mini(cap, ch + 1)
+		elif e["up"]:
+			match e["type"]:
+				"D": block += Balance.DEFEND_UP_PASS_BLOCK
+				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
+		var h = c.hazards.get(e["id"])
+		if h != null and h["pass"] > 0:
+			var s := mini(block, h["pass"])
+			block -= s
+			soaked += s
+			hp -= h["pass"] - s
+	var li: int = p["landed"]
+	var le: Dictionary = b.entry(li)
+	var hl = c.hazards.get(le["id"])
+	if hl != null:
+		if hl["kind"] == "rot":
+			ch = 0
+		if hl["land"] > 0:
+			var s := mini(block, hl["land"])
+			soaked += s
+			hp -= hl["land"] - s
+	var card: bool = le["id"] == c.event_id
+	if hp > 0 and not card and not c.lock.has(le["id"]):
+		if le["corner"]:
+			match b.corner_data(li)["land"]:
+				"level_up", "level_up_heal":
+					mx += Balance.LEVEL_MAX_HP
+					hp = mini(mx, hp + Balance.LEVEL_HEAL)
+					hp = mini(mx, hp + mx * Balance.START_LAND_HEAL_PCT / 100)
+				"heal_25pct":
+					hp = mini(mx, hp + mx * 25 / 100)
+		else:
+			match le["type"]:
+				"A": ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
+				"C": ch = mini(cap, ch + (Balance.CHARGE_UP_GAIN if le["up"] else Balance.CHARGE_GAIN))
+	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "card": card}
+
+func _draw_plate() -> void:
+	UI.panel(self, PLATE, UI.PANEL, 22)
+	var g := {}
+	var go := _ghost_option()
+	if not go.is_empty():
+		g = _ghost(go)
+	var blink := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+	# the knight's face, with the gold star for levels banked
+	Pnt.rrect(self, FACE, 16, UI.EDGE)
+	Pnt.rrect(self, FACE.grow(-3), 13, Color("#bfe6fb"))
+	Pnt.rrect(self, Rect2(FACE.position + Vector2(3, FACE.size.y * 0.62), Vector2(FACE.size.x - 6, FACE.size.y * 0.38 - 3)), 12, Color("#9fd38a"))
+	Pnt.image(self, UI.portrait(72), FACE.get_center() - Vector2(36, 34))
 	var bk: int = shown.get("banked", c.banked)
-	UI.badge(self, Vector2(x + 80, y + 182), "Levels banked: %d" % bk, UI.GOLD_INK if bk > 0 else UI.DIM, Color("#fff1c2") if bk > 0 else UI.PANEL, 16)
+	if bk > 0:
+		var sc := Vector2(FACE.end.x - 2, FACE.position.y + 8)
+		UI.star(self, sc + Vector2(0, 3), 21, Color(0.1, 0.12, 0.25, 0.25))
+		UI.star(self, sc, 21, UI.EDGE)
+		UI.star(self, sc, 16.5, UI.GOLD)
+		UI.text_c(self, str(bk), sc + Vector2(0, 2), 16, UI.TEXT)
+	# row 1: the HP bar with the Block layer
+	_draw_hp_bar(g, blink)
+	# row 2: level, kegs, next shot, flags
+	UI.badge(self, Vector2(BAR.position.x + 30, KEG_Y), "Lv %d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 17)
+	_draw_kegs(g, blink)
 	var flags := ""
 	if c.no_nudge and c.phase == "pick":
 		flags = "Ooze: no nudge this turn"
@@ -811,8 +1014,153 @@ func _draw_player_panel() -> void:
 	elif c.double_next:
 		flags = "Double Step next turn"
 	if flags != "":
-		UI.text(self, flags, Vector2(x, y + 204), 15, UI.NUDGE_INK)
-	UI.text(self, "Turn %d  ·  Fights won %d  ·  Seed %d" % [c.turns + 1, run.fights_won, run.seed_value], Vector2(x, y + 232), 13, UI.DIM)
+		UI.text(self, flags, Vector2(PLATE.end.x - 18 - UI.text_w(flags, 16), KEG_Y - 11), 16, UI.NUDGE_INK)
+
+func _draw_hp_bar(g: Dictionary, blink: float) -> void:
+	var hp: int = shown.get("hp", run.hp)
+	var mx: int = shown.get("max_hp", run.max_hp)
+	var sh: float = sin(Time.get_ticks_msec() * 0.06) * 6.0 * bar_shake["you"]
+	var r := Rect2(BAR.position + Vector2(sh, 0), BAR.size)
+	var rad := r.size.y / 2.0
+	Pnt.rrect(self, Rect2(r.position + Vector2(0, 4), r.size), rad, Color(0.1, 0.12, 0.25, 0.22))
+	Pnt.rrect(self, r, rad, UI.EDGE)
+	var inner := r.grow(-4)
+	var ir := inner.size.y / 2.0
+	Pnt.rrect(self, inner, ir, Color("#4a4560"))
+	var px := inner.size.x / maxf(mx, 1)
+	var trail: float = bar_trail["you"]
+	if trail * mx > hp:
+		Pnt.rrect(self, Rect2(inner.position, Vector2(maxf(inner.size.x * clampf(trail, 0, 1), inner.size.y), inner.size.y)), ir, Color("#fffbe8"))
+	var red_end := inner.position.x + px * clampi(hp, 0, mx)
+	if hp > 0:
+		var w := maxf(red_end - inner.position.x, inner.size.y)
+		Pnt.rrect(self, Rect2(inner.position, Vector2(w, inner.size.y)), ir, UI.COL_A)
+		Pnt.rrect(self, Rect2(inner.position + Vector2(ir * 0.6, 4), Vector2(maxf(w - ir * 1.2, 0), inner.size.y * 0.22)), 3, Color(1, 1, 1, 0.35))
+	# ghost: the HP you'd lose flashes
+	var ghp: int = g.get("hp", hp)
+	if not g.is_empty() and ghp < hp:
+		var x0 := inner.position.x + px * clampi(ghp, 0, mx)
+		var chunk := Rect2(x0, inner.position.y, red_end - x0, inner.size.y)
+		Pnt.rect(self, chunk, Color(1, 1, 1, 0.25 + 0.55 * blink))
+		Pnt.rect(self, Rect2(x0 - 1, inner.position.y, 2, inner.size.y), UI.HURT_INK)
+	# Block: an armour layer that starts at the end of the red and covers the end of the bar
+	if blk_anim > 0.05 and hp > 0:
+		var bw := px * blk_anim
+		var x1 := minf(red_end + bw, inner.end.x)
+		var x0 := maxf(x1 - bw, inner.position.x)
+		var plate := Rect2(x0, r.position.y - 3, maxf(x1 - x0, 4), r.size.y + 6)
+		Pnt.rrect(self, plate, 9, UI.EDGE)
+		var pin := plate.grow(-3)
+		Pnt.rrect(self, pin, 7, UI.COL_D)
+		Pnt.rrect(self, Rect2(pin.position + Vector2(3, 3), Vector2(maxf(pin.size.x - 6, 0), 5)), 3, Color("#7fa6e8"))
+		var soaked: int = mini(g.get("soaked", 0), int(round(blk_anim)))
+		if soaked > 0:   # ghost: the Block a hit would use up flashes (the end of the layer goes first)
+			var sw := px * soaked
+			Pnt.rect(self, Rect2(maxf(pin.end.x - sw, pin.position.x), pin.position.y, minf(sw, pin.size.x), pin.size.y), Color(1, 1, 1, 0.25 + 0.55 * blink))
+		var lab := "+%d" % shown.get("block", run.block)
+		var lw := UI.text_w(lab, 20) + 26
+		var cx := clampf(plate.get_center().x, inner.position.x + lw / 2.0, inner.end.x - lw / 2.0)
+		_small_shield(Vector2(cx - lw / 2.0 + 10, r.get_center().y))
+		UI.text(self, lab, Vector2(cx - lw / 2.0 + 22, r.get_center().y - UI.bold().get_height(20) / 2.0), 20, Color.WHITE, 2, UI.EDGE)
+	# the numbers
+	var tx := BAR.end.x + 14
+	var ty := r.get_center().y - UI.bold().get_height(30) / 2.0
+	if not g.is_empty() and ghp != hp:
+		UI.text(self, "%d → %d" % [hp, maxi(ghp, 0)], Vector2(tx, ty), 30, UI.HURT_INK if ghp < hp else UI.GOOD_INK)
+	else:
+		UI.text(self, "%d/%d" % [hp, mx], Vector2(tx, ty), 30, UI.TEXT)
+
+func _small_shield(c0: Vector2) -> void:
+	var o := PackedVector2Array([c0 + Vector2(-9, -10), c0 + Vector2(9, -10), c0 + Vector2(9, 1), c0 + Vector2(0, 11), c0 + Vector2(-9, 1)])
+	var i := PackedVector2Array([c0 + Vector2(-6, -7), c0 + Vector2(6, -7), c0 + Vector2(6, 0), c0 + Vector2(0, 7), c0 + Vector2(-6, 0)])
+	Pnt.poly(self, o, UI.EDGE)
+	Pnt.poly(self, i, Color("#dfe8f7"))
+
+func _draw_kegs(g: Dictionary, blink: float) -> void:
+	var have: int = shown.get("charge", run.charge)
+	var want: int = g.get("charge", have)
+	for k in Balance.CHARGE_CAP:
+		var p := _keg_pos(k)
+		UI.keg(self, p, 1.0, 0.0, "empty")
+		var flying := false
+		for r in rolling:
+			if r["k"] == k:
+				flying = true
+		if k >= have or flying:
+			if not g.is_empty() and k >= have and k < want:   # ghost: a keg you'd gain blinks in
+				UI.keg(self, p, 1.0, 0.0, "ghost", 0.3 + 0.7 * blink)
+			continue
+		var d: float = keg_drop[k]
+		var at := p
+		if d < 0.35:   # dropping into its slot, with a small bounce
+			var t := d / 0.35
+			at.y -= 46.0 * (1.0 - t) * (1.0 - t) - (8.0 * sin(t * PI) if t > 0.6 else 0.0)
+		var alpha := 1.0
+		if not g.is_empty() and k >= want:   # ghost: a keg you'd spend blinks
+			alpha = 0.25 + 0.75 * blink
+		UI.keg(self, at, 1.0, 0.0, "lit", alpha)
+		if k == 0 and keg_kept < 0.8:   # a primed Attack kept this one
+			var a := 1.0 - keg_kept / 0.8
+			Pnt.arc(self, p, 22 + 10 * keg_kept, 0, TAU, 24, Color(UI.GOLD, a), 3.0)
+			UI.text_c(self, "kept!", p + Vector2(0, -34 - 20 * keg_kept), 15, Color(UI.GOLD_INK, a), 2, Color(1, 1, 1, a))
+	for pf in puffs:
+		var t: float = pf["t"] / 0.5
+		for k in 5:
+			var a := TAU * k / 5.0 + 0.4
+			Pnt.circle(self, pf["p"] + Vector2(cos(a), sin(a) - 0.6) * (8 + 22 * t), 7 * (1.0 - t) + 2, Color(0.85, 0.82, 0.78, 0.8 * (1.0 - t)))
+	var nx := _keg_pos(Balance.CHARGE_CAP - 1).x + 32
+	var n := maxi(want if not g.is_empty() else have, 0)
+	if n > 0:
+		var s := "next shot +%d" % (Balance.ATTACK_PER_CHARGE * n)
+		UI.text(self, s, Vector2(nx, KEG_Y - 12), 19, UI.HURT_INK if n == have else UI.CHARGE_INK)
+
+## Kegs rolling from the plate into the cannon that fires.
+func _draw_rolling(cam: IsoCam) -> void:
+	for r in rolling:
+		var t: float = (r["t"] - r["delay"]) / 0.4
+		if t < 0.0:
+			continue
+		var i: int = r["i"]
+		var to: Vector2 = cam.project(b3.icons[i].global_position if b3.icons.has(i) and is_instance_valid(b3.icons[i]) else b3.space_top(i))
+		var from := _keg_pos(r["k"])
+		var p := from.lerp(to, t) + Vector2(0, -120.0 * sin(t * PI))
+		UI.keg(self, p, 1.0 - 0.5 * t, t * TAU * 1.5, "lit")
+
+func _draw_roll_slot() -> void:
+	for b in dyn:
+		if b.position == ROLL.position:
+			return
+	# no button right now: a quiet empty slot keeps the bottom row in shape
+	Pnt.rrect(self, ROLL, 18, Color(0.23, 0.21, 0.31, 0.22))
+	Pnt.rrect(self, ROLL.grow(-3), 15, Color(1, 0.98, 0.93, 0.55))
+	for k in 2:
+		var dc := ROLL.get_center() + Vector2(-22 + 44 * k, 0)
+		Pnt.rrect(self, Rect2(dc - Vector2(16, 16), Vector2(32, 32)), 7, Color(0.31, 0.3, 0.4, 0.25))
+
+## Turn, fights won and seed: a thin line at the top right, just under the plate.
+func _draw_status() -> void:
+	var s := "Turn %d  ·  Fights won %d  ·  Seed %d" % [c.turns + 1, run.fights_won, run.seed_value]
+	UI.text(self, s, Vector2(PLATE.end.x - UI.text_w(s, 15), LOG_TOP + 4), 15, UI.DIM, 3, Color("#fffdf6"))
+	var hint := "View: right-drag to move  ·  wheel to zoom  ·  R to reset"
+	UI.text(self, hint, Vector2(1264 - UI.text_w(hint, 13), 692), 13, UI.DIM, 2, Color("#fffdf6"))
+
+# ------------------------------------------------------------------ cards
+
+## Where the event cards are now: they slide in from the right edge, then tuck away to a tab.
+func _cards_open() -> float:
+	var v := 1.0
+	if card_t < 0.3:
+		v = ease(card_t / 0.3, 0.4)
+	elif card_t > 3.2:
+		v = 1.0 - ease(clampf((card_t - 3.2) / 0.35, 0.0, 1.0), 2.0)
+	return maxf(v, card_peek)
+
+func _cards_rect() -> Rect2:
+	var x := lerpf(1280.0 - CARD_TAB, EVENTS.position.x, _cards_open())
+	return Rect2(x, EVENTS.position.y, EVENTS.size.x, 40 + 76 * cards_shown.size())
+
+func _tab_rect() -> Rect2:
+	return Rect2(1280.0 - CARD_TAB, EVENTS.position.y, CARD_TAB + 20, 100)
 
 func _draw_cards() -> void:
 	if c.phase == "reward" and not playing:
@@ -823,15 +1171,24 @@ func _draw_cards() -> void:
 		return
 	if cards_shown.is_empty():
 		return
-	var r := Rect2(CARDS.position, Vector2(CARDS.size.x, 40 + 76 * cards_shown.size()))
+	var r := _cards_rect()
+	if _cards_open() < 0.12:   # tucked away: a small gold tab at the right edge, with the count
+		var tab := _tab_rect()
+		UI.panel(self, tab, Color("#f6d26a"), 16)
+		for k in mini(cards_shown.size(), 3):
+			var cc := Vector2(tab.position.x + 22 + 3 * k, tab.position.y + 34 + 3 * k)
+			Pnt.rrect(self, Rect2(cc - Vector2(11, 15), Vector2(22, 30)), 5, UI.EDGE)
+			Pnt.rrect(self, Rect2(cc - Vector2(9, 13), Vector2(18, 26)), 4, Color("#fffdf6"))
+		UI.text_c(self, "%d" % cards_shown.size(), Vector2(tab.position.x + 24, tab.position.y + 78), 18, UI.GOLD_INK)
+		return
 	UI.panel(self, r, Color("#fff1c2"))
 	UI.text(self, "EVENT CARD" + ("S" if cards_shown.size() > 1 else ""), r.position + Vector2(18, 10), 17, UI.GOLD_INK)
 	for k in cards_shown.size():
 		var card: String = cards_shown[k]
 		var cr := Rect2(r.position + Vector2(12, 38 + 76 * k), Vector2(r.size.x - 24, 68))
 		var flip := 1.0
-		if k == cards_shown.size() - 1 and card_t < 0.35:
-			flip = card_t / 0.35   # the newest card flips up
+		if k == cards_shown.size() - 1 and card_t < 0.55:
+			flip = clampf((card_t - 0.2) / 0.35, 0.0, 1.0)   # the newest card flips up once in
 		var fw := cr.size.x * maxf(flip, 0.05)
 		var fr := Rect2(Vector2(cr.get_center().x - fw / 2.0, cr.position.y), Vector2(fw, cr.size.y))
 		Pnt.rrect(self, fr, 12, UI.EDGE)
@@ -888,18 +1245,29 @@ func _draw_hint() -> void:
 	var size := 17
 	while size > 12 and UI.text_w(s, size) + 34 > 560:
 		size -= 1
-	var r := Rect2(16, 12, UI.text_w(s, size) + 34, 40)
+	var r := Rect2(16, HINT_Y, UI.text_w(s, size) + 34, 40)
 	UI.panel(self, r, Color("#fffdf6"), 20)
 	UI.text(self, s, Vector2(r.position.x + 16, r.get_center().y - UI.bold().get_height(size) / 2.0), size, UI.TEXT)
 
-## The log as a speech-bubble strip at the bottom.
+## The log: a slim speech-bubble strip just under the plate, as wide as its text. It never says
+## what was rolled (the dice show that).
 func _draw_log() -> void:
-	UI.panel(self, LOG, Color("#fffdf6"), 22)
-	var tail := PackedVector2Array([LOG.position + Vector2(-14, 44), LOG.position + Vector2(4, 26), LOG.position + Vector2(4, 52)])
-	Pnt.poly(self, tail, UI.EDGE)
-	Pnt.poly(self, PackedVector2Array([tail[0] + Vector2(5, 0), tail[1] + Vector2(1, 4), tail[2] + Vector2(1, -3)]), Color("#fffdf6"))
 	var txt: String = c.log
-	var size := 16
-	while size > 12 and UI.font().get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, LOG.size.x - 36, size).y > LOG.size.y - 12:
+	if txt == "Roll the dice.":   # the fight's opening line: the hint already says it
+		txt = ""
+	if txt == "":
+		return
+	var size := 17
+	var f := UI.font()
+	while size > 13 and UI.text_w(txt, size, f) > LOG_W - 40:
 		size -= 1
-	UI.wrapped(self, txt, Rect2(LOG.position + Vector2(18, 8), LOG.size - Vector2(36, 12)), size, UI.TEXT)
+	var w := minf(UI.text_w(txt, size, f) + 40, LOG_W)
+	var th := f.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, w - 36, size).y
+	var r := Rect2(PLATE.position.x, LOG_TOP, w, th + 12)
+	UI.panel(self, r, Color("#fffdf6"), 16)
+	# the tail points up at the knight's face
+	var tx := FACE.get_center().x
+	var tail := PackedVector2Array([Vector2(tx - 12, r.position.y + 3), Vector2(tx + 10, r.position.y + 3), Vector2(tx - 4, r.position.y - 10)])
+	Pnt.poly(self, tail, UI.EDGE)
+	Pnt.poly(self, PackedVector2Array([tail[0] + Vector2(4, 1), tail[1] + Vector2(-4, 1), tail[2] + Vector2(0, 5)]), Color("#fffdf6"))
+	UI.wrapped(self, txt, Rect2(r.position + Vector2(18, 6), Vector2(w - 36, th)), size, UI.TEXT)

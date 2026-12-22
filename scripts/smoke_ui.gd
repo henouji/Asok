@@ -1,6 +1,8 @@
 extends SceneTree
 ## Plays whole runs through the real screens (no mouse; calls the same handlers). Headless ok.
 var main
+var ghost_checks := 0
+var ghost_bad := 0
 
 func _init() -> void:
 	preload("res://scenes/fight_screen.gd").instant = true
@@ -32,7 +34,19 @@ func _run() -> void:
 						var pick: Dictionary = c.options()[0]
 						for o in c.options():
 							if r.board.entry(o["target"])["type"] == "A": pick = o
-						c.play(pick); main.refresh()
+						# the ghost preview must match what the move really does (cards aside)
+						var g: Dictionary = s._ghost(pick)
+						c.play(pick)
+						var drew := false
+						for e in c.events:
+							if e["t"] == "card": drew = true
+						if not drew and c.phase not in ["won", "lost", "forge"]:
+							ghost_checks += 1
+							# the enemy acts after the move but never changes HP or Charge
+							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp:
+								ghost_bad += 1
+								printerr("ghost %s, real hp %d/%d charge %d" % [g, r.hp, r.max_hp, r.charge])
+						main.refresh()
 					elif c.phase == "reward":
 						var rw: String = c.offer[0]
 						s._on_card(rw)
@@ -52,4 +66,5 @@ func _run() -> void:
 			finished += 1
 		await process_frame
 	print("smoke: %d/6 runs reached an end screen" % finished)
-	quit(0 if finished == 6 else 1)
+	print("ghost preview: %d moves checked, %d wrong" % [ghost_checks, ghost_bad])
+	quit(0 if finished == 6 and ghost_bad == 0 else 1)

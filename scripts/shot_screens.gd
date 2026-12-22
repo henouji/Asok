@@ -1,12 +1,12 @@
 extends SceneTree
 ## godot --headless --path . --script res://scripts/shot_screens.gd
-## Shots for brief 003 go in docs/shots/003/. This machine has no display and no GPU, so the 3D
+## Shots for brief 004 (the hero plate) go in docs/shots/004/. This machine has no display and no GPU, so the 3D
 ## view is painted on the CPU by VoxPaint (same models, same layout, same camera maths; flat face
 ## shading, no real light or shadows), then the screen's own HUD is painted on top by Pnt.
 ## Buttons, the seed field and the checkbox are drawn as toy boxes.
 
 var main
-const DIR := "res://docs/shots/003"
+const DIR := "res://docs/shots/004"
 
 func _init() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
@@ -83,9 +83,8 @@ func _hz(c: Combat, i: int, kind: String, extra: int = 0) -> void:
 	c.hazards[id]["land"] += extra * Balance.STRENGTHEN_LAND
 
 func _run() -> void:
-	main.show_start()
-	await _shot("01-start")
-	# 02: a fight with several hazards (one strengthened), the intent frame, the event space
+	# 01: a fight with several hazards (one strengthened), the intent frame, the event space;
+	# 6 Block on the HP bar, 1 keg, a level banked
 	var c := _fight_run(123, "Hexer", 2)
 	var b: Board = main.run.board
 	_hz(c, 2, "spikes")
@@ -107,14 +106,41 @@ func _run() -> void:
 	c.turns = 4
 	c.log = "Attack: 7 damage (0 Charge). Hexer: builds Rot 0/4."
 	main.refresh()
-	await _shot("02-fight-hazards-intent")
-	# 03: the dice settled, with targets and damage labels (one nudged)
+	await _shot("01-fight")
+	# 02: the dice settled, a target space hovered: the ghost preview on the HP bar and the kegs
 	c.dice = [3, 5]
 	c.phase = "pick"
 	main.run.charge = 2
 	main.refresh()
-	await _shot("03-dice-damage-preview")
-	# 04: an event card drawn (Draw Two -> Surge, Patch)
+	var scr = main.screen
+	var t: Dictionary = scr._targets()
+	var pick := -1
+	for i in t:   # a move that hurts, through the Block
+		if c.preview(t[i]["steps"])["total"] > 0 and (pick < 0 or t[i]["cost"] == 0):
+			pick = i
+	if pick < 0:
+		pick = t.keys()[0]
+	scr.hover = pick
+	scr.b3.hover = pick
+	print("ghost on space %d: %s" % [pick, scr._ghost(t[pick])])
+	await _shot("02-dice-ghost-hover")
+	# 03: the same dice, a die hovered that lands on a Charge space: a keg blinks in
+	scr.hover = -1
+	scr.b3.hover = -1
+	for k in c.dice.size():
+		var o := {}
+		for op in c.options():
+			if op["die"] == k and op["nudge"] == 0:
+				o = op
+		if not o.is_empty() and scr._ghost(o)["charge"] != main.run.charge:
+			scr.hover_die = k
+			print("die %d hovered: %s" % [k, scr._ghost(o)])
+			break
+	if scr.hover_die < 0:
+		scr.hover_die = 0
+	await _shot("03-die-hover-kegs")
+	scr.hover_die = -1
+	# 04: an event card drawn (Draw Two -> Surge, Patch), sliding in; 05: tucked away
 	c = _fight_run(77, "Slime", 1)
 	b = main.run.board
 	_hz(c, 5, "spikes")
@@ -127,8 +153,13 @@ func _run() -> void:
 	c.phase = "pick"
 	c.play(c.route_to(3))
 	main.refresh()
-	await _shot("04-event-card")
-	# 05: the Warden, a Wall that stops the 6, Big Spikes, a lock
+	main.screen.set_process(false)   # hold the slide mid-way
+	main.screen.card_t = 0.16
+	await _shot("04-event-card-sliding")
+	main.screen.card_t = 9.0
+	await _shot("05-event-card-tucked")
+	main.screen.set_process(true)
+	# 06: the Warden, a Wall that stops the 6, Big Spikes, a lock
 	c = _fight_run(31, "Warden", 4)
 	b = main.run.board
 	_hz(c, 9, "wall")
@@ -143,8 +174,8 @@ func _run() -> void:
 	c.dice = [3, 6]
 	c.phase = "pick"
 	main.refresh()
-	await _shot("05-wall-boss")
-	# 06-07: rewards after a fight, then a space being placed
+	await _shot("06-wall-boss")
+	# 07-09: a won fight, the reward cards, then a space being placed
 	c = _fight_run(5, "Brute", 1)
 	b = main.run.board
 	_hz(c, 2, "big_spikes")
@@ -156,14 +187,15 @@ func _run() -> void:
 	c.phase = "pick"
 	c.play(c.options()[0])   # passes Start (3rd banked level) and lands the killing Attack
 	main.refresh()
-	await _shot("06-won-before-rewards")
+	await _shot("07-won")
 	main.screen._on_continue()
+	await _shot("08-rewards")
 	if "fill_A" in c.offer:
 		main.screen._on_card("fill_A")
 	else:
 		main.screen._on_card(c.offer[0])
-	await _shot("07-rewards-place")
-	# 08: a grown board (Expand x2, upgrades, a Shrine and a Forge): the camera zooms out
+	await _shot("09-rewards-place")
+	# 10: a grown board (Expand x2, upgrades, a Shrine and a Forge): the camera zooms out
 	c = _fight_run(9, "Shover", 3)
 	b = main.run.board
 	b.insert_after(b.id_at(3), "P")
@@ -177,27 +209,7 @@ func _run() -> void:
 	_hz(c, 15, "spikes", 2)
 	c.target_id = b.id_at(2)
 	c.event_id = b.id_at(21)
+	main.run.charge = 3
 	main.refresh()
-	await _shot("08-grown-board")
-	# 09: the map
-	main.start_run("5")
-	main.run.map_roll()
-	main.refresh()
-	await _shot("09-map")
-	# 10, 11: victory, defeat
-	main.start_run("5")
-	main.run.fights_won = 6
-	main.run.level = 7
-	main.run.turns = 44
-	main.run.phase = "victory"
-	main.refresh()
-	await _shot("10-victory")
-	main.start_run("5")
-	main.run.fights_won = 3
-	main.run.level = 4
-	main.run.turns = 27
-	main.run.death_enemy = "Brute"
-	main.run.phase = "defeat"
-	main.refresh()
-	await _shot("11-defeat")
+	await _shot("10-grown-board-full-kegs")
 	quit(0)

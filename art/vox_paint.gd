@@ -37,7 +37,7 @@ static func paint(img: Image, cam: IsoCam, items: Array) -> void:
 
 static func _sprite(cam: IsoCam, col: Color, glow: bool, sc: float) -> Dictionary:
 	var px := Vox.UNIT * sc * cam.scale()
-	var key := "%s|%s|%.2f" % [col.to_html(), glow, px]
+	var key := "%s|%s|%.2f|%s" % [col.to_html(), glow, px, str(cam.basis)]   # the portrait uses its own angle
 	if _sprites.has(key):
 		return _sprites[key]
 	var h := 0.5 * Vox.UNIT * sc * 1.04   # a hair bigger: no seams between cubes

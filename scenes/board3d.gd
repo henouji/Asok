@@ -13,7 +13,9 @@ const ENEMY_COL := {
 const DIE_SCALE := 0.62
 const ENEMY_SCALE := 1.15
 const ICON_SCALE := 0.9
-const FIT_RECT := Rect2(24, 64, 940, 548)   # where the ring goes on the 1280 x 720 screen
+## Where the ring goes on the 1280 x 720 screen: the full width, from under the log strip (the
+## hero plate is above it) down to the top of the Roll button at the bottom middle.
+const FIT_RECT := Rect2(16, 156, 1248, 462)
 const ZOOM := 0.55        # closest zoom, as a share of the whole-ring view
 const FOCUS_PAD := 0.9    # world units kept around the knight and each focus point
 const PULL := 0.2         # how far the view leans from the knight toward the courtyard
@@ -24,6 +26,13 @@ var _cam_goal := IsoCam.new()   # the overview: the whole ring
 var _bounds: Array = []
 var cam_overview := false       # show the whole ring (placing rewards, picking a forge upgrade)
 var cam_focus: Array = []       # world points to keep in view besides the knight (dice targets)
+var fit_rect := FIT_RECT        # the open part of the screen now (narrower while reward cards show)
+## The player's own camera moves, on top of the automatic view: pan (world units, along the view
+## plane) and zoom (a factor on the view size). reset_view() clears them.
+var user_pan := Vector3.ZERO
+var user_zoom := 1.0
+const USER_ZOOM_MIN := 0.5
+const USER_ZOOM_MAX := 1.6
 var camera: Camera3D
 var lay: Dictionary = {}
 var board: Board
@@ -193,9 +202,9 @@ func set_board(b: Board, animate: bool = false) -> void:
 	ring.add_child(flag)
 	_build_ground()
 	_bounds = BoardLayout.bounds(lay)
-	_cam_goal.fit(_bounds, FIT_RECT)
+	_cam_goal.fit(_bounds, fit_rect)
 	if first or not animate:
-		cam.copy_from(follow_goal())
+		cam.copy_from(view_goal())
 	enemy.position = lay["center"]
 	for id in hz.keys():
 		_place_on(hz[id]["node"], id, 4)
@@ -576,8 +585,9 @@ func lunge_knight(speed: float = 1.0) -> void:
 	tw.tween_property(knight, "position", start, 0.14)
 
 ## The cannon on space i fires at the enemy: recoil, a puff of smoke, a cannonball in an arc.
+## Each gunpowder keg loaded into it (kegs) makes the blast and the ball bigger.
 ## Returns the flight time (at speed 1), or 0 if there is no cannon there.
-func fire_cannon(i: int, big: bool, speed: float = 1.0) -> float:
+func fire_cannon(i: int, big: bool, speed: float = 1.0, kegs: int = 0) -> float:
 	if not icons.has(i) or board == null or board.entries[i]["type"] != "A":
 		return 0.0
 	var n: Node3D = icons[i]
@@ -587,10 +597,12 @@ func fire_cannon(i: int, big: bool, speed: float = 1.0) -> float:
 	var pb: Basis = (n.get_parent() as Node3D).global_transform.basis
 	var back: Vector3 = pb.inverse() * (-aim * 0.12)
 	var tw := create_tween().set_speed_scale(speed)
-	tw.tween_property(n, "position", home + back, 0.05)
+	tw.tween_property(n, "position", home + back * (1.0 + 0.35 * kegs), 0.05)
 	tw.tween_property(n, "position", home, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	burst(muzzle, [Color("#f4f1ea"), Color("#c9c4ba"), Color("#ffb347")], 8 if big else 5, 0.9)
-	var ball := _bit(muzzle, Color("#2d3038"), Vector3.ZERO, 10.0, 0.16 if big else 0.11)
+	burst(muzzle, [Color("#f4f1ea"), Color("#c9c4ba"), Color("#ffb347")], (8 if big else 5) + 5 * kegs, 0.9 + 0.3 * kegs)
+	if kegs > 0:   # a flash of burning powder
+		burst(muzzle, [Color("#ff8a2a"), Color("#ffd45e"), Color("#fff3c4")], 4 * kegs, 1.2 + 0.2 * kegs)
+	var ball := _bit(muzzle, Color("#2d3038"), Vector3.ZERO, 10.0, (0.16 if big else 0.11) + 0.035 * kegs)
 	var node: Node3D = ball[0]
 	var to := enemy_mid()
 	var dur := 0.34 if big else 0.26
@@ -819,7 +831,7 @@ func _process(dt: float) -> void:
 		var amp := 0.18 + 0.5 * _flag_boost
 		flag.rotation.y = sin(_t * (3.0 + 8.0 * _flag_boost)) * amp
 	# camera: zoom to fit, shake
-	var goal := follow_goal()
+	var goal := view_goal()
 	if instant:
 		cam.copy_from(goal)
 	else:
@@ -848,7 +860,7 @@ func follow_goal() -> IsoCam:
 			pts.append(p + o + Vector3(0, 1.4, 0))
 	var f := IsoCam.new()
 	f.copy_from(_cam_goal)
-	f.fit(pts, FIT_RECT)
+	f.fit(pts, fit_rect)
 	var c := f.target - f.basis.z * f.target.dot(f.basis.z)
 	var oc := _cam_goal.target - g.basis.z * _cam_goal.target.dot(g.basis.z)
 	# the closest zoom that still shows at least SHOW_SHARE of the board's spaces
@@ -864,9 +876,41 @@ func follow_goal() -> IsoCam:
 		size = minf(size * 1.03, _cam_goal.size)
 	return g
 
+## The automatic view with the player's pan and zoom on top.
+func view_goal() -> IsoCam:
+	var g := follow_goal()
+	if user_zoom != 1.0 or user_pan != Vector3.ZERO:
+		g.size *= user_zoom
+		g.target += user_pan
+	return g
+
+## Pan by a screen-space drag (pixels): the board follows the mouse.
+func pan_by(d: Vector2) -> void:
+	var k := cam.scale()
+	user_pan += -cam.basis.x * d.x / k + cam.basis.y * d.y / k
+	var lim := _cam_goal.size * 0.6
+	if user_pan.length() > lim:
+		user_pan = user_pan.normalized() * lim
+	cam.target += -cam.basis.x * d.x / k + cam.basis.y * d.y / k   # no lag while dragging
+
+func zoom_by(f: float) -> void:
+	user_zoom = clampf(user_zoom * f, USER_ZOOM_MIN, USER_ZOOM_MAX)
+
+func reset_view() -> void:
+	user_pan = Vector3.ZERO
+	user_zoom = 1.0
+
+## Change the open part of the screen; the camera eases to the new view.
+func set_fit_rect(r: Rect2) -> void:
+	if r == fit_rect:
+		return
+	fit_rect = r
+	if not _bounds.is_empty():
+		_cam_goal.fit(_bounds, fit_rect)
+
 ## Share of the points that land inside the open part of the screen (not under the HUD).
 func shown_share(g: IsoCam, pts: Array) -> float:
-	var r := FIT_RECT.grow(-8)
+	var r := fit_rect.grow(-8)
 	var n := 0
 	for p in pts:
 		if r.has_point(g.project(p)):
@@ -885,8 +929,8 @@ func _aim(g: IsoCam, at: Vector3) -> void:
 	for ax in 2:
 		var lo: float = r.position[ax]
 		var hi: float = r.end[ax]
-		var flo: float = FIT_RECT.position[ax]
-		var fhi: float = FIT_RECT.end[ax]
+		var flo: float = fit_rect.position[ax]
+		var fhi: float = fit_rect.end[ax]
 		if hi - lo <= fhi - flo:
 			d[ax] = (flo + fhi) / 2.0 - (lo + hi) / 2.0
 		elif lo > flo:
@@ -903,7 +947,7 @@ func idle() -> void:
 
 ## Paint this scene with VoxPaint (for shots). Ground quads, then every voxel mesh.
 func paint(img: Image) -> void:
-	cam.copy_from(follow_goal())
+	cam.copy_from(view_goal())
 	# cube sprites can't turn: snap the figures to quarter turns for the preview
 	var ky := knight.rotation.y
 	var ey := enemy.rotation.y

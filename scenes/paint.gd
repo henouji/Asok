@@ -139,6 +139,17 @@ static func _px(x: int, y: int, col: Color) -> void:
 		img.set_pixel(x, y, img.get_pixel(x, y).blend(col))
 
 static var _boxes: Dictionary = {}
+static var _tex: Dictionary = {}
+
+## An Image drawn with its top-left at pos (a texture in the game, blended on the CPU).
+static func image(ci: CanvasItem, src: Image, pos: Vector2) -> void:
+	if img == null:
+		var key := src.get_instance_id()
+		if not _tex.has(key):
+			_tex[key] = ImageTexture.create_from_image(src)
+		ci.draw_texture(_tex[key], pos)
+		return
+	img.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), Vector2i(roundi(pos.x), roundi(pos.y)))
 
 ## Rounded rectangle. In the game a StyleBoxFlat (anti-aliased); on the CPU, row by row.
 static func rrect(ci: CanvasItem, r: Rect2, radius: float, col: Color) -> void:

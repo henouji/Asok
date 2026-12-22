@@ -1,12 +1,13 @@
 class_name IsoCam
 extends RefCounted
-## The orthographic fight camera as plain maths: 25 degrees round and 55 down, a turned 3/4
+## The orthographic fight camera as plain maths: 45 degrees round and 55 down, so the square ring
+## reads as a diamond (asked for in brief 004; 003 used 25 degrees round), a 3/4
 ## view from above, so every side of the ring shows its spaces (the classic 45/35 isometric view
 ## hid the near sides behind their parapets).
 ## The 3D Camera3D is set from it (apply), and the HUD and the CPU preview use project(), so
 ## labels sit exactly over the 3D objects and shots match the game's layout.
 
-static var yaw_deg := 25.0      # round the board
+static var yaw_deg := 45.0      # round the board: the ring is a diamond
 static var pitch_deg := 55.0    # down from level
 
 var view := Vector2(1280, 720)
