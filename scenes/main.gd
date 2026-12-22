@@ -5,9 +5,24 @@ var run: RunState = null
 var screen: Control = null
 var kind := ""
 var last_seed_text := ""
+var dimmer: ColorRect
+
+## Black veil over everything; its alpha is the brightness setting.
+func apply_brightness() -> void:
+	dimmer.color = Color(0, 0, 0, 1.0 - Settings.brightness)
+
 
 func _ready() -> void:
 	theme = ToyTheme.make()
+	Settings.load_saved()
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	dimmer = ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dimmer)
+	apply_brightness()
 	last_seed_text = _seed_from_launch()
 	show_start()
 

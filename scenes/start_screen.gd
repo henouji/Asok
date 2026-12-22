@@ -24,8 +24,27 @@ func _ready() -> void:
 	shake_box.position = Vector2(545, 590)
 	shake_box.size = Vector2(190, 44)
 	shake_box.add_theme_font_size_override("font_size", 18)
-	shake_box.toggled.connect(func(on): Settings.reduce_shake = on)
+	shake_box.toggled.connect(func(on):
+		Settings.reduce_shake = on
+		Settings.save())
 	add_child(shake_box)
+	var bl := Label.new()
+	bl.text = "Brightness"
+	bl.position = Vector2(440, 640)
+	bl.add_theme_font_size_override("font_size", 18)
+	add_child(bl)
+	var sl := HSlider.new()
+	sl.min_value = 0.5
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = Settings.brightness
+	sl.position = Vector2(560, 646)
+	sl.size = Vector2(240, 24)
+	sl.value_changed.connect(func(v):
+		Settings.brightness = v
+		main.apply_brightness()
+		Settings.save())
+	add_child(sl)
 
 ## A small 3D view: the knight on a walkway block, turning slowly.
 func _make_knight_view() -> void:
