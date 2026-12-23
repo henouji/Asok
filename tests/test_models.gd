@@ -26,3 +26,12 @@ func test_guns_have_models() -> bool:
 	for nm in Board3D.GUNS:
 		t.check(Vox.has(nm), "%s has a model" % nm)
 	return true
+
+## Frames on neighbouring spaces must not touch, even at the widest point of their pulse.
+func test_frames_stay_inside_their_space() -> bool:
+	var widest := Board3D.FRAME_SIZE + Board3D.FRAME_PULSE
+	t.check(widest < 1.0, "a frame is narrower than its space")
+	for corner in [false, true]:
+		var box := Board3D._frame_mesh(corner).get_aabb()
+		t.check(box.size.x * widest < 1.0 and box.size.z * widest < 1.0, "frame mesh fits one space (corner %s)" % corner)
+	return true

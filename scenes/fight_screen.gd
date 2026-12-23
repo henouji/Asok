@@ -945,18 +945,49 @@ func _set_text(i: int) -> String:
 			"C": out.append("+%d Charge" % Balance.SET_CHARGE_GAIN)
 	return " ".join(out)
 
-## While a card is picked or under the mouse: where it would complete a set, or break one.
+## While a card is picked or under the mouse: where it would complete a set, or break one. Places
+## next to each other that say the same share one tag, outside the wall, so the tags cover neither
+## the places nor each other.
 func _draw_set_tags(cam: IsoCam) -> void:
 	var r := chosen if chosen != "" else hover_card
 	if playing or not _picking() or r == "":
 		return
+	for tag in _set_tag_runs(r):
+		var side: int = b3.lay["cells"][tag["from"]]["side"]
+		var mid: Vector3 = (b3.space_top(tag["from"]) + b3.space_top(tag["to"])) / 2.0
+		var out3 := -BoardLayout.inward(side)
+		var out := (cam.project(mid + out3) - cam.project(mid)).normalized()
+		var size := 15 if tag["gain"] else 14
+		# the badge's near corner touches the wall's outer edge (the top of the parapet)
+		var sz := Vector2(UI.text_w(tag["txt"], size) + 18, size + 12.0)
+		var at := cam.project(mid + out3 * 0.6 + Vector3(0, 0.375 if out.y < 0 else 0.0, 0)) + out.sign() * sz / 2.0
+		_badge_free(at, out, tag["txt"], UI.GOLD_INK if tag["gain"] else UI.HURT_INK,
+			Color("#fff1c2") if tag["gain"] else UI.PANEL, size)
+
+## The tags for card r: [{txt, gain, from, to}], from..to = board indices of neighbours on one side.
+func _set_tag_runs(r: String) -> Array:
+	var at := {}   # board index -> [[txt, gain]]
 	for id in _card_targets(r):
 		var ch := _card_set_change(r, id)
-		var at := cam.project(b3.space_top(run.board.index_of(id)) + Vector3(0, 0.35, 0))
+		var tags: Array = []
 		for f in ch["gained"]:
-			_badge_free(at, Vector2.UP, SET_NAME[f] + " set", UI.GOLD_INK, Color("#fff1c2"), 15)
+			tags.append([SET_NAME[f] + " set", true])
 		for f in ch["lost"]:
-			_badge_free(at, Vector2.UP, "breaks %s set" % SET_NAME[f], UI.HURT_INK, UI.PANEL, 14)
+			tags.append(["breaks %s set" % SET_NAME[f], false])
+		at[run.board.index_of(id)] = tags
+	var out: Array = []
+	var open := {}   # txt -> its run that ended on the space before
+	for i in run.board.size():
+		var now := {}
+		for tag in at.get(i, []):
+			if open.has(tag[0]) and not run.board.entries[i]["corner"]:
+				now[tag[0]] = open[tag[0]]
+				now[tag[0]]["to"] = i
+			else:
+				now[tag[0]] = {"txt": tag[0], "gain": tag[1], "from": i, "to": i}
+				out.append(now[tag[0]])
+		open = now
+	return out
 
 ## Board badges drawn this frame, so later ones can keep clear of them.
 var _taken: Array[Rect2] = []
