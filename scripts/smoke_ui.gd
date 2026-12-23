@@ -3,6 +3,15 @@ extends SceneTree
 var main
 var ghost_checks := 0
 var ghost_bad := 0
+var wins := 0
+
+## A left click, the way the mouse would.
+func _click_at(p: Vector2) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.pressed = true
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = p
+	return ev
 
 func _init() -> void:
 	preload("res://scenes/fight_screen.gd").instant = true
@@ -44,16 +53,18 @@ func _run() -> void:
 								ghost_bad += 1
 								printerr("ghost %s, real hp %d/%d charge %d" % [g, r.hp, r.max_hp, r.charge])
 						main.refresh()
+					elif c.phase == "win_pick":
+						wins += 1
+						if wins % 4 == 0:   # skip some, take the rest
+							s._on_skip()
+						else:
+							s._on_card(c.offer[wins % 3])
+							s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(WinPick.targets(r.board)[0]))))
 					elif c.phase == "reward":
 						var rw: String = c.offer[0]
 						s._on_card(rw)
 						var tid: int = LevelUp.targets(rw, r.board, r.board.player_id)[0]
-						# click the target the way the mouse would
-						var ev := InputEventMouseButton.new()
-						ev.pressed = true
-						ev.button_index = MOUSE_BUTTON_LEFT
-						ev.position = s.screen_pos_of(r.board.index_of(tid))
-						s._gui_input(ev)
+						s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(tid))))
 					elif c.phase == "forge":
 						c.choose_forge(LevelUp.targets("upgrade", r.board)[0]); main.refresh()
 					else: s._on_continue()
@@ -64,4 +75,5 @@ func _run() -> void:
 		await process_frame
 	print("smoke: %d/6 runs reached an end screen" % finished)
 	print("ghost preview: %d moves checked, %d wrong" % [ghost_checks, ghost_bad])
-	quit(0 if finished == 6 and ghost_bad == 0 else 1)
+	print("new spaces after wins: %d offered" % wins)
+	quit(0 if finished == 6 and wins > 0 and ghost_bad == 0 else 1)

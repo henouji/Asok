@@ -72,6 +72,10 @@ func plot_ids() -> Array:
 			r.append(e["id"])
 	return r
 
+## True while a reward may still use up a plot (Balance.KEEP_PLOTS always stay).
+func can_lose_plot() -> bool:
+	return plot_ids().size() > Balance.KEEP_PLOTS
+
 ## Move forward `steps` (>=1) from index. passed = every index moved over (not the landing).
 func forward(from: int, steps: int) -> Dictionary:
 	var passed: Array = []
@@ -131,6 +135,15 @@ func fill(id: int, type: String) -> bool:
 	if not can_fill(id) or not (type in FILLABLE):
 		return false
 	entries[index_of(id)]["type"] = type
+	return true
+
+## Put a space on an ordinary entry, a plot or a space alike; what stood there is gone.
+func set_space(id: int, type: String, up: bool = false) -> bool:
+	var i := index_of(id)
+	if i < 0 or entries[i]["corner"] or not (type in FILLABLE):
+		return false
+	entries[i]["type"] = type
+	entries[i]["up"] = up and type in SPACE_TYPES
 	return true
 
 func can_remove(id: int, protected_id: int = -1) -> bool:

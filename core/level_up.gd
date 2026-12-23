@@ -29,9 +29,10 @@ static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 	for e in board.entries:
 		var ok := false
 		match r:
-			"fill_A", "fill_D", "fill_C", "fill_R", "fill_X", "fill_K", "fill_H": ok = board.can_fill(e["id"])
+			"fill_A", "fill_D", "fill_C", "fill_R", "fill_X", "fill_K", "fill_H": ok = board.can_fill(e["id"]) and board.can_lose_plot()
 			"upgrade": ok = board.can_upgrade(e["id"])
-			"demolish": ok = board.can_remove(e["id"], protected_id)
+			"demolish": ok = board.can_remove(e["id"], protected_id) \
+				and (e["type"] != "P" or board.can_lose_plot())
 			"corner_shrine", "corner_forge": ok = e["corner"] and e["type"] == "empty"
 			"expand": ok = true  # a new plot after any entry
 		if ok:

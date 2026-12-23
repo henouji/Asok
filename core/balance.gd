@@ -47,7 +47,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 10
+const ENEMY_HP_PER_CLEAR_PCT := 30
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -56,6 +56,16 @@ const CARD_BACK_STEPS := 3
 const CARD_DRAW_MORE := 2
 
 const MIN_SPACES := 8
+## Rewards never fill or remove these last plots: enemies need somewhere to build.
+const KEEP_PLOTS := 2
+
+## The pick after a won normal fight (see WinPick).
+const WIN_CARDS := 3
+## Chance that an Attack, Defend or Charge card comes upgraded (+).
+const WIN_UPGRADED_PCT := 25
+## The kind of space a Fight on the map promises: A Attack, D Defend, C Charge, B a buff. Sums to 100.
+const FIGHT_KIND_PCT := {"A": 35, "D": 25, "C": 15, "B": 25}
+
 ## Start layout, per side: A=Attack D=Defend C=Charge .=plot (6 A, 4 D, 3 C, 7 plots)
 const START_SIDES := ["A.DC.", "AD.A.", ".CAD.", "A.DCA"]
 

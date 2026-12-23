@@ -3,6 +3,7 @@ extends Node3D
 ## The map in 3D voxels: a long floating island with the path laid across it from the Entrance
 ## (left) to the boss (right). Spaces are stone slabs with a coloured top (Fight red, Rest green)
 ## and what waits there on top (a monster, a campfire, the Warden); links are stepping stones.
+## Beside each monster stands the icon of the kind of space that Fight promises.
 ## Same camera, light and CPU preview as the fight board (Board3D). It only shows things: the map
 ## screen tells it what to show and draws the text over it at cam.project() of tile_top().
 
@@ -18,6 +19,9 @@ const COL := {
 }
 const WARDEN := Color("#5c6b8a")
 const MONSTER := Color("#5a5470")   # a dark shape: which monster it is stays a surprise
+
+## The promised kind's icon: the board's own, and a gold star for "any buff space".
+const KIND_ICON := {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}
 
 var cam := IsoCam.new()
 var camera: Camera3D
@@ -181,6 +185,9 @@ func _tile(id: int, st: String) -> void:
 			else:
 				on = _mesh("mmonster", Vox.grid("enemy", MONSTER), Vector3(4.5, 0, 3))
 				on.scale = Vector3.ONE * 0.5
+				var ic := _kind_icon(map.nodes[id]["kind"])
+				ic.position = Vector3(0, top, 0) + right * 0.36 + toward * 0.16
+				n.add_child(ic)
 		"rest":
 			if st == "done":
 				on = _flag()
@@ -195,7 +202,20 @@ func _tile(id: int, st: String) -> void:
 			on.scale = Vector3.ONE * 1.1
 	if on != null:
 		on.position = Vector3(0, top, 0)
+		if t == "fight" and st != "done":
+			on.position -= right * 0.24   # room for the icon
 		n.add_child(on)
+
+func _kind_icon(kind: String) -> MeshInstance3D:
+	var m: MeshInstance3D
+	if KIND_ICON.has(kind):
+		var sz := Vox.size_of(KIND_ICON[kind])
+		m = _mesh("mkind|" + kind, Vox.grid(KIND_ICON[kind]), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
+	else:
+		m = _mesh("mkind|star", _star_grid(), Vector3(4.5, 0, 4.5))
+		m.rotation.y = atan2(-right.z, right.x)   # its top point away from the camera
+	m.scale = Vector3.ONE * 0.75
+	return m
 
 func _flag() -> MeshInstance3D:
 	var f := _mesh("mflag", _flag_grid(), Vector3(1, 0, 1))
@@ -279,6 +299,17 @@ static func _campfire_grid() -> Dictionary:
 	for p in [Vector3i(0, 0, 0), Vector3i(6, 0, 1), Vector3i(1, 0, 6), Vector3i(6, 0, 6)]:
 		cells[p] = Color("#8d877c")   # ring stones
 	return {"cells": cells, "glow": glow}
+
+## A gold star, lying on the slab (the camera looks down on it): any buff space.
+static func _star_grid() -> Dictionary:
+	var cells := {}
+	var shape := ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..#####..", ".###.###.", ".#.....#."]
+	for z in shape.size():
+		for x in 9:
+			if shape[z][x] == "#":
+				for y in 2:
+					cells[Vector3i(x, y, z)] = Color("#f2b724")
+	return {"cells": cells, "glow": {}}
 
 ## A small gold pennant: the space is done.
 static func _flag_grid() -> Dictionary:

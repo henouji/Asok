@@ -3,6 +3,7 @@ extends SceneTree
 ##
 ## Sensible, not clever: avoid landing on hazards, prefer routes that pass few hazards, take the
 ## event space when HP is fine, use Charge for strong attacks, fill plots before anything else.
+## After "--": --runs N (default 200), --skip-picks (never take the new space after a win).
 
 ## Best score among the moves the current die allows.
 func _best_score(c: Combat) -> float:
@@ -89,6 +90,44 @@ func _pick_reward(c: Combat) -> String:
 		if o in c.offer: return o
 	return c.offer[0]
 
+## How much a space type is worth to this bot.
+func _space_value(t: String, up: bool) -> float:
+	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "K": 3.0, "C": 2.5, "D": 2.0}[t]
+	return v + (2.0 if up else 0.0)
+
+func _weakest(b: Board) -> int:
+	var best := -1
+	var bv := 1e9
+	for id in WinPick.targets(b):
+		var e: Dictionary = b.entries[b.index_of(id)]
+		var v := _space_value(e["type"], e["up"])
+		if e["type"] == "C" and b.counts()["C"] <= 2:
+			v += 3.0   # keep some Charge
+		if v < bv:
+			bv = v
+			best = id
+	return best
+
+## The new space after a win: the best card, placed like a level-up fill; or over the weakest
+## space. Skips when it would not beat what it replaces. Returns the card taken, "" if skipped.
+func _win_pick(c: Combat) -> String:
+	var b := c.run.board
+	var card: String = c.offer[0]
+	for o in c.offer:
+		if _space_value(WinPick.type_of(o), WinPick.is_up(o)) > _space_value(WinPick.type_of(card), WinPick.is_up(card)):
+			card = o
+	var target := -1
+	if WinPick.replaces(b):
+		target = _weakest(b)
+		var e: Dictionary = b.entries[b.index_of(target)]
+		if _space_value(e["type"], e["up"]) >= _space_value(WinPick.type_of(card), WinPick.is_up(card)):
+			c.skip_win_pick()
+			return ""
+	else:
+		target = _pick_target(c, "fill_" + WinPick.type_of(card))
+	c.choose_win_card(card, target)
+	return card
+
 func _pick_target(c: Combat, rw: String) -> int:
 	var b := c.run.board
 	var tg: Array = LevelUp.targets(rw, b, b.player_id)
@@ -136,7 +175,15 @@ func _map_pick(r: RunState) -> int:
 	return best
 
 func _init() -> void:
-	var n := 200
+	var args := OS.get_cmdline_user_args()
+	var n := int(args[args.find("--runs") + 1]) if "--runs" in args else 200
+	var skip_all := "--skip-picks" in args
+	var picks := {}         # win picks taken, by kind
+	var picks_up := 0
+	var picks_replaced := 0
+	var picks_skipped := 0
+	var buffs_total := 0
+	var len_total := 0
 	var wins := 0
 	var fights := 0
 	var turns_total := 0
@@ -190,12 +237,26 @@ func _init() -> void:
 								pick = id
 								break
 						c.choose_forge(pick)
+					elif c.phase == "win_pick":
+						var full := WinPick.replaces(r.board)
+						var got := ""
+						if skip_all:
+							c.skip_win_pick()
+						else:
+							got = _win_pick(c)
+						if got == "":
+							picks_skipped += 1
+						else:
+							var kn := WinPick.kind_name(WinPick.kind_of(got))
+							picks[kn] = picks.get(kn, 0) + 1
+							if WinPick.is_up(got): picks_up += 1
+							if full: picks_replaced += 1
 					elif c.phase == "reward":
 						var rw := _pick_reward(c)
 						c.choose_reward(rw, _pick_target(c, rw))
 					else:
-						if c.phase == "won" and c.banked > 0 and not c.is_boss:
-							r.finish_fight()   # opens the rewards
+						if c.phase == "won" and not c.is_boss and (c.banked > 0 or not c.win_picked):
+							r.finish_fight()   # opens the new space, then the rewards
 							continue
 						fights += 1
 						turns_total += c.turns
@@ -225,7 +286,9 @@ func _init() -> void:
 			deaths_enemy[r.death_enemy] = deaths_enemy.get(r.death_enemy, 0) + 1
 		var cnt := r.board.counts()
 		plots_total += cnt["P"]
-		spaces_total += cnt["A"] + cnt["D"] + cnt["C"]
+		spaces_total += r.board.space_count() - cnt["P"]
+		buffs_total += cnt["R"] + cnt["X"] + cnt["K"] + cnt["H"]
+		len_total += r.board.size()
 	var f: float = max(fights, 1)
 	var dead := n - wins
 	print("runs: %d  seeds 1..%d" % [n, n])
@@ -235,7 +298,12 @@ func _init() -> void:
 	print("avg damage taken per fight: %.2f (passing %.2f, landing %.2f)" % [(dmg_pass + dmg_land) / f, dmg_pass / f, dmg_land / f])
 	print("event cards drawn per fight: %.2f" % (cards / f))
 	print("avg hazards on the board at fight end: %.2f" % (hz_end / f))
-	print("avg final board: %.1f plots + %.1f other spaces" % [float(plots_total) / n, float(spaces_total) / n])
+	print("avg final board: %.1f plots + %.1f filled spaces (%.1f of them buffs), ring length %.1f" % [float(plots_total) / n,
+		float(spaces_total) / n, float(buffs_total) / n, float(len_total) / n])
+	var taken := 0
+	for k in picks: taken += picks[k]
+	print("new spaces after wins: %d taken (%d upgraded, %d replaced a space), %d skipped; by kind %s" % [taken, picks_up,
+		picks_replaced, picks_skipped, str(picks)])
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f" % (rerolls / f))
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])

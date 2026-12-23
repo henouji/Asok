@@ -617,8 +617,8 @@ func sync(c: Combat) -> void:
 	set_board(c.run.board, true)
 	if enemy_name != c.enemy_name:
 		set_enemy(c.enemy_name)
-	var over: bool = c.phase in ["won", "lost", "reward"]
-	if c.phase == "won" or c.phase == "reward":
+	var over: bool = c.phase in ["won", "lost", "win_pick", "reward"]
+	if c.phase in ["won", "win_pick", "reward"]:
 		if enemy_alive:
 			enemy_alive = false
 			enemy.visible = false

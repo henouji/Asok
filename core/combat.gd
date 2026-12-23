@@ -1,8 +1,9 @@
 class_name Combat
 extends RefCounted
 ## One fight, step by step. Phases: "roll" -> "pick" (reroll once, then use either die) -> ("forge")? -> "roll" ...
-## ends in "won" or "lost". After a win with banked levels, RunState switches to "reward"
-## until every banked level has been picked, then back to "won".
+## ends in "won" or "lost". After a normal win RunState switches to "win_pick" (take
+## a new space or skip), then with banked levels to "reward" until every one has been picked. Each
+## goes back to "won" when done.
 ##
 ## Enemies never attack: each move builds a hazard on a plot (or shoves / locks). The plot the
 ## next build goes on is chosen when the intent is shown (target_id).
@@ -34,7 +35,8 @@ var target_id: int = -1         # plot the shown intent builds on (-1 = none)
 var event_id: int = -1          # entry the event space sits on (-1 = none)
 var turns: int = 0
 var log: String = "Roll the die."
-var offer: Array = []           # rewards on offer (phase "reward")
+var offer: Array = []           # cards on offer (phases "win_pick" and "reward")
+var win_picked: bool = false    # the new space for this win has been offered
 var banked: int = 0             # level-ups waiting for their reward
 var levels_gained: int = 0
 var is_boss: bool = false
@@ -653,6 +655,31 @@ func _end(p: String) -> void:
 	event_id = -1
 	target_id = -1
 	_ev({"t": "clear"})
+
+## After a normal win: offer three new spaces, one of `kind`. Returns false if that was done already.
+func begin_win_pick(kind: String) -> bool:
+	if phase != "won" or win_picked:
+		return false
+	win_picked = true
+	phase = "win_pick"
+	offer = WinPick.offer(kind, run.rng)
+	return true
+
+## Take a card and put it on a target entry id. Returns false if illegal (nothing changes).
+func choose_win_card(card: String, target: int) -> bool:
+	if phase != "win_pick" or not (card in offer) or not WinPick.apply(card, run.board, target):
+		return false
+	_end_win_pick("%s built." % WinPick.label(card))
+	return true
+
+func skip_win_pick() -> void:
+	assert(phase == "win_pick")
+	_end_win_pick("Skipped the new space.")
+
+func _end_win_pick(what: String) -> void:
+	offer = []
+	phase = "won"
+	log = what
 
 ## After a win: start picking the banked rewards. Returns false if there are none.
 func begin_rewards() -> bool:

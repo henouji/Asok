@@ -3,7 +3,8 @@ extends RefCounted
 ## The map: a branching path from the Entrance (node 0) to the boss (the last node), in rows.
 ## Paths split and rejoin; every link goes one row forward. Each move follows one link.
 
-var nodes: Array = []   # {type:"entrance"/"fight"/"rest"/"boss", row, col, next:[ids], cleared}
+var nodes: Array = []   # {type:"entrance"/"fight"/"rest"/"boss", kind, row, col, next:[ids], cleared}
+                        # kind: the kind of space a Fight promises (see WinPick), "" elsewhere
 var rows: Array = []    # rows[r] = node ids in that row, top to bottom
 var pos: int = 0
 var path: Array = [0]   # every space you stopped on, in order
@@ -19,7 +20,7 @@ func _init(rng: RandomNumberGenerator) -> void:
 		var ids: Array = []
 		for c in widths[r]:
 			ids.append(nodes.size())
-			nodes.append({"type": "fight", "row": r, "col": c, "next": [], "cleared": false})
+			nodes.append({"type": "fight", "kind": "", "row": r, "col": c, "next": [], "cleared": false})
 		rows.append(ids)
 	nodes[0]["type"] = "entrance"
 	nodes[-1]["type"] = "boss"
@@ -29,6 +30,9 @@ func _init(rng: RandomNumberGenerator) -> void:
 			nodes[ids[rng.randi_range(0, ids.size() - 1)]]["type"] = "rest"
 	for r in rows.size() - 1:
 		_link(rows[r], rows[r + 1], rng)
+	for e in nodes:
+		if e["type"] == "fight":
+			e["kind"] = WinPick.roll_kind(rng)
 
 ## Links one row to the next without crossings. 2 -> 3: each space reaches the middle and its own
 ## side. 3 -> 2: the outer spaces go straight on, the middle one can go either way. One of the

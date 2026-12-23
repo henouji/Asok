@@ -18,6 +18,8 @@ func _play(seed_in: int) -> String:
 					c.roll()
 				elif c.phase == "pick":
 					c.play(c.options()[0])
+				elif c.phase == "win_pick":
+					c.choose_win_card(c.offer[0], WinPick.targets(r.board)[0])
 				elif c.phase == "reward":
 					var rw: String = c.offer[0]
 					c.choose_reward(rw, LevelUp.targets(rw, r.board, r.board.player_id)[0])

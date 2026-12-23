@@ -3,6 +3,7 @@ extends SceneTree
 ## Plays fights through the real fight screen WITH the animated playback (time runs 4x), clicking
 ## the way a player would (dice, spaces, reward cards). Checks that every event plays without a
 ## script error, that input waits for playback, and that the screen matches the state after.
+## After "--": --part N plays only the N-th fight of the plan (0-5), to run them side by side.
 var main
 var errors := 0
 var kinds := {}
@@ -25,7 +26,7 @@ func _check(s: Control, what: String) -> void:
 	if c == null:
 		return
 	var b3: Board3D = s.b3
-	if c.phase in ["roll", "pick", "forge", "reward"] and b3.knight_i != main.run.board.player_index():
+	if c.phase in ["roll", "pick", "forge", "win_pick", "reward"] and b3.knight_i != main.run.board.player_index():
 		errors += 1
 		printerr("knight shown on %d, state %d (%s)" % [b3.knight_i, main.run.board.player_index(), what])
 	if s.shown["hp"] != main.run.hp or s.shown["enemy_hp"] != maxi(c.enemy_hp, 0):
@@ -46,6 +47,9 @@ func _settled(s) -> void:
 func _run() -> void:
 	var actions := 0
 	var plan := [[11, ""], [12, "Shover"], [13, "Warden"], [14, "Hexer"], [15, "Slime"], [16, "Brute"]]
+	var args := OS.get_cmdline_user_args()
+	if "--part" in args:
+		plan = [plan[int(args[args.find("--part") + 1])]]
 	for p in plan:
 		var sd: int = p[0]
 		main.start_run(str(sd))
@@ -89,6 +93,12 @@ func _run() -> void:
 							_click(s, s.screen_pos_of(t.keys()[0]))
 						if c.phase == "pick" and not s.playing:
 							c.play(c.options()[0]); main.refresh()
+					elif c.phase == "win_pick":
+						if sd % 3 == 0:
+							s._on_skip()
+						else:
+							s._on_card(c.offer[actions % 3])
+							_click(s, s.screen_pos_of(r.board.index_of(WinPick.targets(r.board)[0])))
 					elif c.phase == "reward":
 						var rw: String = c.offer[0]
 						s._on_card(rw)
