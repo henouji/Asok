@@ -17,6 +17,7 @@ const FIT_RECT := Rect2(24, 64, 1232, 360)
 const COL := {
 	"entrance": Color("#f2b724"), "fight": Color("#e0523f"), "rest": Color("#3fb35a"), "boss": Color("#6a3bb0"),
 }
+const BOSS_H := 14.0       # height of the boss on its space, in cubes
 const WARDEN := Color("#5c6b8a")
 const MONSTER := Color("#5a5470")   # a dark shape: which monster it is stays a surprise
 
@@ -195,8 +196,10 @@ func _tile(id: int, st: String) -> void:
 				on = _mesh("mcampfire", _campfire_grid(), Vector3(3.5, 0, 3.5))
 				on.scale = Vector3.ONE * 0.9
 		"boss":
-			on = _mesh("mwarden", Vox.grid("enemy", WARDEN), Vector3(4.5, 0, 3))
-			on.scale = Vector3.ONE * 0.8
+			var boss := Board3D.enemy_model(Enemies.BOSS)
+			var bs := Vox.size_of(boss)
+			on = _mesh("mwarden", Vox.grid(boss, WARDEN), Vector3(bs.x / 2.0, 0, bs.z / 2.0))
+			on.scale = Vector3.ONE * BOSS_H / bs.y
 		"entrance":
 			on = _mesh("mtower", Vox.grid("tower_stump"), Vector3(3, 0, 3))
 			on.scale = Vector3.ONE * 1.1

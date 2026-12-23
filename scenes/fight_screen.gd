@@ -975,7 +975,7 @@ func _draw_foe_plate(col: Color) -> void:
 	# the monster's face, on a backdrop in its own colour
 	Pnt.rrect(self, FOE_FACE, 16, UI.EDGE)
 	Pnt.rrect(self, FOE_FACE.grow(-3), 13, col.lightened(0.75))
-	Pnt.image(self, UI.enemy_portrait(col, 72), FOE_FACE.get_center() - Vector2(36, 34))
+	Pnt.image(self, UI.enemy_portrait(c.enemy_name, col, 72), FOE_FACE.get_center() - Vector2(36, 34))
 	UI.pill(self, Rect2(FOE_BAR.position + Vector2(sh, 0), FOE_BAR.size), float(hp) / c.enemy_max, col, "", bar_trail["enemy"])
 	var ty := FOE_BAR.get_center().y - UI.bold().get_height(30) / 2.0
 	UI.text(self, "%d/%d" % [hp, c.enemy_max], Vector2(FOE_BAR.end.x + 14, ty), 30, UI.TEXT)

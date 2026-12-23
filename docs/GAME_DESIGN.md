@@ -227,6 +227,9 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
   the 3D board.
 - **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
   Enemies and the map come later.
+- **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,
+  Brute, Hexer, Shover, Warden), and Attack and Cannon buff spaces have bigger siege guns whose
+  barrels reach over the courtyard. The models are in `art/models/siege.gd`.
 
 Build brief: `docs/pending/003-voxel-look.md`.
 
