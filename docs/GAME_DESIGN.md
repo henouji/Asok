@@ -150,7 +150,35 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - The two-plot limit holds for level-ups too: with two plots left they offer no fills, and
   Demolish can't take a plot.
 - The new space is picked first, then any banked level-ups. Level-ups are otherwise unchanged.
-- Enemy HP goes up 30% per fight won (it was 10%) to make up for the stronger ring.
+- Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% since sets).
+
+## Sets: three of a kind on one side
+
+Chosen by the user 2026-12-23: where you place a space should matter as much as which one you take.
+(Rules marked * are first guesses that the user has not weighed in on yet. The numbers are in
+`core/balance.gd`.)
+
+- The corners split the ring into four sides. **Three spaces of one family on the same side make a
+  set.** They don't have to be neighbours. More than three still count as one set.*
+- **Landing** on any space of a set gives its bonus, on top of what the space does. Passing gives
+  nothing.
+
+| Set | Bonus on landing | Spaces that count |
+|---|---|---|
+| Attack | 3 damage | Attack, Archer, Cannon |
+| Defend | +3 Block | Defend, Field Kitchen |
+| Charge | +1 Charge | Charge |
+
+- The **Amplifier** counts as every family. Landing on it gives the bonus of every set it is part
+  of.* A jammed Amplifier doesn't count until the jam ends, and Amplifiers alone make no set.*
+- A Cannon with no Charge still gives the set's 3 damage.* A locked space, or one with the event
+  card on it, gives no bonus.*
+- The starting ring has no set. One Attack on the second or fourth side completes one.
+- **Look:** the wall behind a set gets a gold rail and cloth in the family's colour. While placing a
+  space, plots where it completes a set are gold and say so, and spaces whose set would break say
+  that too.
+- Ballista joins the Attack family and Barricade the Defend family once they are built.
+- Enemy HP goes up 40% per fight won (it was 30%) to make up for the bonus.
 
 ## The map mini-board (run structure)
 
@@ -197,7 +225,7 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 30% for each fight already cleared in the act.
+- Enemy HP goes up 40% for each fight already cleared in the act.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
@@ -253,8 +281,7 @@ Decided:
   - All hazards are cleared when a fight ends.
 - **Event space.** One special space that jumps to a random spot on every enemy turn. Landing
   on it draws a random event card that usually moves you. The next card is **not** shown.
-- **Side sets.** A side that holds enough spaces of one type gets a bonus for that side.
-  The details wait until after the next playtest.
+- **Side sets.** Built 2026-12-23: see "Sets: three of a kind on one side".
 
 Exact rules and first numbers for the next build: `docs/done/002-hazard-board.md` (report: `docs/reports/002-report.md`).
 

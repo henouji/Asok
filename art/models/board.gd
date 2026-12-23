@@ -73,6 +73,15 @@ const MODELS := {
 			["........", ".GGGGGG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GGGGGG.", "........"],
 		],
 	},
+	"set_trim": {
+		# A space of a set: cloth in the family's colour between the merlons, a gold rail on top.
+		# Goes over the parapet's upper layers (y 7).
+		"palette": {"c": "tint", "G": "#f3c13a"},
+		"layers": [
+			{"n": 2, "rows": ["..cc..cc", "........", "........", "........", "........", "........", "........", "........"]},
+			["GGGGGGGG", "........", "........", "........", "........", "........", "........", "........"],
+		],
+	},
 	"icon_cannon": {
 		# Cannon (Attack): iron barrel on a wooden carriage, the muzzle toward +z (aimed at the enemy).
 		"palette": {"w": "#8a5a33", "k": "#3b3540", "K": "#9aa1ad", "b": "#4a4f5c", "B": "#7a8191", "r": "#2d3038", "h": "#111111"},

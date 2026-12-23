@@ -47,7 +47,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 30
+const ENEMY_HP_PER_CLEAR_PCT := 40
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -58,6 +58,13 @@ const CARD_DRAW_MORE := 2
 const MIN_SPACES := 8
 ## Rewards never fill or remove these last plots: enemies need somewhere to build.
 const KEEP_PLOTS := 2
+
+## Sets: this many spaces of one family on one side make a set. Landing on any of them gives its
+## family's bonus on top of the space's own effect (see Board.sets_at).
+const SET_SIZE := 3
+const SET_ATTACK_DAMAGE := 3
+const SET_DEFEND_BLOCK := 3
+const SET_CHARGE_GAIN := 1
 
 ## The pick after a won normal fight (see WinPick).
 const WIN_CARDS := 3
