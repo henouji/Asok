@@ -260,7 +260,7 @@ func test_enemy_hp_scaling() -> bool:
 func test_shrine_and_forge() -> bool:
 	var c := H.fight()
 	var b := c.run.board
-	b.install_corner(b.id_at(6), "shrine")
+	b.build_tower(b.id_at(6), "shrine")
 	c.run.hp = 20
 	H.at(c, 4)
 	H.go(t, c, 4)   # passes 5, Shrine (heal 2), 7; lands 8 (Defend)
@@ -271,7 +271,7 @@ func test_shrine_and_forge() -> bool:
 	t.check(c.run.hp == 10 + P * 25 / 100, "shrine land heal 25%%, got %d" % c.run.hp)
 	c = H.fight()
 	b = c.run.board
-	b.install_corner(b.id_at(6), "forge")
+	b.build_tower(b.id_at(6), "forge")
 	H.at(c, 4)
 	H.go(t, c, 4)
 	t.check(c.run.charge == 1, "forge pass +1 charge")

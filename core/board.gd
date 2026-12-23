@@ -11,7 +11,7 @@ const CORNERS := {
 	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
 }
 const SPACE_TYPES := ["A", "D", "C"]
-## Buff spaces (rewards): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
+## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
 const BUFF_TYPES := ["R", "X", "K", "H"]
 const FILLABLE := ["A", "D", "C", "R", "X", "K", "H"]
 ## Families, for sets of three. The Amplifier ("X") counts as every family.
@@ -160,6 +160,27 @@ func set_change(id: int, type: String) -> Dictionary:
 	return {"gained": after.filter(func(f): return not f in before),
 		"lost": before.filter(func(f): return not f in after)}
 
+## What swapping a and b does to the sets of their sides, in the form of set_change. A family that
+## one side gains and the other loses is in both lists. Changes nothing.
+func swap_change(a: int, b: int) -> Dictionary:
+	var out := {"gained": [], "lost": []}
+	if not can_swap(a, b):
+		return out
+	var ia := index_of(a)
+	var ib := index_of(b)
+	var sides := [ia] if ib in side_indices(ia) else [ia, ib]
+	var before := sides.map(func(i): return side_sets(i))
+	_trade(ia, ib)
+	var after := sides.map(func(i): return side_sets(i))
+	_trade(ia, ib)
+	for k in sides.size():
+		for f in FAMILIES:
+			if f in after[k] and not f in before[k] and not f in out["gained"]:
+				out["gained"].append(f)
+			if f in before[k] and not f in after[k] and not f in out["lost"]:
+				out["lost"].append(f)
+	return out
+
 # ---- editing: all keep the player on the same space, via ids ----
 
 ## Insert a space ("A","D","C") or an empty plot ("P") after entry `id`.
@@ -225,6 +246,27 @@ func up_at(i: int) -> bool:
 			return true
 	return false
 
+## Two different ordinary entries, spaces or plots. Two that are the same would change nothing.
+func can_swap(a: int, b: int) -> bool:
+	var i := index_of(a)
+	var j := index_of(b)
+	if i < 0 or j < 0 or entries[i]["corner"] or entries[j]["corner"]:
+		return false
+	return entries[i]["type"] != entries[j]["type"] or entries[i]["up"] != entries[j]["up"]
+
+## Trade what stands on two entries, upgrades included. The ids stay in place, and so does the player.
+func swap(a: int, b: int) -> bool:
+	if not can_swap(a, b):
+		return false
+	_trade(index_of(a), index_of(b))
+	return true
+
+func _trade(i: int, j: int) -> void:
+	for k in ["type", "up"]:
+		var v = entries[i][k]
+		entries[i][k] = entries[j][k]
+		entries[j][k] = v
+
 func amplifier_ids() -> Array:
 	var r: Array = []
 	for e in entries:
@@ -238,11 +280,20 @@ func upgrade(id: int) -> bool:
 	entries[index_of(id)]["up"] = true
 	return true
 
-func install_corner(id: int, piece: String) -> bool:
+## A tower goes on an empty corner. Once none is left it replaces a different tower, never Start.
+func can_build_tower(id: int, piece: String) -> bool:
 	var i := index_of(id)
-	if i < 0 or not entries[i]["corner"] or entries[i]["type"] != "empty" or not CORNERS.has(piece):
+	if i < 0 or not entries[i]["corner"] or not CORNERS.has(piece) or piece in ["start", "empty"]:
 		return false
-	entries[i]["type"] = piece
+	var old: String = entries[i]["type"]
+	if not empty_corner_ids().is_empty():
+		return old == "empty"
+	return old != "start" and old != piece
+
+func build_tower(id: int, piece: String) -> bool:
+	if not can_build_tower(id, piece):
+		return false
+	entries[index_of(id)]["type"] = piece
 	return true
 
 func empty_corner_ids() -> Array:

@@ -112,9 +112,7 @@ func test_jam_clears_when_fight_ends() -> bool:
 
 func test_buff_fills() -> bool:
 	var b := Board.new()
-	for r in ["fill_R", "fill_X", "fill_K", "fill_H"]:
-		t.check(LevelUp.usable(r, b), r + " usable with plots")
-	t.check(LevelUp.apply("fill_X", b, b.id_at(2)), "fill Amplifier")
+	t.check(b.fill(b.id_at(2), "X"), "fill Amplifier")
 	t.check(b.entries[2]["type"] == "X", "now an Amplifier")
 	t.check(not b.can_upgrade(b.id_at(2)), "buff spaces are not upgradable")
 	return true

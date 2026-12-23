@@ -101,10 +101,12 @@ func _run() -> void:
 							s._on_card(c.offer[actions % 3])
 							_click(s, s.screen_pos_of(r.board.index_of(WinPick.targets(r.board)[0])))
 					elif c.phase == "reward":
-						var rw: String = c.offer[0]
+						var rw: String = "swap" if "swap" in c.offer else c.offer[actions % c.offer.size()]
 						s._on_card(rw)
 						var tid: int = LevelUp.targets(rw, r.board, r.board.player_id)[0]
 						_click(s, s.screen_pos_of(r.board.index_of(tid)))
+						if rw == "swap":
+							_click(s, s.screen_pos_of(r.board.index_of(LevelUp.swap_partners(r.board, tid)[0])))
 					elif c.phase == "forge":
 						_click(s, s.screen_pos_of(r.board.index_of(LevelUp.targets("upgrade", r.board)[0])))
 					else:
