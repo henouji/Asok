@@ -141,9 +141,9 @@ static func icon_of(board: Board, i: int) -> String:
 	match e["type"]:
 		"R": return "icon_archer"
 		"X": return "icon_amp_off" if board.jam.has(e["id"]) else "icon_amp"
-		"K": return "icon_mortar"
+		"K": return "mortar_siege"
 		"H": return "icon_pot"
-	return {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if board.up_at(i) else "")
+	return {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if board.up_at(i) else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
 ## lightness: Defend is darkest, Charge lightest.
