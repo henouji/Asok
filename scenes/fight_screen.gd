@@ -358,7 +358,7 @@ func _update_frames() -> void:
 	b3.set_frames(list)
 	# the camera: the whole ring when placing, else close on the knight and the dice targets
 	b3.cam_overview = not places.is_empty() or _picking() or c.phase == "forge"
-	b3.set_fit_rect(REWARD_FIT if _picking() else Board3D.FIT_RECT)
+	b3.set_fit_rect(REWARD_FIT if _picking() and chosen == "" else Board3D.FIT_RECT)
 	b3.cam_focus = []
 	for i in t:
 		b3.cam_focus.append(b3.space_top(i))
@@ -837,9 +837,12 @@ func _draw() -> void:
 		return
 	var cam := b3.cam
 	_taken.clear()
-	_draw_board_tags(cam)
+	_no_room.clear()
 	_draw_enemy_hud(cam)
+	_draw_die_labels(cam)
+	_draw_board_tags(cam)
 	_draw_target_labels(cam)
+	_draw_hover_name(cam)
 	_draw_floaters(cam)
 	_draw_cards()
 	_draw_hint()
@@ -863,8 +866,8 @@ func _hz_numbers(h: Dictionary) -> String:
 	return nums
 
 func _draw_board_tags(cam: IsoCam) -> void:
-	# what an Attack / Defend / Charge space does, on a small tag at its front edge: only on the
-	# spaces the dice can land on (and the one under the mouse)
+	# what an Attack / Defend / Charge space does, on a small tag on the courtyard side of the wall:
+	# only for the spaces the dice can land on (and the one under the mouse)
 	var ch: int = shown.get("charge", run.charge)
 	var land := _targets()
 	for i in run.board.size():
@@ -904,14 +907,19 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		var bonus := _set_text(i)
 		if bonus != "":
 			txt += "  set " + bonus
-		var at := cam.project(b3.space_top(i) + Vector3(0, 0, 0.36))
-		if b3.icons.has(i) and is_instance_valid(b3.icons[i]):   # just under its icon
-			at = cam.project((b3.icons[i] as Node3D).global_position) + Vector2(0, 16)
-		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"), 13)
+		if c.lock.has(e["id"]):   # landing there does nothing
+			continue
+		_court_badge(cam, i, land.has(i), txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
 	_draw_set_tags(cam)
-	# hazard numbers (pass / land damage) on a small tag over each hazard
+	for id in b3.locks:
+		var i := run.board.index_of(id)
+		if i >= 0 and c.lock.has(id):
+			_court_badge(cam, i, land.has(i), "Locked %d" % c.lock[id], UI.DIM, UI.PANEL)
+	# hazard numbers (pass / land damage) on a small tag outside the wall. A space the dice can
+	# land on has its own label there, with the HP the whole move costs.
 	for id in b3.hz:
-		if run.board.index_of(id) < 0:
+		var i := run.board.index_of(id)
+		if i < 0 or land.has(i):
 			continue
 		var txt := ""
 		if not playing and c.hazards.has(id):
@@ -921,12 +929,10 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		elif c.hazards.has(id):
 			txt = _hz_numbers(c.hazards[id])
 		if txt != "":
-			_badge_free(cam.project(b3.hazard_top(id)), Vector2.UP, txt, UI.HURT_INK, UI.PANEL, 15)
-	for id in b3.locks:
-		var i := run.board.index_of(id)
-		if i >= 0 and c.lock.has(id):
-			_badge_free(cam.project(b3.space_top(i) + Vector3(0, 0.55, 0)), Vector2.UP, "Locked %d" % c.lock[id], UI.DIM, UI.PANEL, 14)
-	# corner names on hover
+			_wall_badge(cam, i, i, true, txt, UI.HURT_INK, UI.PANEL, 14)
+
+## The name of the space under the mouse, over everything else on the board.
+func _draw_hover_name(cam: IsoCam) -> void:
 	if hover >= 0 and hover < run.board.size() and not playing:
 		var e: Dictionary = run.board.entries[hover]
 		var txt := _space_name(hover)
@@ -953,16 +959,41 @@ func _draw_set_tags(cam: IsoCam) -> void:
 	if playing or not _picking() or r == "":
 		return
 	for tag in _set_tag_runs(r):
-		var side: int = b3.lay["cells"][tag["from"]]["side"]
-		var mid: Vector3 = (b3.space_top(tag["from"]) + b3.space_top(tag["to"])) / 2.0
-		var out3 := -BoardLayout.inward(side)
-		var out := (cam.project(mid + out3) - cam.project(mid)).normalized()
-		var size := 15 if tag["gain"] else 14
-		# the badge's near corner touches the wall's outer edge (the top of the parapet)
-		var sz := Vector2(UI.text_w(tag["txt"], size) + 18, size + 12.0)
-		var at := cam.project(mid + out3 * 0.6 + Vector3(0, 0.375 if out.y < 0 else 0.0, 0)) + out.sign() * sz / 2.0
-		_badge_free(at, out, tag["txt"], UI.GOLD_INK if tag["gain"] else UI.HURT_INK,
-			Color("#fff1c2") if tag["gain"] else UI.PANEL, size)
+		_wall_badge(cam, tag["from"], tag["to"], true, tag["txt"], UI.GOLD_INK if tag["gain"] else UI.HURT_INK,
+			Color("#fff1c2") if tag["gain"] else UI.PANEL, 15 if tag["gain"] else 14)
+
+## A small badge on the courtyard side of space i. With no room there, the space's target label says
+## it too (see _no_room), or the badge goes outside the wall if the space has no such label.
+func _court_badge(cam: IsoCam, i: int, has_label: bool, txt: String, ink: Color, fill: Color) -> void:
+	if _wall_badge(cam, i, i, false, txt, ink, fill, 13):
+		return
+	if has_label:
+		_no_room[i] = txt
+	else:
+		_wall_badge(cam, i, i, true, txt, ink, fill, 13)
+
+## A badge beside the wall at spaces from..to (one side), so it does not cover the spaces: outside
+## the wall, or on the courtyard side. Its near corner touches the edge of the wall. Draws nothing and
+## returns false if the courtyard has no room there (the dice are in the way).
+func _wall_badge(cam: IsoCam, from: int, to: int, outside: bool, txt: String, ink: Color, fill: Color, size: int) -> bool:
+	var cell: Dictionary = b3.lay["cells"][from]
+	var mid: Vector3 = (cell["pos"] + b3.lay["cells"][to]["pos"]) / 2.0 + Vector3(0, BoardLayout.TOP, 0)
+	var dir := -BoardLayout.inward(cell["side"])
+	if cell["corner"]:   # past the tower, away from the courtyard
+		dir = ((mid - b3.lay["center"]) * Vector3(1, 0, 1)).sign()
+	if not outside:
+		dir = -dir
+	var away := (cam.project(mid + dir) - cam.project(mid)).normalized().snappedf(0.05)
+	var lift := 0.375 if away.y < 0 else 0.0   # behind the wall: clear of the parapet and the icons
+	var sz := Vector2(UI.text_w(txt, size) + 18, size + 12.0)
+	var edge := cam.project(mid + dir * (0.6 if outside else 0.5) + Vector3(0, lift, 0))
+	var at := edge + away.sign() * sz / 2.0
+	if not outside and not _is_free(at, sz):
+		at += away * 15.0
+		if not _is_free(at, sz):
+			return false
+	_badge_free(at, away, txt, ink, fill, size)
+	return true
 
 ## The tags for card r: [{txt, gain, from, to}], from..to = board indices of neighbours on one side.
 func _set_tag_runs(r: String) -> Array:
@@ -991,19 +1022,22 @@ func _set_tag_runs(r: String) -> Array:
 
 ## Board badges drawn this frame, so later ones can keep clear of them.
 var _taken: Array[Rect2] = []
+## Board index -> courtyard badge that had no room; the space's label outside the wall says it too.
+var _no_room := {}
+
+func _is_free(center: Vector2, sz: Vector2) -> bool:
+	var r := Rect2(center - sz / 2.0, sz).grow(2)
+	for t in _taken:
+		if t.intersects(r):
+			return false
+	return true
 
 ## A badge that slides along `dir` until it no longer overlaps one drawn before it.
 func _badge_free(center: Vector2, dir: Vector2, txt: String, ink: Color, fill: Color, size: int) -> void:
 	var sz := Vector2(UI.text_w(txt, size) + 18, size + 12.0)
 	var step := dir.normalized() * 5.0 if dir != Vector2.ZERO else Vector2(0, -5)
 	for k in 12:   # at most 60 px, so a badge stays near its space
-		var r := Rect2(center - sz / 2.0, sz).grow(2)
-		var hit := false
-		for t in _taken:
-			if t.intersects(r):
-				hit = true
-				break
-		if not hit:
+		if _is_free(center, sz):
 			break
 		center += step
 	_taken.append(UI.badge(self, center, txt, ink, fill, size))
@@ -1051,7 +1085,7 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 		var to := cam.project(b3.space_top(run.board.index_of(shown_target)))
 		_dashed(ic, to, col.darkened(0.25), 4.0)
 		Pnt.circle(self, to, 6, col.darkened(0.25))
-	_intent_badge(ic, col)
+	_taken.append(_intent_badge(ic, col))
 
 ## The enemy's plate, top right: HP bar with its numbers, then the name (and BOSS) under it.
 func _draw_foe_plate(col: Color) -> void:
@@ -1125,23 +1159,29 @@ func _draw_target_labels(cam: IsoCam) -> void:
 	for i in t:
 		var o: Dictionary = t[i]
 		var pv := c.preview(o["steps"])
-		# one line per target, pushed out of the ring so neighbours don't pile up
+		# one line per target, outside the wall
 		var txt := ("-%d HP" % pv["total"]) if pv["total"] > 0 else "safe"
 		if pv["wall"]:
 			txt = "Wall: stop, " + txt
 		if o["cost"] > 0:
 			txt += " · -1 Charge"
+		if _no_room.has(i):
+			txt = _no_room[i] + " · " + txt
 		var ink: Color = UI.HURT_INK if pv["total"] > 0 else UI.GOOD_INK
-		var p := cam.project(b3.space_top(i))
-		var out := (p - cam.project(b3.lay["center"] + Vector3(0, BoardLayout.TOP, 0))).normalized()
-		_badge_free(p + out * 46 + Vector2(0, -6), out, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 15)
-	# the number on each die, under it
+		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 15)
+
+## The number on each die, under it. The board's badges keep clear of the dice and these.
+func _draw_die_labels(cam: IsoCam) -> void:
+	if playing:
+		return
 	if c.phase == "pick":
 		for k in c.dice.size():
 			if k < b3.dice.size() and b3.dice[k].visible:
 				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("move %d" if k == 0 else "or %d") % c.dice[k]
 				var dx := 0.0 if c.dice.size() == 1 else (-34.0 if k == 0 else 26.0)   # keep the two apart
-				UI.badge(self, b3.die_screen(k) + Vector2(dx, 30), lab, UI.TEXT, Color("#fffdf6"), 15)
+				var r := 0.5 * cam.scale() * Board3D.DIE_SCALE
+				_taken.append(Rect2(b3.die_screen(k) - Vector2(r, r), Vector2(r, r) * 2.0))
+				_taken.append(UI.badge(self, b3.die_screen(k) + Vector2(dx, 30), lab, UI.TEXT, Color("#fffdf6"), 15))
 
 func _draw_floaters(cam: IsoCam) -> void:
 	for f in floaters:

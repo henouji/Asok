@@ -182,7 +182,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	for i in b.size():
 		var c: Dictionary = lay["cells"][i]
 		var p := BoardLayout.entry_parts(b, i, BoardLayout.variant_of(b.entries[i]["id"]))
-		var sn := _cell_node(p, c["cell"], c["q"])
+		var sn := _cell_node(p, c["pos"], c["q"])
 		spaces.append(sn)
 		var icon := BoardLayout.icon_of(b, i)
 		if icon != "":
@@ -195,7 +195,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 			var inw := BoardLayout.inward(c["side"])
 			var world_yaw := 0.0   # faces +z (the camera side at the base turn); _process keeps it facing the camera
 			if b.entries[i]["type"] == "A":   # a cannon aims at the enemy
-				var d: Vector3 = (lay["center"] - BoardLayout.cell_center(c["cell"])) * Vector3(1, 0, 1)
+				var d: Vector3 = (lay["center"] - c["pos"]) * Vector3(1, 0, 1)
 				world_yaw = atan2(d.x, d.z)
 			im.position = Basis(Vector3.UP, -sn.rotation.y) * (inw * BoardLayout.ICON_IN) \
 				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.up_at(i) else 1), 0)
@@ -208,7 +208,18 @@ func set_board(b: Board, animate: bool = false) -> void:
 			icons[i] = im
 	for f in lay["fillers"]:
 		var p := BoardLayout.filler_parts(1 + posmod(f["cell"].x * 3 + f["cell"].y, 4))
-		_fillers.append(_cell_node(p, f["cell"], f["q"]))
+		_fillers.append(_cell_node(p, f["pos"], f["q"]))
+	for k in lay["piers"].size():
+		var pr: Dictionary = lay["piers"][k]
+		var v: int = 1 + k % 4
+		var g := BoardLayout.pier_grid(v)
+		var o := Vector3(BoardLayout.GAP_CUBES / 2.0, 0, 4)
+		var pn := MeshInstance3D.new()
+		pn.mesh = VoxelMesh.build("pier|%d" % v, g, o)
+		_tag(pn, g, o)
+		pn.position = pr["pos"]
+		pn.rotation.y = BoardLayout.yaw(pr["q"])
+		ring.add_child(pn)
 	# the gatehouse flag
 	flag = Node3D.new()
 	var fm := MeshInstance3D.new()
@@ -216,10 +227,10 @@ func set_board(b: Board, animate: bool = false) -> void:
 	fm.position = Vector3(3 * Vox.UNIT, 0, 0)
 	_tag(fm, Vox.grid("flag_big"), Vector3(3, 0, 0.5))
 	flag.add_child(fm)
-	var start_cell: Vector2i = lay["cells"][0]["cell"]
+	var start_at: Vector3 = lay["cells"][0]["pos"]
 	# the pole is the tower's cube (1, 12..22, 1), the tower sits at (-3, 6, -3) in the cell
 	# (cell centre = cube 4, 4): pole centre at -5.5 cubes; the flag hangs off its +x face
-	flag.position = BoardLayout.cell_center(start_cell) + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
+	flag.position = start_at + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
 	ring.add_child(flag)
 	_build_ground()
 	_bounds = BoardLayout.bounds(lay)
@@ -234,12 +245,12 @@ func set_board(b: Board, animate: bool = false) -> void:
 	if banner_id >= 0:
 		_place_banner(banner_id)
 
-func _cell_node(p: Dictionary, cell: Vector2i, q: int) -> MeshInstance3D:
+func _cell_node(p: Dictionary, at: Vector3, q: int) -> MeshInstance3D:
 	var g := Vox.compose(p["parts"])
 	var n := MeshInstance3D.new()
 	n.mesh = VoxelMesh.build(p["key"], g, Vector3(4, 0, 4))
 	_tag(n, g, Vector3(4, 0, 4))
-	n.position = BoardLayout.cell_center(cell)
+	n.position = at
 	n.rotation.y = BoardLayout.yaw(q)
 	ring.add_child(n)
 	return n
@@ -564,14 +575,14 @@ func space_top(i: int) -> Vector3:
 	var y := BoardLayout.TOP
 	if i < spaces.size():
 		y += spaces[i].position.y
-	return BoardLayout.cell_center(c["cell"]) + Vector3(0, y, 0)
+	return c["pos"] + Vector3(0, y, 0)
 
-## The projected top face of entry i (for clicking).
+## The projected top face of entry i, with half the gap on each side (for clicking).
 func space_quad(i: int) -> PackedVector2Array:
 	var p := space_top(i)
 	var out := PackedVector2Array()
 	for o in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
-		out.append(cam.project(p + o))
+		out.append(cam.project(p + o * (1.0 + BoardLayout.GAP)))
 	return out
 
 ## Entry index under a screen point (nearest to the camera first), or -1.
@@ -695,7 +706,7 @@ func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
 		n.visible = false
 		return
 	var c: Dictionary = lay["cells"][i]
-	n.position = BoardLayout.cell_center(c["cell"]) + Vector3(0, y_cubes * Vox.UNIT, 0)
+	n.position = c["pos"] + Vector3(0, y_cubes * Vox.UNIT, 0)
 	n.rotation.y = BoardLayout.yaw(c["q"])
 
 func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1.0) -> void:
@@ -1230,7 +1241,7 @@ func follow_goal() -> IsoCam:
 	# the closest zoom that still shows at least SHOW_SHARE of the board's spaces
 	var tops: Array = []
 	for cell in lay["cells"]:
-		tops.append(BoardLayout.cell_center(cell["cell"]) + Vector3(0, BoardLayout.TOP, 0))
+		tops.append(cell["pos"] + Vector3(0, BoardLayout.TOP, 0))
 	var size := clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
 	while true:
 		g.size = size

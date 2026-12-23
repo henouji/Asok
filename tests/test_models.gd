@@ -35,3 +35,21 @@ func test_frames_stay_inside_their_space() -> bool:
 		var box := Board3D._frame_mesh(corner).get_aabb()
 		t.check(box.size.x * widest < 1.0 and box.size.z * widest < 1.0, "frame mesh fits one space (corner %s)" % corner)
 	return true
+
+
+## Neighbours on a side stand one space plus the gap apart, corners included, on every board size.
+func test_spaces_keep_their_gap() -> bool:
+	var b := Board.new()
+	for grow in 3:
+		var lay := BoardLayout.make(b)
+		var at: Array = []
+		for e in lay["cells"] + lay["fillers"]:
+			at.append(e["pos"])
+		for i in at.size():
+			var near := INF
+			for j in at.size():
+				if j != i:
+					near = minf(near, at[i].distance_to(at[j]))
+			t.check(is_equal_approx(near, 1.0 + BoardLayout.GAP), "space %d has its gap (board of %d)" % [i, b.size()])
+		b.insert_after(b.id_at(1), "P")
+	return true
