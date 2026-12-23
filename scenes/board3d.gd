@@ -11,8 +11,17 @@ const ENEMY_COL := {
 	"Shover": Color("#d29a1e"), "Warden": Color("#5c6b8a"),
 }
 const DIE_SCALE := 0.62
-const ENEMY_SCALE := 1.15
+const ENEMY_SCALE := 0.85
+const ENEMY_DEPTH := 17.0   # a monster longer than this (the Shover) is drawn smaller: the dice need the room
 const ICON_SCALE := 0.9
+const GUN_SCALE := 0.7
+## Guns turn about a point under the carriage, so the barrel (not the carriage) reaches out over
+## the courtyard. muzzle = the middle of the bore's front face, in cubes from the model's corner.
+const GUNS := {
+	"cannon_siege": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 5.5, 13)},
+	"cannon_siege_up": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 6.5, 13)},
+	"mortar_siege": {"pivot": Vector3(3.5, 0, 4.5)},
+}
 ## Where the ring goes on the 1280 x 720 screen: the full width, from under the log strip (the
 ## hero plate is above it) down to the top of the Roll button at the bottom middle.
 const FIT_RECT := Rect2(16, 156, 1248, 462)
@@ -60,6 +69,8 @@ var knight_i := 0
 var enemy: Node3D
 var enemy_mesh: MeshInstance3D
 var enemy_name := ""
+var _enemy_size := Vector3i.ZERO   # of its model, in cubes
+var _enemy_scale := ENEMY_SCALE
 var enemy_alive := true
 var dice: Array = []        # 2 pivots
 var dice_values: Array = []
@@ -121,7 +132,7 @@ func _ready() -> void:
 	enemy = Node3D.new()
 	enemy_mesh = MeshInstance3D.new()
 	enemy.add_child(enemy_mesh)
-	enemy.scale = Vector3.ONE * ENEMY_SCALE
+	enemy.scale = Vector3.ONE * _enemy_scale
 	add_child(enemy)
 	for k in 2:
 		var piv := Node3D.new()
@@ -176,9 +187,11 @@ func set_board(b: Board, animate: bool = false) -> void:
 		var icon := BoardLayout.icon_of(b, i)
 		if icon != "":
 			var im := MeshInstance3D.new()
-			im.mesh = VoxelMesh.model(icon)
+			var gun: bool = GUNS.has(icon)
 			var isz := Vox.size_of(icon)
-			_tag(im, Vox.grid(icon), Vector3(isz.x / 2.0, 0, isz.z / 2.0))
+			var io: Vector3 = GUNS[icon]["pivot"] if gun else Vector3(isz.x / 2.0, 0, isz.z / 2.0)
+			im.mesh = VoxelMesh.build("icon|" + icon, Vox.grid(icon), io)
+			_tag(im, Vox.grid(icon), io)
 			var inw := BoardLayout.inward(c["side"])
 			var world_yaw := 0.0   # faces +z (the camera side at the base turn); _process keeps it facing the camera
 			if b.entries[i]["type"] == "A":   # a cannon aims at the enemy
@@ -187,7 +200,8 @@ func set_board(b: Board, animate: bool = false) -> void:
 			im.position = Basis(Vector3.UP, -sn.rotation.y) * (inw * BoardLayout.ICON_IN) \
 				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.up_at(i) else 1), 0)
 			im.rotation.y = world_yaw - sn.rotation.y
-			im.scale = Vector3.ONE * ICON_SCALE
+			im.scale = Vector3.ONE * (GUN_SCALE if gun else ICON_SCALE)
+			im.set_meta("model", icon)
 			im.set_meta("yaw", world_yaw)
 			im.set_meta("home", im.position)
 			sn.add_child(im)
@@ -587,10 +601,10 @@ func knight_head() -> Vector3:
 	return knight.position + Vector3(0, 13 * Vox.UNIT, 0)
 
 func enemy_head() -> Vector3:
-	return enemy.position + Vector3(0, 16.5 * Vox.UNIT * ENEMY_SCALE, 0)
+	return enemy.position + Vector3(0, (_enemy_size.y + 0.5) * Vox.UNIT * _enemy_scale, 0)
 
 func enemy_mid() -> Vector3:
-	return enemy.position + Vector3(0, 8 * Vox.UNIT * ENEMY_SCALE, 0)
+	return enemy.position + Vector3(0, _enemy_size.y * 0.45 * Vox.UNIT * _enemy_scale, 0)
 
 func hazard_top(id: int) -> Vector3:
 	var i := board.index_of(id)
@@ -598,11 +612,20 @@ func hazard_top(id: int) -> Vector3:
 
 # ---------------------------------------------------------------- state
 
+## The model of a monster; the tinted "enemy" figure stands in for one that has none yet.
+static func enemy_model(nm: String) -> String:
+	var key := "enemy_" + nm.to_lower()
+	return key if Vox.has(key) else "enemy"
+
 func set_enemy(nm: String) -> void:
 	enemy_name = nm
 	var col: Color = ENEMY_COL.get(nm, Color("#59c46b"))
-	enemy_mesh.mesh = VoxelMesh.model("enemy", col)
-	_tag(enemy_mesh, Vox.grid("enemy", col), Vector3(4.5, 0, 3))
+	var key := enemy_model(nm)
+	_enemy_size = Vox.size_of(key)
+	_enemy_scale = ENEMY_SCALE * minf(1.0, ENEMY_DEPTH / _enemy_size.z)
+	enemy.scale = Vector3.ONE * _enemy_scale
+	enemy_mesh.mesh = VoxelMesh.model(key, col)
+	_tag(enemy_mesh, Vox.grid(key, col), Vector3(_enemy_size.x / 2.0, 0, _enemy_size.z / 2.0))
 	enemy_alive = true
 	enemy.visible = true
 	enemy_mesh.position = Vector3.ZERO
@@ -889,7 +912,7 @@ func fire_cannon(i: int, big: bool, speed: float = 1.0, kegs: int = 0) -> float:
 	var n: Node3D = icons[i]
 	var home: Vector3 = n.get_meta("home")
 	var aim: Vector3 = n.global_transform.basis.z.normalized()
-	var muzzle := n.global_transform * (Vector3(0, 2.5, 3.5) * Vox.UNIT)
+	var muzzle: Vector3 = n.global_transform * ((GUNS[n.get_meta("model")]["muzzle"] - n.get_meta("origin")) * Vox.UNIT)
 	var pb: Basis = (n.get_parent() as Node3D).global_transform.basis
 	var back: Vector3 = pb.inverse() * (-aim * 0.12)
 	var tw := create_tween().set_speed_scale(speed)
@@ -942,7 +965,7 @@ func flinch_enemy(big: bool, speed: float = 1.0) -> void:
 	var col := enemy_colour()
 	burst(enemy_mid(), [col, col.lightened(0.3), col.darkened(0.3)], 16 if big else 8, 2.4 if big else 1.6)
 	var away := (enemy.position - knight.position) * Vector3(1, 0, 1)
-	away = away.normalized() * 0.12 / ENEMY_SCALE
+	away = away.normalized() * 0.12 / _enemy_scale
 	var tw := create_tween().set_speed_scale(speed)
 	tw.tween_property(enemy_mesh, "position", away, 0.05)
 	tw.tween_property(enemy_mesh, "position", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -953,12 +976,14 @@ func break_enemy() -> void:
 		return
 	enemy_alive = false
 	var g: Dictionary = enemy_mesh.get_meta("grid")
+	var origin: Vector3 = enemy_mesh.get_meta("origin")
+	var every: int = maxi(9, g["cells"].size() / 70)   # about 70 cubes, however big the monster
 	var n := 0
 	for p in g["cells"]:
 		n += 1
-		if n % 9 != 0:
+		if n % every != 0:
 			continue
-		var w := enemy.position + (Vector3(p) - Vector3(4.5, 0, 3)) * Vox.UNIT * ENEMY_SCALE
+		var w := enemy_mesh.global_transform * ((Vector3(p) - origin) * Vox.UNIT)
 		_bit(w, g["cells"][p], Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 3.2), randf_range(-1.5, 1.5)), 1.4, 0.11)
 	enemy.visible = false
 
@@ -1011,7 +1036,9 @@ func _die_rest(k: int, n: int) -> Vector3:
 	var side := Vector3(cos(yaw), 0, -sin(yaw))
 	var c: Vector3 = lay.get("center", Vector3.ZERO)
 	var off := 0.0 if n == 1 else (-0.42 if k == 0 else 0.42)
-	return c + front * 1.15 + side * off + Vector3(0, 3.5 * Vox.UNIT * DIE_SCALE, 0)
+	# clear of the monster, which usually faces this way
+	var out := maxf(1.15, _enemy_size.z / 2.0 * Vox.UNIT * _enemy_scale + 0.35)
+	return c + front * out + side * off + Vector3(0, 3.5 * Vox.UNIT * DIE_SCALE, 0)
 
 func _die_basis(v: int, salt: int) -> Basis:
 	var normal: Vector3 = {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.BACK, 5: Vector3.FORWARD,

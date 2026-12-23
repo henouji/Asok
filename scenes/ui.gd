@@ -177,18 +177,32 @@ static func portrait(px: int = 72) -> Image:
 	_portrait = _paint_face(cells, Vector3(2.5, 0, 2), px)
 	return _portrait
 
-## The enemy's face (eyes, mouth and horns, from the top of its body) in the enemy's colour,
-## painted the same way as the knight's portrait.
-static func enemy_portrait(col: Color, px: int = 72) -> Image:
-	var key := "%s|%d" % [col.to_html(), px]
+## The part of each monster's model that makes its portrait: the lowest and highest cube kept.
+const FACES := {
+	"enemy_slime": [Vector3i(0, 0, 0), Vector3i(16, 12, 14)],
+	"enemy_brute": [Vector3i(6, 10, 3), Vector3i(16, 18, 12)],
+	"enemy_hexer": [Vector3i(3, 10, 0), Vector3i(14, 23, 14)],
+	"enemy_shover": [Vector3i(4, 2, 17), Vector3i(14, 11, 22)],
+	"enemy_warden": [Vector3i(8, 16, 0), Vector3i(20, 27, 14)],
+	"enemy": [Vector3i(0, 9, 0), Vector3i(8, 15, 5)],
+}
+
+## The enemy's face, painted the same way as the knight's portrait. col tints a monster that has
+## no model of its own.
+static func enemy_portrait(nm: String, col: Color, px: int = 72) -> Image:
+	var model := Board3D.enemy_model(nm)
+	var key := "%s|%s|%d" % [model, col.to_html(), px]
 	if _faces.has(key):
 		return _faces[key]
-	var full := Vox.grid("enemy", col)
+	var full := Vox.grid(model, col)
+	var sz := Vox.size_of(model)
+	var lo: Vector3i = FACES[model][0] if FACES.has(model) else Vector3i.ZERO
+	var hi: Vector3i = FACES[model][1] if FACES.has(model) else sz
 	var cells := {}
 	for p in full["cells"]:
-		if p.y >= 9:
+		if p.clamp(lo, hi) == p:
 			cells[p] = full["cells"][p]
-	_faces[key] = _paint_face(cells, Vector3(4.5, 0, 3), px)
+	_faces[key] = _paint_face(cells, Vector3(sz.x / 2.0, 0, sz.z / 2.0), px)
 	return _faces[key]
 
 static func _paint_face(cells: Dictionary, origin: Vector3, px: int) -> Image:
