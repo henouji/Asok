@@ -329,6 +329,21 @@ func _place_targets() -> Array:
 		return LevelUp.targets("upgrade", run.board)
 	return []
 
+## What card r does to the sets of three if it goes on entry id: {gained, lost}, see Board.set_change.
+func _card_set_change(r: String, id: int) -> Dictionary:
+	var type := ""
+	if r == "demolish":
+		type = "P"
+	elif r.begins_with("fill_"):
+		type = r.trim_prefix("fill_")
+	elif _is_win_card(r):
+		type = WinPick.type_of(r)
+	return run.board.set_change(id, type) if type != "" else {"gained": [], "lost": []}
+
+## Places are green; gold where the card completes a set.
+func _place_colour(r: String, id: int) -> Color:
+	return UI.GOLD if not _card_set_change(r, id)["gained"].is_empty() else UI.GOOD
+
 func _update_frames() -> void:
 	var list: Array = []
 	var t := _targets()
@@ -336,10 +351,10 @@ func _update_frames() -> void:
 		list.append({"i": i, "col": UI.GOLD if t[i]["cost"] == 0 else UI.NUDGE})
 	var places := _place_targets()
 	for id in places:
-		list.append({"i": run.board.index_of(id), "col": UI.GOOD})
+		list.append({"i": run.board.index_of(id), "col": _place_colour(chosen, id)})
 	if _picking() and chosen == "" and hover_card != "" and not playing:
 		for id in _card_targets(hover_card):
-			list.append({"i": run.board.index_of(id), "col": UI.GOOD})
+			list.append({"i": run.board.index_of(id), "col": _place_colour(hover_card, id)})
 	b3.set_frames(list)
 	# the camera: the whole ring when placing, else close on the knight and the dice targets
 	b3.cam_overview = not places.is_empty() or _picking() or c.phase == "forge"
@@ -598,6 +613,11 @@ func _play_one(e: Dictionary) -> void:
 			if e["blocked"] > 0:
 				_float_at(b3.knight_head() + Vector3(0, 0.35, 0), "%d blocked" % e["blocked"], UI.BLOCK_INK, 20)
 			await _wait(0.4 if land else 0.24)
+		"set":
+			var names: Array = e["families"].map(func(f): return SET_NAME[f])
+			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), " + ".join(names) + " set!", UI.GOLD_INK, 26)
+			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [UI.GOLD, BoardLayout.space_colour(e["families"][0])], 8, 1.3)
+			await _wait(0.2)
 		"heal":
 			_float_at(b3.knight_head(), "+%d HP" % e["n"], UI.GOOD_INK, 26)
 			await _wait(0.2)
@@ -881,10 +901,14 @@ func _draw_board_tags(cam: IsoCam) -> void:
 			"X":
 				txt = "jammed" if run.board.jam.has(e["id"]) else "powers neighbours"
 				ink = UI.HURT_INK if run.board.jam.has(e["id"]) else UI.GOLD_INK
+		var bonus := _set_text(i)
+		if bonus != "":
+			txt += "  set " + bonus
 		var at := cam.project(b3.space_top(i) + Vector3(0, 0, 0.36))
 		if b3.icons.has(i) and is_instance_valid(b3.icons[i]):   # just under its icon
 			at = cam.project((b3.icons[i] as Node3D).global_position) + Vector2(0, 16)
 		_badge_free(at, Vector2.DOWN, txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"), 13)
+	_draw_set_tags(cam)
 	# hazard numbers (pass / land damage) on a small tag over each hazard
 	for id in b3.hz:
 		if run.board.index_of(id) < 0:
@@ -908,6 +932,31 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		var txt := _space_name(hover)
 		if txt != "":
 			UI.badge(self, cam.project(b3.space_top(hover) + Vector3(0, 0.9 if e["corner"] else 0.35, 0)), txt, UI.TEXT, Color("#fffdf6"), 16)
+
+const SET_NAME := {"A": "Attack", "D": "Defend", "C": "Charge"}
+
+## The bonus for landing on space i as part of a set, e.g. "+3 dmg" ("" if it is in none).
+func _set_text(i: int) -> String:
+	var out: Array = []
+	for f in run.board.sets_at(i):
+		match f:
+			"A": out.append("+%d dmg" % Balance.SET_ATTACK_DAMAGE)
+			"D": out.append("+%d Block" % Balance.SET_DEFEND_BLOCK)
+			"C": out.append("+%d Charge" % Balance.SET_CHARGE_GAIN)
+	return " ".join(out)
+
+## While a card is picked or under the mouse: where it would complete a set, or break one.
+func _draw_set_tags(cam: IsoCam) -> void:
+	var r := chosen if chosen != "" else hover_card
+	if playing or not _picking() or r == "":
+		return
+	for id in _card_targets(r):
+		var ch := _card_set_change(r, id)
+		var at := cam.project(b3.space_top(run.board.index_of(id)) + Vector3(0, 0.35, 0))
+		for f in ch["gained"]:
+			_badge_free(at, Vector2.UP, SET_NAME[f] + " set", UI.GOLD_INK, Color("#fff1c2"), 15)
+		for f in ch["lost"]:
+			_badge_free(at, Vector2.UP, "breaks %s set" % SET_NAME[f], UI.HURT_INK, UI.PANEL, 14)
 
 ## Board badges drawn this frame, so later ones can keep clear of them.
 var _taken: Array[Rect2] = []
@@ -936,6 +985,12 @@ func _space_name(i: int) -> String:
 			"empty": return "Empty corner"
 			"shrine": return "Shrine: pass heal 2, land heal 25%"
 			"forge": return "Forge: pass +1 Charge, land = upgrade"
+	var nm := _plain_name(i)
+	var bonus := _set_text(i)
+	return nm + ("  ·  set: " + bonus if bonus != "" else "")
+
+func _plain_name(i: int) -> String:
+	var e: Dictionary = run.board.entries[i]
 	match e["type"]:
 		"A": return "Attack" + ("+  (pass: 2 damage)" if run.board.up_at(i) else "") + ("  primed" if run.board.primed(i) else "")
 		"D": return "Defend" + ("+  (pass: +2 Block)" if run.board.up_at(i) else "")
@@ -1158,6 +1213,8 @@ func _ghost(o: Dictionary) -> Dictionary:
 				"C": ch = mini(cap, ch + (Balance.CHARGE_UP_GAIN if b.up_at(li) else Balance.CHARGE_GAIN))
 				"K": ch = 0
 				"H": hp = mini(mx, hp + Balance.KITCHEN_LAND_HEAL)
+			if "C" in b.sets_at(li):
+				ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
 	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "card": card}
 
 func _draw_plate() -> void:
@@ -1467,6 +1524,12 @@ func _hint() -> String:
 	return ""
 
 func _place_hint() -> String:
+	for id in _place_targets():
+		if not _card_set_change(chosen, id)["gained"].is_empty():
+			return _place_hint_base() + " Gold makes a set of %d." % Balance.SET_SIZE
+	return _place_hint_base()
+
+func _place_hint_base() -> String:
 	if c.phase == "win_pick" and WinPick.replaces(run.board):
 		return "%d plots must stay empty: click a green space to replace it." % Balance.KEEP_PLOTS
 	match chosen:

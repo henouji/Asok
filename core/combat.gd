@@ -46,6 +46,7 @@ var events: Array = []          # what happened, in order (see the class comment
 var dmg_pass: int = 0
 var dmg_land: int = 0
 var cards_drawn: int = 0
+var set_landings: int = 0
 var hazards_at_end: int = 0
 
 var _card_depth: int = 0
@@ -391,9 +392,32 @@ func _land(i: int, allow_event: bool) -> bool:
 			"P":
 				if h == null:
 					_say("Empty plot: nothing.")
+		_set_bonus(i)
 	_tick_locks()
 	_check_over()
 	return pause
+
+## Landing on a space of a set: its family's bonus, after the space's own effect. Nothing more
+## once the enemy is down.
+func _set_bonus(i: int) -> void:
+	var sets := run.board.sets_at(i)
+	if sets.is_empty() or enemy_hp <= 0:
+		return
+	set_landings += 1
+	_ev({"t": "set", "at": i, "id": run.board.id_at(i), "families": sets})
+	for f in sets:
+		match f:
+			"A":
+				enemy_hp -= Balance.SET_ATTACK_DAMAGE
+				_ev({"t": "hit_enemy", "dmg": Balance.SET_ATTACK_DAMAGE, "hp": enemy_hp, "src": "set"})
+				_say("Attack set: %d damage." % Balance.SET_ATTACK_DAMAGE)
+			"D":
+				run.block += Balance.SET_DEFEND_BLOCK
+				_ev({"t": "block", "n": Balance.SET_DEFEND_BLOCK, "total": run.block})
+				_say("Defend set: +%d Block." % Balance.SET_DEFEND_BLOCK)
+			"C":
+				_add_charge(Balance.SET_CHARGE_GAIN)
+				_say("Charge set: +%d Charge." % Balance.SET_CHARGE_GAIN)
 
 func _tick_locks() -> void:
 	for k in lock.keys():

@@ -14,6 +14,9 @@ const SPACE_TYPES := ["A", "D", "C"]
 ## Buff spaces (rewards): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
 const BUFF_TYPES := ["R", "X", "K", "H"]
 const FILLABLE := ["A", "D", "C", "R", "X", "K", "H"]
+## Families, for sets of three. The Amplifier ("X") counts as every family.
+const FAMILY := {"A": "A", "R": "A", "K": "A", "D": "D", "H": "D", "C": "C"}
+const FAMILIES := ["A", "D", "C"]
 
 var entries: Array = []
 var player_id: int = 0
@@ -113,6 +116,49 @@ func side_indices(i: int) -> Array:
 		out.append(j)
 		j += 1
 	return out
+
+# ---- sets: enough spaces of one family on one side ----
+
+## Families (of FAMILIES) with a complete set on the side that holds index i. A jammed Amplifier
+## does not count, and Amplifiers alone make no set.
+func side_sets(i: int) -> Array:
+	var n := {"A": 0, "D": 0, "C": 0}
+	var wild := 0
+	for k in side_indices(i):
+		var e: Dictionary = entries[k]
+		if e["type"] == "X":
+			wild += 0 if jam.has(e["id"]) else 1
+		elif FAMILY.has(e["type"]):
+			n[FAMILY[e["type"]]] += 1
+	var out: Array = []
+	for f in FAMILIES:
+		if n[f] > 0 and n[f] + wild >= Balance.SET_SIZE:
+			out.append(f)
+	return out
+
+## Families of the sets that entry i is part of: one at most, but an Amplifier can be in several.
+func sets_at(i: int) -> Array:
+	var e := entry(i)
+	if e["corner"] or e["type"] == "P" or jam.has(e["id"]):
+		return []
+	var sets := side_sets(i)
+	if e["type"] == "X":
+		return sets
+	return [FAMILY[e["type"]]] if FAMILY[e["type"]] in sets else []
+
+## What putting `type` on entry `id` ("P" = taking its space away) does to the sets of its side:
+## {gained: [family], lost: [family]}. Changes nothing.
+func set_change(id: int, type: String) -> Dictionary:
+	var i := index_of(id)
+	if i < 0 or entries[i]["corner"]:
+		return {"gained": [], "lost": []}
+	var before := side_sets(i)
+	var old: String = entries[i]["type"]
+	entries[i]["type"] = type
+	var after := side_sets(i)
+	entries[i]["type"] = old
+	return {"gained": after.filter(func(f): return not f in before),
+		"lost": before.filter(func(f): return not f in after)}
 
 # ---- editing: all keep the player on the same space, via ids ----
 

@@ -124,7 +124,10 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 	var primed := board.primed(i)
 	if primed:
 		parts.append({"m": "primed", "at": Vector3i(0, 8 if up else 7, 0)})
-	return {"key": "space|%s|%s|%s|%d" % [e["type"], up, primed, variant], "parts": parts}
+	var sets := board.sets_at(i)
+	if not sets.is_empty():
+		parts.append({"m": "set_trim", "at": Vector3i(0, 7, 0), "tint": space_colour(sets[0])})
+	return {"key": "space|%s|%s|%s|%s|%d" % [e["type"], up, primed, "".join(sets), variant], "parts": parts}
 
 static func filler_parts(variant: int) -> Dictionary:
 	return {"key": "filler|%d" % variant, "parts": [

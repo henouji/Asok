@@ -54,24 +54,29 @@ func _score(c: Combat, o: Dictionary) -> float:
 			"forge": s += 6.0
 			"empty": s -= 1.0
 	else:
+		var sets := b.sets_at(li)
+		var extra: int = Balance.SET_ATTACK_DAMAGE if "A" in sets else 0
+		s += extra
+		if "D" in sets: s += 1.5
+		if "C" in sets: s += 2.0 if ch < 2 else 0.5
 		match e["type"]:
 			"A":
 				var dmg: int = (Balance.ATTACK_UP_BASE if b.up_at(li) else Balance.ATTACK_BASE) \
 					+ Balance.ATTACK_PER_CHARGE * ch
 				s += dmg
-				if dmg >= c.enemy_hp: s += 100.0
-				if ch == 0 and dmg < c.enemy_hp: s -= 2.0
+				if dmg + extra >= c.enemy_hp: s += 100.0
+				if ch == 0 and dmg + extra < c.enemy_hp: s -= 2.0
 			"D":
 				s += 3.0 + (2.0 if b.up_at(li) else 0.0) + (2.0 if c.hazards.size() >= 2 else 0.0)
 			"C":
 				s += (4.0 + (2.0 if b.up_at(li) else 0.0)) if r.charge < 2 else 1.0
 			"R":
 				s += Balance.ARCHER_LAND_DAMAGE
-				if Balance.ARCHER_LAND_DAMAGE >= c.enemy_hp: s += 100.0
+				if Balance.ARCHER_LAND_DAMAGE + extra >= c.enemy_hp: s += 100.0
 			"K":
 				var kd: int = Balance.CANNON_PER_CHARGE * ch
 				s += kd if ch > 0 else -3.0
-				if kd >= c.enemy_hp: s += 100.0
+				if kd + extra >= c.enemy_hp: s += 100.0
 			"H":
 				s += 6.0 if hp_frac < 0.6 else 1.0
 			"X":
@@ -86,6 +91,11 @@ func _score(c: Combat, o: Dictionary) -> float:
 
 func _pick_reward(c: Combat) -> String:
 	var order := ["fill_A", "fill_X", "fill_R", "fill_C", "fill_D", "fill_H", "fill_K", "upgrade", "corner_forge", "corner_shrine", "expand", "demolish"]
+	for o in order:   # a fill that completes a set comes first
+		if o in c.offer and o.begins_with("fill_"):
+			var t: String = o.trim_prefix("fill_")
+			for id in LevelUp.targets(o, c.run.board, c.run.board.player_id):
+				if _set_gain(c.run.board, id, t) > 0.0: return o
 	for o in order:
 		if o in c.offer: return o
 	return c.offer[0]
@@ -95,40 +105,76 @@ func _space_value(t: String, up: bool) -> float:
 	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "K": 3.0, "C": 2.5, "D": 2.0}[t]
 	return v + (2.0 if up else 0.0)
 
-func _weakest(b: Board) -> int:
-	var best := -1
-	var bv := 1e9
-	for id in WinPick.targets(b):
-		var e: Dictionary = b.entries[b.index_of(id)]
-		var v := _space_value(e["type"], e["up"])
-		if e["type"] == "C" and b.counts()["C"] <= 2:
-			v += 3.0   # keep some Charge
-		if v < bv:
+## How much the bot likes completing (or losing) a set of each family.
+const SET_WORTH := {"A": 6.0, "D": 3.0, "C": 3.0}
+
+func _set_gain(b: Board, id: int, type: String) -> float:
+	var ch := b.set_change(id, type)
+	var v := 0.0
+	for f in ch["gained"]: v += SET_WORTH[f]
+	for f in ch["lost"]: v -= SET_WORTH[f]
+	return v
+
+## How good a place is for `type`: sets first, then a side that already holds the family.
+func _place_value(b: Board, id: int, type: String) -> float:
+	var v := _set_gain(b, id, type)
+	if Board.FAMILY.has(type):
+		for i in b.side_indices(b.index_of(id)):
+			var e: Dictionary = b.entries[i]
+			if e["id"] != id and Board.FAMILY.get(e["type"], "") == Board.FAMILY[type]:
+				v += 0.4
+	return v
+
+func _best_place(b: Board, type: String, ids: Array, liked: int) -> int:
+	var best: int = liked
+	var bv := _place_value(b, liked, type) + 1.0
+	for id in ids:
+		var v := _place_value(b, id, type)
+		if v > bv:
 			bv = v
 			best = id
 	return best
 
-## The new space after a win: the best card, placed like a level-up fill; or over the weakest
-## space. Skips when it would not beat what it replaces. Returns the card taken, "" if skipped.
+func _old_value(b: Board, id: int) -> float:
+	var e: Dictionary = b.entries[b.index_of(id)]
+	if e["type"] == "P":
+		return 0.0
+	var v := _space_value(e["type"], e["up"])
+	if e["type"] == "C" and b.counts()["C"] <= 2:
+		v += 3.0   # keep some Charge
+	return v
+
+## The new space after a win: the card and place that add the most, counting what is replaced.
+## Skips when nothing would be better than the ring as it is. Returns the card taken, "" if skipped.
 func _win_pick(c: Combat) -> String:
 	var b := c.run.board
-	var card: String = c.offer[0]
-	for o in c.offer:
-		if _space_value(WinPick.type_of(o), WinPick.is_up(o)) > _space_value(WinPick.type_of(card), WinPick.is_up(card)):
-			card = o
+	var full := WinPick.replaces(b)
+	var card := ""
 	var target := -1
-	if WinPick.replaces(b):
-		target = _weakest(b)
-		var e: Dictionary = b.entries[b.index_of(target)]
-		if _space_value(e["type"], e["up"]) >= _space_value(WinPick.type_of(card), WinPick.is_up(card)):
-			c.skip_win_pick()
-			return ""
-	else:
-		target = _pick_target(c, "fill_" + WinPick.type_of(card))
+	var bv := 0.0
+	for o in c.offer:
+		var type := WinPick.type_of(o)
+		var ids: Array = WinPick.targets(b) if full else [_pick_target(c, "fill_" + type)]
+		for id in ids:
+			var v := _space_value(type, WinPick.is_up(o)) + _place_value(b, id, type) - _old_value(b, id)
+			if v > bv:
+				bv = v
+				card = o
+				target = id
+	if card == "":
+		c.skip_win_pick()
+		return ""
 	c.choose_win_card(card, target)
 	return card
 
+## A place for the reward. Fills go where they complete a set, else where the space works best.
 func _pick_target(c: Combat, rw: String) -> int:
+	var id := _liked_target(c, rw)
+	if rw.begins_with("fill_"):
+		return _best_place(c.run.board, rw.trim_prefix("fill_"), LevelUp.targets(rw, c.run.board, c.run.board.player_id), id)
+	return id
+
+func _liked_target(c: Combat, rw: String) -> int:
 	var b := c.run.board
 	var tg: Array = LevelUp.targets(rw, b, b.player_id)
 	match rw:
@@ -191,6 +237,10 @@ func _init() -> void:
 	var dmg_pass := 0
 	var dmg_land := 0
 	var cards := 0
+	var set_lands := 0
+	var with_set := 0       # runs that end with a set, and how many of those won
+	var with_set_won := 0
+	var sets_total := {"A": 0, "D": 0, "C": 0}
 	var hz_end := 0
 	var plots_total := 0
 	var spaces_total := 0
@@ -264,6 +314,7 @@ func _init() -> void:
 						dmg_pass += c.dmg_pass
 						dmg_land += c.dmg_land
 						cards += c.cards_drawn
+						set_lands += c.set_landings
 						hz_end += c.hazards_at_end
 						var pe: Array = per_enemy.get(c.enemy_name, [0, 0])
 						pe[0] += 1
@@ -284,6 +335,15 @@ func _init() -> void:
 			var key := "%s (fight %d)" % [r.death_enemy, r.death_fight]
 			deaths[key] = deaths.get(key, 0) + 1
 			deaths_enemy[r.death_enemy] = deaths_enemy.get(r.death_enemy, 0) + 1
+		var got_set := false
+		for i in r.board.size():
+			if r.board.entries[i]["corner"]:   # one look at the side after each corner
+				for f in r.board.side_sets(i + 1):
+					sets_total[f] += 1
+					got_set = true
+		if got_set:
+			with_set += 1
+			if r.phase == "victory": with_set_won += 1
 		var cnt := r.board.counts()
 		plots_total += cnt["P"]
 		spaces_total += r.board.space_count() - cnt["P"]
@@ -304,6 +364,8 @@ func _init() -> void:
 	for k in picks: taken += picks[k]
 	print("new spaces after wins: %d taken (%d upgraded, %d replaced a space), %d skipped; by kind %s" % [taken, picks_up,
 		picks_replaced, picks_skipped, str(picks)])
+	print("sets: %.0f%% of runs end with one (%.0f%% of the won runs); per run %s; landed on %.2f times per fight" % [
+		100.0 * with_set / n, 100.0 * with_set_won / maxi(wins, 1), str(sets_total), set_lands / f])
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f" % (rerolls / f))
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])

@@ -168,7 +168,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	var sig := str(b.size())
 	for i in b.size():
 		var e: Dictionary = b.entries[i]
-		sig += "|%d%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"])]
+		sig += "|%d%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i))]
 	if sig == _sig:
 		return
 	var first := _sig == ""
