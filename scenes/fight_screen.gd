@@ -69,6 +69,7 @@ const REWARD_FIT := Rect2(16, 150, 1248, 320)  # the board's open area while rew
 const RCARD := Vector2(270, 200)
 const RCARD_GAP := 28.0
 const RCARD_Y := 470.0
+const SKIP := Rect2(1108, 534, 140, 66)   # right of the cards, after a win only
 
 func _ready() -> void:
 	vpc = SubViewportContainer.new()
@@ -99,7 +100,7 @@ func refresh() -> void:
 	c = run.combat
 	if c == null:
 		return
-	if c.phase != "reward" and c.phase != "forge":
+	if not _picking() and c.phase != "forge":
 		chosen = ""
 	if not c.events.is_empty():
 		if instant:
@@ -159,10 +160,12 @@ func _rebuild_buttons() -> void:
 				dyn.append(rr)
 		"won", "lost":
 			var lab := "Continue"
-			if c.phase == "won" and c.banked > 0 and not c.is_boss:
-				lab = "Rewards (%d)" % c.banked
+			if c.phase == "won" and not c.is_boss:
+				lab = "Rewards (%d)" % (c.banked + 1)   # the new space, then the banked levels
 			dyn.append(UI.button(self, lab, ROLL, _on_continue))
-		"reward":
+		"win_pick", "reward":
+			if c.phase == "win_pick":
+				dyn.append(UI.button(self, "Skip", SKIP, _on_skip))
 			if chosen == "":
 				for i in c.offer.size():
 					var r: String = c.offer[i]
@@ -183,7 +186,19 @@ func _rebuild_buttons() -> void:
 					add_child(b)
 					dyn.append(b)
 
+## Cards on offer: the new space after a win, or the level-up rewards.
+func _picking() -> bool:
+	return c.phase in ["win_pick", "reward"]
+
+## Ids the card r can go on.
+func _card_targets(r: String) -> Array:
+	if c.phase == "win_pick":
+		return WinPick.targets(run.board)
+	return LevelUp.targets(r, run.board, run.board.player_id)
+
 func _card_title(r: String) -> String:
+	if _is_win_card(r):
+		return WinPick.label(r)
 	match r:
 		"fill_A": return "Fill: Attack"
 		"fill_D": return "Fill: Defend"
@@ -199,7 +214,27 @@ func _card_title(r: String) -> String:
 		"corner_forge": return "Corner: Forge"
 	return LevelUp.label(r)
 
+## Win cards are space types ("A", "D+"); level-up rewards have longer names.
+static func _is_win_card(r: String) -> bool:
+	return WinPick.type_of(r) in Board.FILLABLE
+
+func _win_card_text(r: String) -> String:
+	var up := WinPick.is_up(r)
+	match WinPick.type_of(r):
+		"A":
+			var s := "Land: %d damage, +%d per Charge." % [Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE, Balance.ATTACK_PER_CHARGE]
+			return s + (" Pass: %d." % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
+		"D":
+			return "Land: +%d Block." % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
+				+ (" Pass: +%d." % Balance.DEFEND_UP_PASS_BLOCK if up else "")
+		"C":
+			return "Land: +%d Charge." % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
+				+ (" Pass: +%d." % Balance.CHARGE_UP_PASS_GAIN if up else "")
+	return _card_text("fill_" + r)
+
 func _card_text(r: String) -> String:
+	if _is_win_card(r):
+		return _win_card_text(r)
 	match r:
 		"fill_A", "fill_D", "fill_C": return "Turn a plot into a space."
 		"fill_R": return "Pass: 3 damage. Land: 8."
@@ -228,6 +263,20 @@ func _on_reroll() -> void:
 func _on_continue() -> void:
 	if playing:
 		return
+	run.finish_fight()
+	main.refresh()
+
+func _on_skip() -> void:
+	if playing or c.phase != "win_pick":
+		return
+	c.skip_win_pick()
+	_after_win_pick()
+
+## On to the banked level-ups (their cards pop in afresh), or to the map.
+func _after_win_pick() -> void:
+	chosen = ""
+	hover_card = ""
+	reward_t = 0.0
 	run.finish_fight()
 	main.refresh()
 
@@ -274,8 +323,8 @@ func _targets() -> Dictionary:
 func _place_targets() -> Array:
 	if playing:
 		return []
-	if c.phase == "reward" and chosen != "":
-		return LevelUp.targets(chosen, run.board, run.board.player_id)
+	if _picking() and chosen != "":
+		return _card_targets(chosen)
 	if c.phase == "forge":
 		return LevelUp.targets("upgrade", run.board)
 	return []
@@ -288,13 +337,13 @@ func _update_frames() -> void:
 	var places := _place_targets()
 	for id in places:
 		list.append({"i": run.board.index_of(id), "col": UI.GOOD})
-	if c.phase == "reward" and chosen == "" and hover_card != "" and not playing:
-		for id in LevelUp.targets(hover_card, run.board, run.board.player_id):
+	if _picking() and chosen == "" and hover_card != "" and not playing:
+		for id in _card_targets(hover_card):
 			list.append({"i": run.board.index_of(id), "col": UI.GOOD})
 	b3.set_frames(list)
 	# the camera: the whole ring when placing, else close on the knight and the dice targets
-	b3.cam_overview = not places.is_empty() or c.phase in ["reward", "forge"]
-	b3.set_fit_rect(REWARD_FIT if c.phase == "reward" else Board3D.FIT_RECT)
+	b3.cam_overview = not places.is_empty() or _picking() or c.phase == "forge"
+	b3.set_fit_rect(REWARD_FIT if _picking() else Board3D.FIT_RECT)
 	b3.cam_focus = []
 	for i in t:
 		b3.cam_focus.append(b3.space_top(i))
@@ -356,6 +405,11 @@ func _gui_input(ev: InputEvent) -> void:
 		if t.has(hit):
 			c.play(t[hit])
 			main.refresh()
+	elif c.phase == "win_pick" and chosen != "":
+		var id := run.board.id_at(hit)
+		if c.choose_win_card(chosen, id):
+			placed_id = id
+			_after_win_pick()
 	elif c.phase == "reward" and chosen != "":
 		var id := run.board.id_at(hit)
 		if c.choose_reward(chosen, id):
@@ -716,7 +770,7 @@ func _process(dt: float) -> void:
 			keep.append(f)
 	floaters = keep
 	flash = maxf(0.0, flash - dt * 2.5)
-	if c != null and c.phase == "reward" and not playing:
+	if c != null and _picking() and not playing:
 		reward_t += dt
 		if chosen == "" or fly_t < 0.5:
 			queue_redraw()
@@ -895,14 +949,14 @@ func _space_name(i: int) -> String:
 
 func _draw_enemy_hud(cam: IsoCam) -> void:
 	var alive: bool = b3.enemy_alive or playing
-	if not alive and c.phase in ["won", "reward"]:
+	if not alive and (c.phase == "won" or _picking()):
 		return
 	var head := cam.project(b3.enemy_head())
 	var fr: Rect2 = b3.fit_rect
 	head = Vector2(clampf(head.x, fr.position.x + 120, fr.end.x - 120), clampf(head.y, fr.position.y + 74, fr.end.y - 60))
 	var col := b3.enemy_colour()
 	var top := head.y - 70
-	if c.phase in ["won", "lost", "reward"] and not playing:
+	if (c.phase in ["won", "lost"] or _picking()) and not playing:
 		return
 	# intent: icon + short words, joined to the pulsing frame on the target plot (the dashed
 	# line goes under the badge)
@@ -1253,7 +1307,7 @@ func _draw_rolling(cam: IsoCam) -> void:
 		UI.keg(self, p, 1.0 - 0.5 * t, t * TAU * 1.5, "lit")
 
 func _draw_roll_slot() -> void:
-	if c.phase == "reward" and chosen == "" and not playing:
+	if _picking() and chosen == "" and not playing:
 		return   # the reward cards take the bottom row
 	for b in dyn:
 		if b.position == ROLL.position:
@@ -1295,8 +1349,11 @@ func _draw_reward_cards() -> void:
 	if chosen == "":
 		var dim := clampf(reward_t / 0.25, 0.0, 1.0)
 		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
+		var win := c.phase == "win_pick"
 		var head := "LEVEL UP!  Pick a reward" + ("  (%d left)" % c.banked if c.banked > 1 else "")
-		UI.text_c(self, head, Vector2(640, RCARD_Y - 26), 30, UI.GOLD, 4, UI.EDGE)
+		if win:
+			head = "FIGHT WON!  Add a space to your wall"
+		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
 		for i in c.offer.size():
 			var r: String = c.offer[i]
 			var pop := clampf((reward_t - 0.1 * i) / 0.32, 0.0, 1.0)
@@ -1330,7 +1387,7 @@ func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float =
 	Pnt.rect(self, Rect2(rc.position.x + 24, rc.position.y + rc.size.y * 0.47, rc.size.x - 48, 4), col)
 
 func _draw_cards() -> void:
-	if c.phase == "reward" and not playing:
+	if _picking() and not playing:
 		_draw_reward_cards()
 		return
 	if cards_shown.is_empty():
@@ -1363,6 +1420,8 @@ func _draw_cards() -> void:
 
 func _reward_colour(r: String) -> Color:
 	var col := UI.GOOD
+	if _is_win_card(r):
+		return BoardLayout.space_colour(WinPick.type_of(r))
 	match r:
 		"fill_A": col = UI.COL_A
 		"fill_D": col = UI.COL_D
@@ -1385,7 +1444,7 @@ func _reward_icon(c0: Vector2, r: String, k: float = 1.0) -> void:
 	Pnt.poly(self, PackedVector2Array([v.call(-18, -4), v.call(0, 6), v.call(0, 16), v.call(-18, 6)]), col.darkened(0.25))
 	Pnt.poly(self, PackedVector2Array([v.call(0, 6), v.call(18, -4), v.call(18, 6), v.call(0, 16)]), col.darkened(0.45))
 	Pnt.poly(self, PackedVector2Array([v.call(0, -14), v.call(18, -4), v.call(0, 6), v.call(-18, -4)]), col)
-	if r == "upgrade":
+	if r == "upgrade" or r.ends_with("+"):
 		UI.text_c(self, "+", v.call(0, -5), int(18 * k), UI.TEXT)
 
 func _hint() -> String:
@@ -1400,13 +1459,16 @@ func _hint() -> String:
 			if not c.can_reroll():
 				return pre + "Rerolled: use either die. Click one, or a glowing space." if c.rerolled else pre + "Click the die or the glowing space."
 			return pre + "Click the die or the glowing space, or reroll. Blue = nudged by 1 (-1 Charge)."
+		"win_pick": return "Pick a card, or skip." if chosen == "" else _place_hint()
 		"reward": return "Pick a reward card." if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."
-		"won": return "Victory!" + (" Pick your rewards." if c.banked > 0 and not c.is_boss else "")
+		"won": return "Victory!" + (" Pick your rewards." if not c.is_boss else "")
 		"lost": return "You fell."
 	return ""
 
 func _place_hint() -> String:
+	if c.phase == "win_pick" and WinPick.replaces(run.board):
+		return "%d plots must stay empty: click a green space to replace it." % Balance.KEEP_PLOTS
 	match chosen:
 		"demolish": return "Click a green space or plot to demolish it."
 		"upgrade": return "Click a green space to upgrade it (+)."
@@ -1416,7 +1478,7 @@ func _place_hint() -> String:
 
 func _draw_hint() -> void:
 	var s := _hint()
-	if s == "" or (c.phase == "reward" and chosen == "" and not playing):
+	if s == "" or (_picking() and chosen == "" and not playing):
 		return
 	var size := 17
 	while size > 12 and UI.text_w(s, size) + 34 > 560:

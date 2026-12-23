@@ -104,14 +104,15 @@ func _start_fight(name: String) -> void:
 func continue_after_rest() -> void:
 	phase = "map"
 
-## Call when combat.phase is "won" or "lost". After a won normal fight with banked levels it
-## first switches the combat to "reward"; call again once the rewards are picked.
+## Call when combat.phase is "won" or "lost". After a won normal fight it first switches the combat
+## to "win_pick" (a new space), then, with banked levels, to "reward"; call again after each.
 func finish_fight() -> void:
 	var c := combat
-	if c.phase == "reward":
+	if c.phase == "win_pick" or c.phase == "reward":
 		return
-	if c.phase == "won" and not c.is_boss and hp > 0 and c.begin_rewards():
-		return
+	if c.phase == "won" and not c.is_boss and hp > 0:
+		if c.begin_win_pick(map.nodes[map.pos]["kind"]) or c.begin_rewards():
+			return
 	charge = 0
 	block = 0
 	if c.phase == "lost" or hp <= 0:

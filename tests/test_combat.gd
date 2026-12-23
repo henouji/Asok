@@ -158,6 +158,9 @@ func test_banked_rewards_after_win() -> bool:
 	H.go(t, c, 1)
 	t.check(c.phase == "won", "won")
 	r.finish_fight()
+	t.check(c.phase == "win_pick", "the new space comes first, phase %s" % c.phase)
+	c.skip_win_pick()
+	r.finish_fight()
 	t.check(r.phase == "fight" and c.phase == "reward", "rewards first, phase %s" % c.phase)
 	t.check(c.offer.size() == 3, "3 cards")
 	var rw: String = c.offer[0]
@@ -249,7 +252,7 @@ func test_lock_two_landings() -> bool:
 
 func test_enemy_hp_scaling() -> bool:
 	t.check(Enemies.max_hp("Slime", 0) == 18, "18")
-	t.check(Enemies.max_hp("Slime", 3) == 18 + 5, "18 + 5.4 -> 5")
+	t.check(Enemies.max_hp("Slime", 3) == 18 + 18 * 3 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "3 clears, rounded down")
 	var w: int = Enemies.DATA["Warden"]["hp"]
 	t.check(Enemies.max_hp("Warden", 5) == w + w * 5 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "boss scales")
 	return true

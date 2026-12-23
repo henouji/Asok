@@ -132,6 +132,26 @@ board (no statuses on the knight, no relics for now). These join the reward pool
 Turned down: Sapper (clears hazards), Watchtower (you choose the enemy's next hazard plot),
 Oil Cauldron (destroys the next hazard built beside it). Also not now: statuses on the knight, relics.
 
+## A new space after every win
+
+Decided 2026-12-23: the ring should grow into a deck the player built. (The numbers are starting
+values, and two rules marked * are first guesses that the user has not weighed in on yet.)
+
+- Winning a normal fight offers **three spaces: take one or skip**. The boss and Rests offer
+  nothing. Skipping gives nothing.*
+- **Each Fight on the map shows a kind:** Attack 35%, Defend 25%, Charge 15%, Buff 25%. One of the
+  three cards is always that kind; the other two are of two different other kinds. The monster
+  itself stays a surprise. On the map a Buff is a gold star, the others are their board icons.
+- An Attack, Defend or Charge card has a 25% chance to come upgraded (+). Buff cards are Archer,
+  Amplifier, Cannon and Field Kitchen (Ladder, Ballista and Barricade join once they are built).
+- **Placing:** on any empty plot. **Two plots always stay empty,*** so enemies keep somewhere to
+  build. With two plots left the new space replaces an ordinary space you pick, and its upgrade
+  goes with it. Corners can't be replaced. The pick never changes the ring's length.
+- The two-plot limit holds for level-ups too: with two plots left they offer no fills, and
+  Demolish can't take a plot.
+- The new space is picked first, then any banked level-ups. Level-ups are otherwise unchanged.
+- Enemy HP goes up 30% per fight won (it was 10%) to make up for the stronger ring.
+
 ## The map mini-board (run structure)
 
 Each act has its own small **map board**, separate from the fight board.
@@ -177,7 +197,7 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 10% for each fight already cleared in the act.
+- Enemy HP goes up 30% for each fight already cleared in the act.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
