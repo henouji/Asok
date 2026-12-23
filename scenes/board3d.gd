@@ -152,7 +152,7 @@ func _ready() -> void:
 	banner.add_child(bm)
 	banner.visible = false
 	add_child(banner)
-	intent_frame = _frame_node(Color.WHITE, 1.25)
+	intent_frame = _frame_node(Color.WHITE)
 	intent_frame.visible = false
 	add_child(intent_frame)
 
@@ -182,7 +182,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	for i in b.size():
 		var c: Dictionary = lay["cells"][i]
 		var p := BoardLayout.entry_parts(b, i, BoardLayout.variant_of(b.entries[i]["id"]))
-		var sn := _cell_node(p, c["cell"], c["q"])
+		var sn := _cell_node(p, c["pos"], c["q"])
 		spaces.append(sn)
 		var icon := BoardLayout.icon_of(b, i)
 		if icon != "":
@@ -195,7 +195,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 			var inw := BoardLayout.inward(c["side"])
 			var world_yaw := 0.0   # faces +z (the camera side at the base turn); _process keeps it facing the camera
 			if b.entries[i]["type"] == "A":   # a cannon aims at the enemy
-				var d: Vector3 = (lay["center"] - BoardLayout.cell_center(c["cell"])) * Vector3(1, 0, 1)
+				var d: Vector3 = (lay["center"] - c["pos"]) * Vector3(1, 0, 1)
 				world_yaw = atan2(d.x, d.z)
 			im.position = Basis(Vector3.UP, -sn.rotation.y) * (inw * BoardLayout.ICON_IN) \
 				+ Vector3(0, BoardLayout.TOP + Vox.UNIT * (2 if b.up_at(i) else 1), 0)
@@ -208,7 +208,18 @@ func set_board(b: Board, animate: bool = false) -> void:
 			icons[i] = im
 	for f in lay["fillers"]:
 		var p := BoardLayout.filler_parts(1 + posmod(f["cell"].x * 3 + f["cell"].y, 4))
-		_fillers.append(_cell_node(p, f["cell"], f["q"]))
+		_fillers.append(_cell_node(p, f["pos"], f["q"]))
+	for k in lay["piers"].size():
+		var pr: Dictionary = lay["piers"][k]
+		var v: int = 1 + k % 4
+		var g := BoardLayout.pier_grid(v)
+		var o := Vector3(BoardLayout.GAP_CUBES / 2.0, 0, 4)
+		var pn := MeshInstance3D.new()
+		pn.mesh = VoxelMesh.build("pier|%d" % v, g, o)
+		_tag(pn, g, o)
+		pn.position = pr["pos"]
+		pn.rotation.y = BoardLayout.yaw(pr["q"])
+		ring.add_child(pn)
 	# the gatehouse flag
 	flag = Node3D.new()
 	var fm := MeshInstance3D.new()
@@ -216,10 +227,10 @@ func set_board(b: Board, animate: bool = false) -> void:
 	fm.position = Vector3(3 * Vox.UNIT, 0, 0)
 	_tag(fm, Vox.grid("flag_big"), Vector3(3, 0, 0.5))
 	flag.add_child(fm)
-	var start_cell: Vector2i = lay["cells"][0]["cell"]
+	var start_at: Vector3 = lay["cells"][0]["pos"]
 	# the pole is the tower's cube (1, 12..22, 1), the tower sits at (-3, 6, -3) in the cell
 	# (cell centre = cube 4, 4): pole centre at -5.5 cubes; the flag hangs off its +x face
-	flag.position = BoardLayout.cell_center(start_cell) + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
+	flag.position = start_at + Vector3(-5.0, 22.0, -5.5) * Vox.UNIT
 	ring.add_child(flag)
 	_build_ground()
 	_bounds = BoardLayout.bounds(lay)
@@ -234,12 +245,12 @@ func set_board(b: Board, animate: bool = false) -> void:
 	if banner_id >= 0:
 		_place_banner(banner_id)
 
-func _cell_node(p: Dictionary, cell: Vector2i, q: int) -> MeshInstance3D:
+func _cell_node(p: Dictionary, at: Vector3, q: int) -> MeshInstance3D:
 	var g := Vox.compose(p["parts"])
 	var n := MeshInstance3D.new()
 	n.mesh = VoxelMesh.build(p["key"], g, Vector3(4, 0, 4))
 	_tag(n, g, Vector3(4, 0, 4))
-	n.position = BoardLayout.cell_center(cell)
+	n.position = at
 	n.rotation.y = BoardLayout.yaw(q)
 	ring.add_child(n)
 	return n
@@ -564,14 +575,14 @@ func space_top(i: int) -> Vector3:
 	var y := BoardLayout.TOP
 	if i < spaces.size():
 		y += spaces[i].position.y
-	return BoardLayout.cell_center(c["cell"]) + Vector3(0, y, 0)
+	return c["pos"] + Vector3(0, y, 0)
 
-## The projected top face of entry i (for clicking).
+## The projected top face of entry i, with half the gap on each side (for clicking).
 func space_quad(i: int) -> PackedVector2Array:
 	var p := space_top(i)
 	var out := PackedVector2Array()
 	for o in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
-		out.append(cam.project(p + o))
+		out.append(cam.project(p + o * (1.0 + BoardLayout.GAP)))
 	return out
 
 ## Entry index under a screen point (nearest to the camera first), or -1.
@@ -695,7 +706,7 @@ func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
 		n.visible = false
 		return
 	var c: Dictionary = lay["cells"][i]
-	n.position = BoardLayout.cell_center(c["cell"]) + Vector3(0, y_cubes * Vox.UNIT, 0)
+	n.position = c["pos"] + Vector3(0, y_cubes * Vox.UNIT, 0)
 	n.rotation.y = BoardLayout.yaw(c["q"])
 
 func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1.0) -> void:
@@ -809,35 +820,61 @@ func set_intent(id: int) -> void:
 		return
 	intent_frame.visible = true
 	intent_frame.material_override = _frame_mat(enemy_colour(), 0.9)
-	intent_frame.position = space_top(board.index_of(id)) + Vector3(0, 0.03, 0)
+	_seat_frame(intent_frame, board.index_of(id), _intent_size())
 
-## Frames on spaces: [{i, col}] (dice targets, reward places).
+## Frames on spaces: [{i, col}] (dice targets, reward places). A frame stays inside its own space,
+## so frames on neighbouring spaces never touch.
 func set_frames(list: Array) -> void:
 	for n in frames.get_children():
+		frames.remove_child(n)
 		n.queue_free()
 	for f in list:
-		var n := _frame_node(f["col"], 1.08)
-		n.position = space_top(f["i"]) + Vector3(0, 0.02, 0)
+		var n := _frame_node(f["col"])
 		n.set_meta("i", f["i"])
 		frames.add_child(n)
+		_seat_frame(n, f["i"], FRAME_SIZE)
 
-func _frame_node(col: Color, size: float) -> MeshInstance3D:
-	var n := MeshInstance3D.new()
-	n.mesh = _frame_mesh()
-	n.material_override = _frame_mat(col, 0.95)
+const FRAME_SIZE := 0.91    # share of the space's walkway; with the pulse it stays under 1
+const FRAME_PULSE := 0.03
+const FRAME_INNER := 0.66   # the intent frame on a space that has a frame of its own: inside it
+
+func _intent_size() -> float:
+	for f in frames.get_children():
+		if board != null and f.get_meta("i") == board.index_of(intent_id):
+			return FRAME_INNER
+	return FRAME_SIZE
+
+## Puts a frame on the walkway of entry i, inside the parapet.
+func _seat_frame(n: MeshInstance3D, i: int, size: float) -> void:
+	var c: Dictionary = lay["cells"][i]
+	var corner: bool = c["corner"]
+	var turn := Basis(Vector3.UP, BoardLayout.yaw(c["q"]))
+	n.mesh = _frame_mesh(corner)
+	n.set_meta("half", Vector2(3.0 if corner else 3.5, 3.0))
+	n.rotation.y = BoardLayout.yaw(c["q"])
+	n.position = space_top(i) + turn * Vector3(0.5 if corner else 0.0, 0.16, 0.5) * Vox.UNIT
 	n.scale = Vector3(size, 1, size)
+
+func _frame_node(col: Color) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _frame_mesh(false)
+	n.material_override = _frame_mat(col, 0.95)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.set_meta("col", col)
-	n.set_meta("size", size)
 	return n
 
-static func _frame_mesh() -> ArrayMesh:
+## A ring one cube wide round the edge of a space's walkway: 8 x 7 cubes behind the parapet (row 0),
+## 7 x 7 on a corner, which has a parapet on two sides. Two cubes high, to stand clear
+## of the inlay; the lower one is dark, so a dark line parts frames that lie next to each other.
+static func _frame_mesh(corner: bool) -> ArrayMesh:
 	var cells := {}
-	for x in range(-1, 9):
-		for z in range(-1, 9):
-			if x in [-1, 8] or z in [-1, 8]:
-				cells[Vector3i(x, 0, z)] = Color.WHITE
-	return VoxelMesh.build("frame", {"cells": cells, "glow": {}}, Vector3(4, 0, 4))
+	var x0 := 1 if corner else 0
+	for x in range(x0, 8):
+		for z in range(1, 8):
+			if x in [x0, 7] or z in [1, 7]:
+				for y in 2:
+					cells[Vector3i(x, y, z)] = Color.WHITE if y == 1 else Color(0.4, 0.4, 0.4)
+	return VoxelMesh.build("frame|%s" % corner, {"cells": cells, "glow": {}}, Vector3(4.5 if corner else 4.0, 0, 4.5))
 
 static func _frame_mat(col: Color, a: float) -> StandardMaterial3D:
 	var key := col.to_html() + str(a)
@@ -845,6 +882,8 @@ static func _frame_mat(col: Color, a: float) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.albedo_color = Color(col, a)
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.no_depth_test = false
 		_frame_mats[key] = m
@@ -1134,15 +1173,11 @@ func _process(dt: float) -> void:
 	for f in frames.get_children():
 		var i: int = f.get_meta("i")
 		if i < spaces.size():
-			f.position.y = space_top(i).y + 0.02
-		var pulse: float = 1.0 + 0.04 * sin(_t * 6.0)
-		f.scale = Vector3(f.get_meta("size") * pulse, 1, f.get_meta("size") * pulse)
+			_seat_frame(f, i, FRAME_SIZE + FRAME_PULSE * sin(_t * 6.0))
 	# the intent frame pulses
-	if intent_frame.visible:
-		var s := 1.25 + 0.08 * sin(_t * 5.0)
-		intent_frame.scale = Vector3(s, 1.0 + 1.5 * (0.5 + 0.5 * sin(_t * 5.0)), s)
-		if intent_id >= 0 and board != null and board.index_of(intent_id) >= 0:
-			intent_frame.position.y = space_top(board.index_of(intent_id)).y + 0.03
+	if intent_frame.visible and intent_id >= 0 and board != null and board.index_of(intent_id) >= 0:
+		_seat_frame(intent_frame, board.index_of(intent_id), _intent_size() + FRAME_PULSE * sin(_t * 5.0))
+		intent_frame.scale.y = 1.0 + 0.5 * (0.5 + 0.5 * sin(_t * 5.0))
 	# the enemy always faces the knight; the knight faces the enemy when standing
 	if enemy.visible:
 		var d := (knight.position - enemy.position) * Vector3(1, 0, 1)
@@ -1206,7 +1241,7 @@ func follow_goal() -> IsoCam:
 	# the closest zoom that still shows at least SHOW_SHARE of the board's spaces
 	var tops: Array = []
 	for cell in lay["cells"]:
-		tops.append(BoardLayout.cell_center(cell["cell"]) + Vector3(0, BoardLayout.TOP, 0))
+		tops.append(cell["pos"] + Vector3(0, BoardLayout.TOP, 0))
 	var size := clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
 	while true:
 		g.size = size
@@ -1362,12 +1397,11 @@ func _collect(n: Node, items: Array) -> void:
 
 func _paint_frame(img: Image, f: Node3D) -> void:
 	var col: Color = f.get_meta("col") if f != intent_frame else enemy_colour()
-	var s: float = f.scale.x * 0.5 * 10.0 / 8.0
-	var p := f.position
+	var h: Vector2 = f.get_meta("half") * Vox.UNIT
 	var pts: Array = []
-	for o in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
-		pts.append(cam.project(p + o * s))
+	for o in [Vector3(-h.x, 0, -h.y), Vector3(h.x, 0, -h.y), Vector3(h.x, 0, h.y), Vector3(-h.x, 0, h.y)]:
+		pts.append(cam.project(f.transform * (o + Vector3(0, 2 * Vox.UNIT, 0))))
 	Pnt.img = img
 	for k in 4:
-		Pnt.line(null, pts[k], pts[(k + 1) % 4], col, 5.0)
+		Pnt.line(null, pts[k], pts[(k + 1) % 4], col, 4.0)
 	Pnt.img = null

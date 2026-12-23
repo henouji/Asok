@@ -4,15 +4,20 @@ extends RefCounted
 ## cell = one space = 8 x 8 cubes): Start at cell (0, 0), side 0 runs along +x, side 1 along +z,
 ## side 2 back along -x, side 3 back along -z. Seen by IsoCam the ring is a diamond with Start
 ## at the top point. A side shorter than the opposite one is padded with plain walkway cells, so
-## the corners stay at the four points of the diamond.
+## the corners stay at the four points of the diamond. Between neighbouring cells of a side is a
+## short stretch of plain wall (GAP), so the spaces have room; cells hold their world place in pos.
 ##
 ## Every cell also has a quarter-turn q (Vox.rotated / node rotation) that turns the model's
 ## row 0 (the parapet side) to face out of the ring.
 
 const TOP := 6 * Vox.UNIT          # walkway height (6 cubes)
+const GAP_CUBES := 2                # plain wall between two spaces, in cubes
+const GAP := GAP_CUBES * Vox.UNIT
 const SIDE_Q := [0, 3, 2, 1]       # quarter turns per side (and per corner)
 
-## {cells: [{cell, q, corner, side}] per board index, fillers: [{cell, q}], w, d, center}
+## {cells: [{cell, pos, q, corner, side}] per board index, fillers: [{cell, pos, q, side}],
+## piers: [{pos, q}] (the plain wall in the gaps), w, d (length of the sides between the corners,
+## in world units), center}
 static func make(board: Board) -> Dictionary:
 	var corner_idx: Array = []
 	for i in board.size():
@@ -41,8 +46,23 @@ static func make(board: Board) -> Dictionary:
 		for k in slots.size():
 			if not used.has(k):
 				fillers.append({"cell": slots[k], "q": SIDE_Q[s], "side": s})
-	return {"cells": cells, "fillers": fillers, "w": w, "d": d,
-		"center": Vector3((w + 2) / 2.0, 0, (d + 2) / 2.0)}
+	var lw := _along(w + 1) - 1.5
+	var ld := _along(d + 1) - 1.5
+	for e in cells + fillers:
+		e["pos"] = Vector3(_along(e["cell"].x), 0, _along(e["cell"].y))
+	var piers: Array = []
+	for s in 4:
+		var n := w if s % 2 == 0 else d
+		for k in n + 1:   # one after each slot, and one before the first
+			var a := _along(k) + (1.0 + GAP) / 2.0
+			var pos: Vector3 = [Vector3(a, 0, 0.5), Vector3(lw + 1.5, 0, a), Vector3(a, 0, ld + 1.5), Vector3(0.5, 0, a)][s]
+			piers.append({"pos": pos, "q": SIDE_Q[s]})
+	return {"cells": cells, "fillers": fillers, "piers": piers, "w": lw, "d": ld,
+		"center": Vector3((lw + 2) / 2.0, 0, (ld + 2) / 2.0)}
+
+## World coordinate of the middle of grid column (or row) k.
+static func _along(k: int) -> float:
+	return k * (1.0 + GAP) + 0.5
 
 static func _side_slots(s: int, w: int, d: int) -> Array:
 	var out: Array = []
@@ -57,9 +77,6 @@ static func _side_slots(s: int, w: int, d: int) -> Array:
 			for z in range(d, 0, -1): out.append(Vector2i(0, z))
 	return out
 
-static func cell_center(cell: Vector2i) -> Vector3:
-	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
-
 ## Toward the courtyard from a space on side s.
 static func inward(side: int) -> Vector3:
 	return [Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)][side]
@@ -71,11 +88,11 @@ const ICON_IN := 0.2       # the icon sits on the inner half (a cannon pokes ove
 ## spaces: the outer half, so the icon on the inner half stays in view).
 static func stand(lay: Dictionary, i: int) -> Vector3:
 	var c: Dictionary = lay["cells"][i]
-	var p := cell_center(c["cell"]) + Vector3(0, TOP, 0)
+	var p: Vector3 = c["pos"] + Vector3(0, TOP, 0)
 	if not c["corner"]:
 		p -= inward(c["side"]) * STAND_OUT
 	else:
-		var inward: Vector3 = (lay["center"] - cell_center(c["cell"])) * Vector3(1, 0, 1)
+		var inward: Vector3 = (lay["center"] - c["pos"]) * Vector3(1, 0, 1)
 		p += Vector3(signf(inward.x), 0, signf(inward.z)) * 0.17
 	return p
 
@@ -85,8 +102,8 @@ static func yaw(q: int) -> float:
 
 ## Points that bound the whole scene (for IsoCam.fit): the ring with its towers and flag.
 static func bounds(lay: Dictionary) -> Array:
-	var w: int = lay["w"]
-	var d: int = lay["d"]
+	var w: float = lay["w"]
+	var d: float = lay["d"]
 	var pts: Array = []
 	for x in [-0.3, w + 2.3]:
 		for z in [-0.3, d + 2.3]:
@@ -134,6 +151,15 @@ static func filler_parts(variant: int) -> Dictionary:
 		{"m": "filler", "at": Vector3i.ZERO, "variant": variant},
 		{"m": "parapet", "at": Vector3i(0, 6, 0), "variant": variant},
 	]}
+
+## The cubes of a pier: a walkway with its parapet, GAP_CUBES wide.
+static func pier_grid(variant: int) -> Dictionary:
+	var g := Vox.compose(filler_parts(variant)["parts"])
+	var cells := {}
+	for p in g["cells"]:
+		if p.x < GAP_CUBES:
+			cells[p] = g["cells"][p]
+	return {"cells": cells, "glow": {}}
 
 ## The icon model of entry i ("" for corners and plots). It is its own node on the inner half of
 ## the space: a cannon aimed at the enemy (Attack), else turned to face +z (the camera side).
