@@ -22,7 +22,7 @@ const NUDGE_COST := 1
 const ATTACK_UP_PASS_DAMAGE := 2
 const DEFEND_UP_PASS_BLOCK := 2
 const CHARGE_UP_PASS_GAIN := 1
-## Buff spaces (level-up rewards). The Cannon has no pass effect.
+## Buff spaces (won after fights). The Cannon has no pass effect.
 const ARCHER_PASS_DAMAGE := 3
 const ARCHER_LAND_DAMAGE := 8
 const CANNON_PER_CHARGE := 10
@@ -47,7 +47,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 40
+const ENEMY_HP_PER_CLEAR_PCT := 55
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -65,6 +65,9 @@ const SET_SIZE := 3
 const SET_ATTACK_DAMAGE := 3
 const SET_DEFEND_BLOCK := 3
 const SET_CHARGE_GAIN := 1
+
+## Level-ups (see LevelUp): how likely each Rearrange card is.
+const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
 
 ## The pick after a won normal fight (see WinPick).
 const WIN_CARDS := 3

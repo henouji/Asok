@@ -1,74 +1,85 @@
 class_name LevelUp
 extends RefCounted
-## Level-up rewards, picked after a won fight (one per banked level).
+## Level-up rewards, picked after a won fight (one per banked level). They shape the ring you have;
+## new spaces come only from wins (see WinPick). Each offer has one card of each kind: Upgrade, one
+## Rearrange card (Swap, Demolish or Expand) and one Tower.
 
-const ALL := ["fill_A", "fill_D", "fill_C", "upgrade", "expand", "demolish",
-	"corner_shrine", "corner_forge", "fill_R", "fill_X", "fill_K", "fill_H"]
-## Rewards that turn a plot into a space, and the space they make.
-const FILLS := {"fill_A": "A", "fill_D": "D", "fill_C": "C", "fill_R": "R", "fill_X": "X", "fill_K": "K", "fill_H": "H"}
+const REARRANGE := ["swap", "demolish", "expand"]
+## Tower cards, and the corner piece each one builds.
+const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge"}
 
 static func label(r: String) -> String:
 	match r:
-		"fill_A": return "Fill a plot: Attack"
-		"fill_D": return "Fill a plot: Defend"
-		"fill_C": return "Fill a plot: Charge"
-		"fill_R": return "Archer"
-		"fill_X": return "Amplifier"
-		"fill_K": return "Cannon"
-		"fill_H": return "Field Kitchen"
 		"upgrade": return "Upgrade a space"
+		"swap": return "Swap two spaces"
 		"expand": return "Expand (new plot)"
 		"demolish": return "Demolish a space"
-		"corner_shrine": return "Corner: Shrine"
-		"corner_forge": return "Corner: Forge"
+		"corner_shrine": return "Tower: Shrine"
+		"corner_forge": return "Tower: Forge"
 	return r
 
-## Ids of entries that may be clicked for this reward.
+## Ids of entries that may be clicked for this reward. For a Swap these are the first picks; the
+## second comes from swap_partners.
 static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 	var out: Array = []
 	for e in board.entries:
 		var ok := false
 		match r:
-			"fill_A", "fill_D", "fill_C", "fill_R", "fill_X", "fill_K", "fill_H": ok = board.can_fill(e["id"]) and board.can_lose_plot()
 			"upgrade": ok = board.can_upgrade(e["id"])
+			"swap": ok = not swap_partners(board, e["id"]).is_empty()
 			"demolish": ok = board.can_remove(e["id"], protected_id) \
 				and (e["type"] != "P" or board.can_lose_plot())
-			"corner_shrine", "corner_forge": ok = e["corner"] and e["type"] == "empty"
+			"corner_shrine", "corner_forge": ok = board.can_build_tower(e["id"], TOWERS[r])
 			"expand": ok = true  # a new plot after any entry
 		if ok:
+			out.append(e["id"])
+	return out
+
+## Ids that `first` can trade places with.
+static func swap_partners(board: Board, first: int) -> Array:
+	var out: Array = []
+	for e in board.entries:
+		if board.can_swap(first, e["id"]):
 			out.append(e["id"])
 	return out
 
 static func usable(r: String, board: Board, protected_id: int = -1) -> bool:
 	return targets(r, board, protected_id).size() > 0
 
-## 3 different usable rewards (fewer only if fewer exist).
+## One card per kind: Upgrade, Rearrange, Tower. A kind with nothing to do gives its place to a
+## second, different Rearrange card.
 static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = -1) -> Array:
-	var pool: Array = []
-	for r in ALL:
-		if usable(r, board, protected_id):
-			pool.append(r)
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var t = pool[i]
-		pool[i] = pool[j]
-		pool[j] = t
-	return pool.slice(0, 3)
+	var moves: Array = REARRANGE.filter(func(r): return usable(r, board, protected_id))
+	var towers: Array = TOWERS.keys().filter(func(r): return usable(r, board, protected_id))
+	var out: Array = []
+	out.append("upgrade" if usable("upgrade", board, protected_id) else _take_rearrange(moves, rng))
+	out.append(_take_rearrange(moves, rng))
+	out.append(_take_rearrange(moves, rng) if towers.is_empty() else towers[rng.randi_range(0, towers.size() - 1)])
+	return out.filter(func(r): return r != "")
 
-static func apply(r: String, board: Board, target_id: int, protected_id: int = -1) -> bool:
+## Draws a card out of `pool` by the weights in Balance.REARRANGE_WEIGHT ("" if the pool is empty).
+static func _take_rearrange(pool: Array, rng: RandomNumberGenerator) -> String:
+	if pool.is_empty():
+		return ""
+	var total := 0
+	for r in pool:
+		total += Balance.REARRANGE_WEIGHT[r]
+	var n := rng.randi_range(1, total)
+	for r in pool:
+		n -= Balance.REARRANGE_WEIGHT[r]
+		if n <= 0:
+			pool.erase(r)
+			return r
+	return ""
+
+## `second` is the other space of a Swap; the other rewards ignore it.
+static func apply(r: String, board: Board, target_id: int, protected_id: int = -1, second: int = -1) -> bool:
 	if not (target_id in targets(r, board, protected_id)):
 		return false
 	match r:
-		"fill_A": return board.fill(target_id, "A")
-		"fill_D": return board.fill(target_id, "D")
-		"fill_C": return board.fill(target_id, "C")
-		"fill_R": return board.fill(target_id, "R")
-		"fill_X": return board.fill(target_id, "X")
-		"fill_K": return board.fill(target_id, "K")
-		"fill_H": return board.fill(target_id, "H")
 		"upgrade": return board.upgrade(target_id)
+		"swap": return board.swap(target_id, second)
 		"expand": return board.insert_after(target_id, "P") >= 0
 		"demolish": return board.remove(target_id, protected_id)
-		"corner_shrine": return board.install_corner(target_id, "shrine")
-		"corner_forge": return board.install_corner(target_id, "forge")
+		"corner_shrine", "corner_forge": return board.build_tower(target_id, TOWERS[r])
 	return false

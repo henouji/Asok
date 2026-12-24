@@ -106,6 +106,6 @@ func test_side_indices() -> bool:
 func test_corner_data() -> bool:
 	var b := Board.new()
 	t.check(Board.CORNERS["start"]["pass"] == "level_up", "start pass")
-	t.check(b.install_corner(b.empty_corner_ids()[0], "shrine"), "install")
+	t.check(b.build_tower(b.empty_corner_ids()[0], "shrine"), "install")
 	t.check(b.empty_corner_ids().size() == 2, "two empty left")
 	return true
