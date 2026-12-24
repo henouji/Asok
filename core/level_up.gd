@@ -6,7 +6,8 @@ extends RefCounted
 
 const REARRANGE := ["swap", "demolish", "expand"]
 ## Tower cards, and the corner piece each one builds.
-const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge"}
+const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge", "corner_battery": "battery",
+	"corner_banner": "banner"}
 
 static func label(r: String) -> String:
 	match r:
@@ -16,6 +17,8 @@ static func label(r: String) -> String:
 		"demolish": return "Demolish a space"
 		"corner_shrine": return "Tower: Shrine"
 		"corner_forge": return "Tower: Forge"
+		"corner_battery": return "Tower: Battery"
+		"corner_banner": return "Tower: Banner"
 	return r
 
 ## Ids of entries that may be clicked for this reward. For a Swap these are the first picks; the
@@ -29,7 +32,7 @@ static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 			"swap": ok = not swap_partners(board, e["id"]).is_empty()
 			"demolish": ok = board.can_remove(e["id"], protected_id) \
 				and (e["type"] != "P" or board.can_lose_plot())
-			"corner_shrine", "corner_forge": ok = board.can_build_tower(e["id"], TOWERS[r])
+			_ when TOWERS.has(r): ok = board.can_build_tower(e["id"], TOWERS[r])
 			"expand": ok = true  # a new plot after any entry
 		if ok:
 			out.append(e["id"])
@@ -81,5 +84,5 @@ static func apply(r: String, board: Board, target_id: int, protected_id: int = -
 		"swap": return board.swap(target_id, second)
 		"expand": return board.insert_after(target_id, "P") >= 0
 		"demolish": return board.remove(target_id, protected_id)
-		"corner_shrine", "corner_forge": return board.build_tower(target_id, TOWERS[r])
+		_ when TOWERS.has(r): return board.build_tower(target_id, TOWERS[r])
 	return false

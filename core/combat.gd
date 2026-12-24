@@ -27,6 +27,7 @@ var ooze_next: bool = false     # landed on Ooze: no nudge next turn
 var rerolled: bool = false      # the reroll is used (one per roll); dice = [first, reroll]
 var double_next: bool = false   # Double Step drawn: next turn moves twice
 var double_now: bool = false    # this turn is a Double Step
+var banner_ready: bool = false  # landed on a Banner: the next space that does something does it twice
 var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
 var hazards: Dictionary = {}    # plot id -> {kind, pass, land}
@@ -189,7 +190,9 @@ func preview(steps: int) -> Dictionary:
 	var lost_pass := 0
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
-		if b.up_at(i) and e["type"] == "D":
+		if e["corner"] and b.corner_data(i)["pass"] == "banner_block":
+			block += Balance.BANNER_PASS_BLOCK
+		elif b.up_at(i) and e["type"] == "D":
 			block += Balance.DEFEND_UP_PASS_BLOCK
 		var h = hazards.get(e["id"])
 		if h != null and h["pass"] > 0:
@@ -273,11 +276,10 @@ func _pass(i: int) -> void:
 	if e["corner"]:
 		if b.corner_data(i)["pass"] != "":
 			_ev({"t": "pass", "at": i, "id": e["id"], "what": e["type"]})
-		_corner_effect(b.corner_data(i)["pass"], false)
+		_corner_effect(b.corner_data(i)["pass"], false, i)
 	elif e["type"] == "R":
 		_ev({"t": "pass", "at": i, "id": e["id"], "what": "archer"})
-		enemy_hp -= Balance.ARCHER_PASS_DAMAGE
-		_ev({"t": "hit_enemy", "dmg": Balance.ARCHER_PASS_DAMAGE, "hp": enemy_hp, "src": "archer"})
+		_hit(Balance.ARCHER_PASS_DAMAGE, "archer")
 		_say("Archer pass: %d damage." % Balance.ARCHER_PASS_DAMAGE)
 	elif e["type"] == "H":
 		_ev({"t": "pass", "at": i, "id": e["id"], "what": "kitchen"})
@@ -287,13 +289,11 @@ func _pass(i: int) -> void:
 		match e["type"]:
 			"A":
 				_ev({"t": "pass", "at": i, "id": e["id"], "what": "attack_up"})
-				enemy_hp -= Balance.ATTACK_UP_PASS_DAMAGE
-				_ev({"t": "hit_enemy", "dmg": Balance.ATTACK_UP_PASS_DAMAGE, "hp": enemy_hp, "src": "attack_up"})
+				_hit(Balance.ATTACK_UP_PASS_DAMAGE, "attack_up")
 				_say("Attack+ pass: %d damage." % Balance.ATTACK_UP_PASS_DAMAGE)
 			"D":
 				_ev({"t": "pass", "at": i, "id": e["id"], "what": "defend_up"})
-				run.block += Balance.DEFEND_UP_PASS_BLOCK
-				_ev({"t": "block", "n": Balance.DEFEND_UP_PASS_BLOCK, "total": run.block})
+				_add_block(Balance.DEFEND_UP_PASS_BLOCK)
 				_say("Defend+ pass: +%d Block." % Balance.DEFEND_UP_PASS_BLOCK)
 			"C":
 				_ev({"t": "pass", "at": i, "id": e["id"], "what": "charge_up"})
@@ -360,11 +360,16 @@ func _land(i: int, allow_event: bool) -> bool:
 			run.empty_corner_landings += 1
 			_say("Empty corner: nothing.")
 		else:
-			pause = _corner_effect(d["land"], true)
+			pause = _corner_effect(d["land"], true, i)
 	else:
 		var up := b.up_at(i)
 		if h == null or e["type"] != "P":
 			_ev({"t": "land", "at": i, "id": id, "what": e["type"], "up": up})
+		var again := banner_ready and _does_something(e)
+		if again:   # used up now, before the effect can end the fight
+			banner_ready = false
+			_ev({"t": "banner", "on": false, "at": i, "id": id})
+			_say("Banner: twice!")
 		match e["type"]:
 			"A":
 				var base: int = Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE
@@ -372,26 +377,28 @@ func _land(i: int, allow_event: bool) -> bool:
 				var dmg: int = base + Balance.ATTACK_PER_CHARGE * ch
 				var primed := b.primed(i)
 				run.charge = mini(ch, Balance.PRIMED_KEEP) if primed else 0
-				enemy_hp -= dmg
-				_ev({"t": "hit_enemy", "dmg": dmg, "hp": enemy_hp, "src": "attack", "charge_used": ch,
-					"primed": primed})
+				_hit(dmg, "attack", {"charge_used": ch, "primed": primed})
 				if run.charge != ch:
 					_ev({"t": "charge", "n": run.charge - ch, "total": run.charge, "why": "attack"})
 				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
 					", primed: kept %d" % run.charge if primed and run.charge > 0 else ""])
+				if again:
+					_hit_again(dmg, "attack", i)
 			"D":
 				var bl: int = Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK
-				run.block += bl
-				_ev({"t": "block", "n": bl, "total": run.block})
-				_say("Defend: +%d Block." % bl)
+				for k in (2 if again else 1):
+					_add_block(bl)
+					_say("Defend: +%d Block." % bl)
 			"C":
 				var g: int = Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN
-				_add_charge(g)
-				_say("Charge: +%d (now %d)." % [g, run.charge])
+				for k in (2 if again else 1):
+					_add_charge(g)
+					_say("Charge: +%d (now %d)." % [g, run.charge])
 			"R":
-				enemy_hp -= Balance.ARCHER_LAND_DAMAGE
-				_ev({"t": "hit_enemy", "dmg": Balance.ARCHER_LAND_DAMAGE, "hp": enemy_hp, "src": "archer"})
+				_hit(Balance.ARCHER_LAND_DAMAGE, "archer")
 				_say("Archer: %d damage." % Balance.ARCHER_LAND_DAMAGE)
+				if again:
+					_hit_again(Balance.ARCHER_LAND_DAMAGE, "archer", i)
 			"K":
 				var kc := run.charge
 				if kc <= 0:
@@ -399,13 +406,15 @@ func _land(i: int, allow_event: bool) -> bool:
 				else:
 					var kd := Balance.CANNON_PER_CHARGE * kc
 					run.charge = 0
-					enemy_hp -= kd
-					_ev({"t": "hit_enemy", "dmg": kd, "hp": enemy_hp, "src": "cannon", "charge_used": kc})
+					_hit(kd, "cannon", {"charge_used": kc})
 					_ev({"t": "charge", "n": -kc, "total": 0, "why": "cannon"})
 					_say("Cannon: %d damage (%d Charge)." % [kd, kc])
+					if again:
+						_hit_again(kd, "cannon", i)
 			"H":
-				_heal(Balance.KITCHEN_LAND_HEAL)
-				_say("Field Kitchen: heal %d." % Balance.KITCHEN_LAND_HEAL)
+				for k in (2 if again else 1):
+					_heal(Balance.KITCHEN_LAND_HEAL)
+					_say("Field Kitchen: heal %d." % Balance.KITCHEN_LAND_HEAL)
 			"X":
 				_say("Amplifier: nothing here, it powers its neighbours.")
 			"P":
@@ -427,12 +436,10 @@ func _set_bonus(i: int) -> void:
 	for f in sets:
 		match f:
 			"A":
-				enemy_hp -= Balance.SET_ATTACK_DAMAGE
-				_ev({"t": "hit_enemy", "dmg": Balance.SET_ATTACK_DAMAGE, "hp": enemy_hp, "src": "set"})
+				_hit(Balance.SET_ATTACK_DAMAGE, "set")
 				_say("Attack set: %d damage." % Balance.SET_ATTACK_DAMAGE)
 			"D":
-				run.block += Balance.SET_DEFEND_BLOCK
-				_ev({"t": "block", "n": Balance.SET_DEFEND_BLOCK, "total": run.block})
+				_add_block(Balance.SET_DEFEND_BLOCK)
 				_say("Defend set: +%d Block." % Balance.SET_DEFEND_BLOCK)
 			"C":
 				_add_charge(Balance.SET_CHARGE_GAIN)
@@ -448,7 +455,7 @@ func _tick_locks() -> void:
 			_ev({"t": "lock_tick", "id": k, "n": lock[k]})
 
 ## Returns true if the effect needs the player to choose something.
-func _corner_effect(eff: String, landed: bool) -> bool:
+func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 	match eff:
 		"level_up", "level_up_heal":
 			_level_up(landed)
@@ -461,6 +468,17 @@ func _corner_effect(eff: String, landed: bool) -> bool:
 		"charge_1":
 			_add_charge(1)
 			_say("Forge: +1 Charge.")
+		"fire_before":
+			_fire_battery(run.board.battery_guns(i, false), Balance.BATTERY_PASS_DAMAGE)
+		"fire_both":
+			_fire_battery(run.board.battery_guns(i, true), Balance.BATTERY_LAND_DAMAGE)
+		"banner_block":
+			_add_block(Balance.BANNER_PASS_BLOCK)
+			_say("Banner: +%d Block." % Balance.BANNER_PASS_BLOCK)
+		"next_twice":
+			banner_ready = true
+			_ev({"t": "banner", "on": true, "at": i, "id": run.board.id_at(i)})
+			_say("Banner: the next space works twice.")
 		"upgrade_pick":
 			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
@@ -469,6 +487,32 @@ func _corner_effect(eff: String, landed: bool) -> bool:
 				_ev({"t": "forge_pick"})
 				return true
 	return false
+
+## Every gun that isn't locked shoots once, for no Charge, until the enemy is down.
+func _fire_battery(guns: Array, dmg: int) -> void:
+	var shots := 0
+	for g in guns:
+		var id := run.board.id_at(g)
+		if lock.has(id):
+			continue
+		if enemy_hp <= 0:
+			break
+		_hit(dmg, "battery", {"at": g, "id": id})
+		shots += 1
+	_say("Battery: %d x %d damage." % [shots, dmg] if shots > 0 else "Battery: no guns to fire.")
+
+## True if a Banner is ready and landing on index i would use it up, so the space works twice.
+func works_twice(i: int) -> bool:
+	var e := run.board.entry(i)
+	return banner_ready and e["id"] != event_id and not lock.has(e["id"]) and _does_something(e)
+
+## Guns a Battery on index i would fire now (locked ones don't).
+func battery_shots(i: int, landed: bool) -> int:
+	return run.board.battery_guns(i, landed).filter(func(g): return not lock.has(run.board.id_at(g))).size()
+
+## True if landing on this space does something, so that a Banner's effect is spent on it.
+func _does_something(e: Dictionary) -> bool:
+	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0)
 
 ## Passing or landing on Start: the reward itself is banked until the fight is won.
 func _level_up(landed_on_start: bool) -> void:
@@ -691,6 +735,7 @@ func _end(p: String) -> void:
 	phase = p
 	dice = []
 	legs_left = 0
+	banner_ready = false
 	hazards_at_end = hazards.size()
 	hazards.clear()
 	lock.clear()
@@ -760,6 +805,23 @@ func _hurt(n: int, at: int, src: String, landed: bool) -> Array:
 	_ev({"t": "hit_player", "dmg": lost[0], "blocked": lost[1], "hp": run.hp, "block": run.block,
 		"at": at, "src": src, "land": landed})
 	return lost
+
+func _hit(dmg: int, src: String, more: Dictionary = {}) -> void:
+	enemy_hp -= dmg
+	var e := {"t": "hit_enemy", "dmg": dmg, "hp": enemy_hp, "src": src}
+	e.merge(more)
+	_ev(e)
+
+## The second hit of a space on index i after a Banner: the same damage, no more Charge.
+func _hit_again(dmg: int, src: String, i: int) -> void:
+	if enemy_hp <= 0:
+		return
+	_hit(dmg, src, {"again": true, "at": i, "id": run.board.id_at(i)})
+	_say("Again: %d damage." % dmg)
+
+func _add_block(n: int) -> void:
+	run.block += n
+	_ev({"t": "block", "n": n, "total": run.block})
 
 func _heal(n: int) -> void:
 	var got := run.heal(n)

@@ -9,6 +9,8 @@ const CORNERS := {
 	"empty": {"name": "Empty", "pass": "", "land": ""},
 	"shrine": {"name": "Shrine", "pass": "heal_2", "land": "heal_25pct"},
 	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
+	"battery": {"name": "Battery", "pass": "fire_before", "land": "fire_both"},
+	"banner": {"name": "Banner", "pass": "banner_block", "land": "next_twice"},
 }
 const SPACE_TYPES := ["A", "D", "C"]
 ## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
@@ -117,10 +119,23 @@ func side_indices(i: int) -> Array:
 		j += 1
 	return out
 
+## The corners at the two ends of the side that holds index i, as indices. [] for a corner.
+func side_corners(i: int) -> Array:
+	var side := side_indices(i)
+	return [] if side.is_empty() else [side[0] - 1, posmod(side[-1] + 1, entries.size())]
+
+## Guns (the Attack family) a Battery on corner i fires, in ring order: those on the side before it,
+## and with `both` also those on the side after it.
+func battery_guns(i: int, both: bool) -> Array:
+	var spots := side_indices(i - 1)
+	if both:
+		spots += side_indices(i + 1)
+	return spots.filter(func(k): return FAMILY.get(entries[k]["type"], "") == "A")
+
 # ---- sets: enough spaces of one family on one side ----
 
 ## Families (of FAMILIES) with a complete set on the side that holds index i. A jammed Amplifier
-## does not count, and Amplifiers alone make no set.
+## does not count, and Amplifiers alone make no set. Next to a Banner fewer spaces are enough.
 func side_sets(i: int) -> Array:
 	var n := {"A": 0, "D": 0, "C": 0}
 	var wild := 0
@@ -130,9 +145,13 @@ func side_sets(i: int) -> Array:
 			wild += 0 if jam.has(e["id"]) else 1
 		elif FAMILY.has(e["type"]):
 			n[FAMILY[e["type"]]] += 1
+	var need := Balance.SET_SIZE
+	for k in side_corners(i):
+		if entries[k]["type"] == "banner":
+			need = Balance.BANNER_SET_SIZE
 	var out: Array = []
 	for f in FAMILIES:
-		if n[f] > 0 and n[f] + wild >= Balance.SET_SIZE:
+		if n[f] > 0 and n[f] + wild >= need:
 			out.append(f)
 	return out
 
@@ -160,19 +179,32 @@ func set_change(id: int, type: String) -> Dictionary:
 	return {"gained": after.filter(func(f): return not f in before),
 		"lost": before.filter(func(f): return not f in after)}
 
+## What building `piece` on corner `id` does to the sets of the two sides next to it, in the form of
+## swap_change. Changes nothing.
+func tower_change(id: int, piece: String) -> Dictionary:
+	var i := index_of(id)
+	if i < 0 or not entries[i]["corner"]:
+		return {"gained": [], "lost": []}
+	var old: String = entries[i]["type"]
+	return _sides_change([i - 1, i + 1], func(): entries[i]["type"] = piece, func(): entries[i]["type"] = old)
+
 ## What swapping a and b does to the sets of their sides, in the form of set_change. A family that
 ## one side gains and the other loses is in both lists. Changes nothing.
 func swap_change(a: int, b: int) -> Dictionary:
-	var out := {"gained": [], "lost": []}
 	if not can_swap(a, b):
-		return out
+		return {"gained": [], "lost": []}
 	var ia := index_of(a)
 	var ib := index_of(b)
 	var sides := [ia] if ib in side_indices(ia) else [ia, ib]
+	return _sides_change(sides, func(): _trade(ia, ib), func(): _trade(ia, ib))
+
+## The sets that `change` makes and breaks on these sides (one index on each); `undo` takes it back.
+func _sides_change(sides: Array, change: Callable, undo: Callable) -> Dictionary:
+	var out := {"gained": [], "lost": []}
 	var before := sides.map(func(i): return side_sets(i))
-	_trade(ia, ib)
+	change.call()
 	var after := sides.map(func(i): return side_sets(i))
-	_trade(ia, ib)
+	undo.call()
 	for k in sides.size():
 		for f in FAMILIES:
 			if f in after[k] and not f in before[k] and not f in out["gained"]:

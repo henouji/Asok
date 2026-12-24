@@ -10,7 +10,7 @@ func check(cond: bool, what: String) -> void:
 		printerr("    FAIL [%s]: %s" % [current, what])
 
 func _init() -> void:
-	var suites := ["test_board", "test_map", "test_combat", "test_hazards", "test_events", "test_level_up", "test_seed", "test_event_log", "test_buffs", "test_models", "test_win_pick", "test_sets", "test_glyphs"]
+	var suites := ["test_board", "test_map", "test_combat", "test_hazards", "test_events", "test_level_up", "test_seed", "test_event_log", "test_buffs", "test_models", "test_win_pick", "test_sets", "test_glyphs", "test_towers"]
 	var total := 0
 	var bad := 0
 	for s in suites:

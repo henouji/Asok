@@ -57,6 +57,8 @@ func _run() -> void:
 			main.run.hp = 200
 			main.run.max_hp = 200
 			main.run.board.fill(main.run.board.id_at(9), "A")   # an Attack set, so its bonus plays too
+			main.run.board.build_tower(main.run.board.id_at(6), "banner")
+			main.run.board.build_tower(main.run.board.id_at(12), "battery")
 			main.run._start_fight(p[1])
 			main.refresh()
 		var guard := 0
