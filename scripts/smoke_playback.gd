@@ -59,6 +59,11 @@ func _run() -> void:
 			main.run.board.fill(main.run.board.id_at(9), "A")   # an Attack set, so its bonus plays too
 			main.run.board.build_tower(main.run.board.id_at(6), "banner")
 			main.run.board.build_tower(main.run.board.id_at(12), "battery")
+			if sd % 2 == 1:   # every other fight: the Wizard Tower, Oil Cauldron, Dragon Roost and Ballista
+				for k in 3:
+					main.run.board.entries[6 + 6 * k]["type"] = ["wizard", "cauldron", "roost"][k]
+				main.run.board.set_space(main.run.board.id_at(9), "L")
+				main.run.charge = 2
 			main.run._start_fight(p[1])
 			main.refresh()
 		var guard := 0

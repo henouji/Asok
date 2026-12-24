@@ -246,7 +246,7 @@ func test_every_tower_has_a_model_and_a_card() -> bool:
 
 func test_works_twice_matches_the_landing() -> bool:
 	for i in range(1, 24):
-		for type in ["A", "D", "C", "R", "X", "K", "H", "P"]:
+		for type in ["A", "D", "C", "R", "X", "K", "H", "L", "P"]:
 			var c := _tower("banner", 1000)
 			if not c.run.board.entries[i]["corner"]:
 				_put(c, i, type)
@@ -256,4 +256,126 @@ func test_works_twice_matches_the_landing() -> bool:
 			H.at(c, i - 1)
 			H.go(t, c, 1)
 			t.check(c.banner_ready != said or i == 6, "%s on %d" % [type, i])
+	return true
+
+# ---- Wizard Tower, Oil Cauldron, Dragon Roost
+
+func test_wizard_hits_more_per_charge_and_keeps_it() -> bool:
+	var c := _tower("wizard")
+	c.run.charge = 3
+	H.at(c, 5)
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - 4 * Balance.WIZARD_LAND_DAMAGE, "land, enemy at %d" % c.enemy_hp)
+	t.check(c.run.charge == 3, "the Charge stays")
+	c = _tower("wizard")
+	c.run.charge = 2
+	H.at(c, 5)
+	H.go(t, c, 4)   # onto the plot at 9
+	t.check(c.enemy_hp == 100 - 3 * Balance.WIZARD_PASS_DAMAGE and c.run.charge == 2, "pass, enemy at %d" % c.enemy_hp)
+	c = _tower("wizard")
+	H.at(c, 5)
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - Balance.WIZARD_LAND_DAMAGE, "once without Charge")
+	return true
+
+## Takes a turn that does nothing itself: onto the empty plot at 9.
+func _idle_turn(c: Combat) -> void:
+	H.at(c, 8)
+	H.go(t, c, 1)
+
+func test_cauldron_fire_burns_out() -> bool:
+	var c := _tower("cauldron")
+	H.at(c, 5)
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - Balance.BURN_DAMAGE, "burns before its next move, enemy at %d" % c.enemy_hp)
+	for k in Balance.BURN_TURNS + 2:
+		_idle_turn(c)
+	t.check(c.enemy_hp == 100 - Balance.BURN_TURNS * Balance.BURN_DAMAGE, "then goes out, enemy at %d" % c.enemy_hp)
+	return true
+
+func test_cauldron_starts_over_and_never_stacks() -> bool:
+	var c := _tower("cauldron")
+	for k in 2:
+		H.at(c, 5)
+		H.go(t, c, 1)
+	t.check(c.burn == Balance.BURN_TURNS - 1, "the count starts over")
+	t.check(c.enemy_hp == 100 - 2 * Balance.BURN_DAMAGE, "one fire at a time, enemy at %d" % c.enemy_hp)
+	return true
+
+func test_cauldron_pass_splashes() -> bool:
+	var c := _tower("cauldron")
+	H.at(c, 5)
+	H.go(t, c, 4)
+	t.check(c.enemy_hp == 100 - Balance.CAULDRON_PASS_DAMAGE and c.burn == 0, "no fire on a pass")
+	return true
+
+func test_fire_can_win_before_the_enemy_moves() -> bool:
+	var c := _tower("cauldron", Balance.BURN_DAMAGE)
+	c.burn = 2
+	H.at(c, 8)
+	H.go(t, c, 1)
+	t.check(c.phase == "won" and c.burn == 0, "the fire ends the fight, and goes out")
+	t.check(not c.events.any(func(e): return e["t"] == "enemy"), "the enemy never gets its move")
+	return true
+
+func test_frenzy_does_not_burn() -> bool:
+	var c := _tower("cauldron")
+	c.burn = 2
+	c._resolve_card("frenzy")
+	t.check(c.burn == 2 and c.enemy_hp == 100, "an extra enemy move is not a turn")
+	return true
+
+func test_dragon_flies_once_per_fight() -> bool:
+	var c := _tower("roost")
+	for k in 2:
+		H.at(c, 5)
+		H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - Balance.ROOST_LAND_DAMAGE, "once, enemy at %d" % c.enemy_hp)
+	t.check(Combat.new(c.run, "Brute", 0).roosts_used.is_empty(), "ready again in the next fight")
+	c = _tower("roost")
+	H.at(c, 5)
+	H.go(t, c, 4)
+	t.check(c.enemy_hp == 100, "nothing on a pass")
+	c.run.board.build_tower(c.run.board.id_at(12), "roost")
+	for i in [5, 11]:
+		H.at(c, i)
+		H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - 2 * Balance.ROOST_LAND_DAMAGE, "two Roosts, a dragon each, enemy at %d" % c.enemy_hp)
+	return true
+
+# ---- Ballista
+
+func test_ballista_counts_the_spaces_moved() -> bool:
+	for steps in [1, 4, 6]:
+		var c := _tower("empty")
+		_put(c, 9, "L")
+		c.run.charge = 2
+		H.at(c, 9 - steps)
+		H.go(t, c, steps)
+		t.check(_hits(c, "ballista")[0]["dmg"] == steps * Balance.BALLISTA_PER_SPACE, "%d spaces" % steps)
+		t.check(c.run.charge == 2, "no Charge spent")
+	return true
+
+func test_ballista_is_a_gun() -> bool:
+	var c := _tower("battery")
+	_put(c, 9, "L")
+	t.check(c.run.board.sets_at(9) == ["A"], "counts for an Attack set")
+	t.check(9 in c.run.board.battery_guns(6, true), "a Battery fires it")
+	t.check("L" in Board.BUFF_TYPES and WinPick.kind_of("L") == "B", "won as a buff space")
+	return true
+
+func test_ballista_after_a_banner() -> bool:
+	var c := _after_banner(9, "L")
+	t.check(_hits(c, "ballista").size() == 2 and not c.banner_ready, "shoots twice")
+	return true
+
+func test_ballista_needs_a_move() -> bool:
+	var c := _tower("empty")
+	for i in c.run.board.size():   # Teleport can only find Ballistas
+		if not c.run.board.entries[i]["corner"]:
+			_put(c, i, "L")
+	c.moved = 5
+	c.banner_ready = true
+	c._resolve_card("teleport")
+	t.check(_hits(c, "ballista").is_empty() and c.banner_ready, "a jump is no move: no shot, and the Banner waits")
 	return true

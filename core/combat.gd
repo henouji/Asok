@@ -28,6 +28,9 @@ var rerolled: bool = false      # the reroll is used (one per roll); dice = [fir
 var double_next: bool = false   # Double Step drawn: next turn moves twice
 var double_now: bool = false    # this turn is a Double Step
 var banner_ready: bool = false  # landed on a Banner: the next space that does something does it twice
+var burn: int = 0               # enemy moves left that start with fire damage (Oil Cauldron)
+var roosts_used: Dictionary = {} # ids of the Dragon Roosts whose dragon has flown this fight
+var moved: int = 0              # spaces of the current move, up to where it stopped (Ballista)
 var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
 var hazards: Dictionary = {}    # plot id -> {kind, pass, land}
@@ -249,6 +252,7 @@ func choose_forge(target_id_in: int) -> bool:
 func _move(steps: int, allow_event: bool) -> bool:
 	var b := run.board
 	var p := path_of(b.player_index(), steps)
+	moved = p["passed"].size() + 1
 	for i in p["passed"]:
 		_ev({"t": "step", "to": i, "id": b.id_at(i)})
 		_pass(i)
@@ -365,7 +369,7 @@ func _land(i: int, allow_event: bool) -> bool:
 		var up := b.up_at(i)
 		if h == null or e["type"] != "P":
 			_ev({"t": "land", "at": i, "id": id, "what": e["type"], "up": up})
-		var again := banner_ready and _does_something(e)
+		var again := banner_ready and _does_something(e, moved)
 		if again:   # used up now, before the effect can end the fight
 			banner_ready = false
 			_ev({"t": "banner", "on": false, "at": i, "id": id})
@@ -411,6 +415,15 @@ func _land(i: int, allow_event: bool) -> bool:
 					_say("Cannon: %d damage (%d Charge)." % [kd, kc])
 					if again:
 						_hit_again(kd, "cannon", i)
+			"L":
+				var ld := Balance.BALLISTA_PER_SPACE * moved
+				if ld <= 0:
+					_say("Ballista: you didn't move, so it can't shoot.")
+				else:
+					_hit(ld, "ballista", {"at": i, "id": id})
+					_say("Ballista: %d damage (%d spaces)." % [ld, moved])
+					if again:
+						_hit_again(ld, "ballista", i)
 			"H":
 				for k in (2 if again else 1):
 					_heal(Balance.KITCHEN_LAND_HEAL)
@@ -479,6 +492,25 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 			banner_ready = true
 			_ev({"t": "banner", "on": true, "at": i, "id": run.board.id_at(i)})
 			_say("Banner: the next space works twice.")
+		"zap":
+			_zap(false, i)
+		"zap_big":
+			_zap(true, i)
+		"splash":
+			_hit(Balance.CAULDRON_PASS_DAMAGE, "cauldron", {"at": i, "id": run.board.id_at(i)})
+			_say("Oil Cauldron: %d damage." % Balance.CAULDRON_PASS_DAMAGE)
+		"ignite":
+			burn = Balance.BURN_TURNS   # landing again starts the count over, it doesn't stack
+			_ev({"t": "burn", "n": burn, "at": i, "id": run.board.id_at(i)})
+			_say("Oil Cauldron: the %s burns for %d turns." % [enemy_name, burn])
+		"dragon":
+			var rid := run.board.id_at(i)
+			if roosts_used.has(rid):
+				_say("Dragon Roost: the dragon has flown already.")
+			else:
+				roosts_used[rid] = true
+				_hit(Balance.ROOST_LAND_DAMAGE, "dragon", {"at": i, "id": rid})
+				_say("Dragon: %d damage." % Balance.ROOST_LAND_DAMAGE)
 		"upgrade_pick":
 			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
@@ -501,18 +533,33 @@ func _fire_battery(guns: Array, dmg: int) -> void:
 		shots += 1
 	_say("Battery: %d x %d damage." % [shots, dmg] if shots > 0 else "Battery: no guns to fire.")
 
+## A Wizard Tower's damage while holding `charge`: once, and once more per Charge.
+static func wizard_damage(charge: int, landed: bool) -> int:
+	return (1 + charge) * (Balance.WIZARD_LAND_DAMAGE if landed else Balance.WIZARD_PASS_DAMAGE)
+
+## The Wizard Tower strikes, and the Charge stays.
+func _zap(landed: bool, i: int) -> void:
+	var dmg := wizard_damage(run.charge, landed)
+	_hit(dmg, "wizard", {"at": i, "id": run.board.id_at(i), "land": landed})
+	_say("Wizard Tower: %d damage." % dmg)
+
 ## True if a Banner is ready and landing on index i would use it up, so the space works twice.
 func works_twice(i: int) -> bool:
 	var e := run.board.entry(i)
-	return banner_ready and e["id"] != event_id and not lock.has(e["id"]) and _does_something(e)
+	return banner_ready and e["id"] != event_id and not lock.has(e["id"]) and _does_something(e, spaces_to(i))
+
+## Spaces of a forward move from the knight to index i, for a Ballista there.
+func spaces_to(i: int) -> int:
+	return posmod(i - run.board.player_index(), run.board.size())
 
 ## Guns a Battery on index i would fire now (locked ones don't).
 func battery_shots(i: int, landed: bool) -> int:
 	return run.board.battery_guns(i, landed).filter(func(g): return not lock.has(run.board.id_at(g))).size()
 
-## True if landing on this space does something, so that a Banner's effect is spent on it.
-func _does_something(e: Dictionary) -> bool:
-	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0)
+## True if landing on this space after a move of `spaces` does something, so that a Banner's effect is spent on it.
+func _does_something(e: Dictionary, spaces: int) -> bool:
+	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0) \
+		and not (e["type"] == "L" and spaces <= 0)
 
 ## Passing or landing on Start: the reward itself is banked until the fight is won.
 func _level_up(landed_on_start: bool) -> void:
@@ -578,6 +625,7 @@ func _resolve_card(card: String) -> void:
 				var ti: int = cand[run.rng.randi_range(0, cand.size() - 1)]
 				b.player_id = b.id_at(ti)
 				_ev({"t": "teleport", "to": ti, "id": b.player_id})
+				moved = 0   # a jump, not a move
 				_land(ti, false)
 		"draw_two":
 			if _card_depth < 3:
@@ -597,6 +645,9 @@ func _enemy_act(extra: bool) -> void:
 		turns += 1
 		run.turns += 1
 		_tick_jams()
+		_tick_burn()
+		if _check_over():
+			return
 	var mv := intent()
 	move_index += 1
 	_ev({"t": "enemy", "name": enemy_name, "move": mv[0], "frenzy": extra})
@@ -664,6 +715,13 @@ func _build(kind: String) -> String:
 	_ev({"t": "build", "at": at, "id": t, "hazard": kind, "pass": hazards[t]["pass"],
 		"land": hazards[t]["land"]})
 	return "builds %s." % Enemies.hazard_label(hazards[t])
+
+func _tick_burn() -> void:
+	if burn <= 0:
+		return
+	burn -= 1
+	_hit(Balance.BURN_DAMAGE, "burn", {"left": burn})
+	_say("Fire: %d damage." % Balance.BURN_DAMAGE)
 
 func _tick_jams() -> void:
 	var j := run.board.jam
@@ -736,6 +794,7 @@ func _end(p: String) -> void:
 	dice = []
 	legs_left = 0
 	banner_ready = false
+	burn = 0
 	hazards_at_end = hazards.size()
 	hazards.clear()
 	lock.clear()

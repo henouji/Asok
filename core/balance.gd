@@ -22,10 +22,12 @@ const NUDGE_COST := 1
 const ATTACK_UP_PASS_DAMAGE := 2
 const DEFEND_UP_PASS_BLOCK := 2
 const CHARGE_UP_PASS_GAIN := 1
-## Buff spaces (won after fights). The Cannon has no pass effect.
+## Buff spaces (won after fights). The Cannon and the Ballista have no pass effect.
 const ARCHER_PASS_DAMAGE := 3
 const ARCHER_LAND_DAMAGE := 8
 const CANNON_PER_CHARGE := 10
+## Ballista: damage for each space of the move that landed on it.
+const BALLISTA_PER_SPACE := 2
 const KITCHEN_PASS_HEAL := 1
 const KITCHEN_LAND_HEAL := 5
 ## Jam (enemy move): an Amplifier stops working for this many enemy turns.
@@ -47,7 +49,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 45
+const ENEMY_HP_PER_CLEAR_PCT := 40
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -73,6 +75,16 @@ const BATTERY_LAND_DAMAGE := 5
 ## Banner: Block when passed, and this many spaces make a set on the sides next to it.
 const BANNER_PASS_BLOCK := 4
 const BANNER_SET_SIZE := 2
+## Wizard: damage, and as much again for each Charge you hold; none of it is spent.
+const WIZARD_PASS_DAMAGE := 2
+const WIZARD_LAND_DAMAGE := 6
+## Cauldron: damage when passed. Landing sets the enemy on fire: BURN_DAMAGE before each of its next
+## BURN_TURNS moves.
+const CAULDRON_PASS_DAMAGE := 2
+const BURN_DAMAGE := 4
+const BURN_TURNS := 3
+## Dragon Roost: damage when landed on, once per fight.
+const ROOST_LAND_DAMAGE := 25
 
 ## Level-ups (see LevelUp): how likely each Rearrange card is.
 const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
