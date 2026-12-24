@@ -230,3 +230,30 @@ func test_tower_change_only_looks() -> bool:
 	b.build_tower(id, "banner")
 	t.check(b.tower_change(id, "shrine") == {"gained": [], "lost": ["A"]}, "replacing it breaks the set")
 	return true
+
+# ---- the screen
+
+func test_every_tower_has_a_model_and_a_card() -> bool:
+	var b := Board.new()
+	var screen = preload("res://scenes/fight_screen.gd")
+	for card in LevelUp.TOWERS:
+		b.entries[6]["type"] = LevelUp.TOWERS[card]
+		var m: String = BoardLayout.entry_parts(b, 6, 1)["parts"][-1]["m"]
+		t.check(m != "tower_stump" and Vox.has(m), "%s has a model" % card)
+		t.check(screen.CARD_MODEL.get(card) == m, "%s shows it on its card" % card)
+		t.check(LevelUp.label(card) != card, "%s has a name" % card)
+	return true
+
+func test_works_twice_matches_the_landing() -> bool:
+	for i in range(1, 24):
+		for type in ["A", "D", "C", "R", "X", "K", "H", "P"]:
+			var c := _tower("banner", 1000)
+			if not c.run.board.entries[i]["corner"]:
+				_put(c, i, type)
+			c.banner_ready = true
+			c.event_id = -1
+			var said := c.works_twice(i)
+			H.at(c, i - 1)
+			H.go(t, c, 1)
+			t.check(c.banner_ready != said or i == 6, "%s on %d" % [type, i])
+	return true

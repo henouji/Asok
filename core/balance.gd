@@ -47,7 +47,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 55
+const ENEMY_HP_PER_CLEAR_PCT := 45
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2

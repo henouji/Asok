@@ -501,6 +501,15 @@ func _fire_battery(guns: Array, dmg: int) -> void:
 		shots += 1
 	_say("Battery: %d x %d damage." % [shots, dmg] if shots > 0 else "Battery: no guns to fire.")
 
+## True if a Banner is ready and landing on index i would use it up, so the space works twice.
+func works_twice(i: int) -> bool:
+	var e := run.board.entry(i)
+	return banner_ready and e["id"] != event_id and not lock.has(e["id"]) and _does_something(e)
+
+## Guns a Battery on index i would fire now (locked ones don't).
+func battery_shots(i: int, landed: bool) -> int:
+	return run.board.battery_guns(i, landed).filter(func(g): return not lock.has(run.board.id_at(g))).size()
+
 ## True if landing on this space does something, so that a Banner's effect is spent on it.
 func _does_something(e: Dictionary) -> bool:
 	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0)

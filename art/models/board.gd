@@ -335,4 +335,43 @@ const MODELS := {
 			["......", ".y....", "......", "......", "......", "......"],
 		],
 	},
+	"tower_battery": {
+		# Battery corner: gun ports with barrels toward the courtyard (+x and +z), cannonballs on top.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "k": "#3f3a46", "c": "#e2dccd", "r": "#e0523f", "b": "#4a4f5c", "B": "#7a8191", "n": "#2d3038", "N": "#6c707c"},
+		"mix": {"w": ["x", 0.2]},
+		"layers": [
+			["vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "........", "........"],
+			{"n": 2, "rows": ["wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "........", "........"]},
+			["rrrrrr..", "rrrrrr..", "rrrrrr..", "rrrrrr..", "rrrrrr..", "rrrrrr..", "........", "........"],
+			["wwwwww..", "wwwwww..", "wwwwwkbn", "wwwwwkbn", "wwwwww..", "wwkkww..", "..bb....", "..nn...."],
+			["wwwwww..", "wwwwww..", "wwwwwkBn", "wwwwwkBn", "wwwwww..", "wwkkww..", "..BB....", "..nn...."],
+			["wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "........", "........"],
+			["cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "........", "........"],
+			["w.w.w...", ".....w..", "w.nnn...", "..nnnw..", "w.nnn...", ".w.w.w..", "........", "........"],
+			["........", "........", "...n....", "..nnn...", "...n....", "........", "........", "........"],
+			["........", "........", "........", "...N....", "........", "........", "........", "........"],
+		],
+	},
+	"tower_banner": {
+		# Banner corner: a long cloth with a gold cross hangs from a crossbar (Start's flag flies sideways).
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "p": "#6b4a2b", "m": "#b5369c", "G": "#f3c13a", "g": "#fff1b8"},
+		"mix": {"w": ["x", 0.2]},
+		"layers": [
+			["vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv"],
+			{"n": 4, "rows": ["wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww"]},
+			["cccccc", "cccccc", "cccccc", "cccccc", "cccccc", "cccccc"],
+			["w.w.w.", ".....w", "w.p...", ".....w", "w.....", ".w.w.w"],
+			["......", "......", "..p...", "......", "......", "......"],
+			["......", "......", "..p...", "m...m.", "......", "......"],
+			["......", "......", "..p...", "mm.mm.", "......", "......"],
+			["......", "......", "..p...", "mmmmm.", "......", "......"],
+			["......", "......", "..p...", "mmGmm.", "......", "......"],
+			["......", "......", "..p...", "mGGGm.", "......", "......"],
+			["......", "......", "..p...", "mmGmm.", "......", "......"],
+			["......", "......", "..p...", "mmmmm.", "......", "......"],
+			["......", "......", "..p...", "GGGGG.", "......", "......"],
+			["......", "......", "ppppp.", "......", "......", "......"],
+			["......", "......", "..g...", "......", "......", "......"],
+		],
+	},
 }

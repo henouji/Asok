@@ -119,8 +119,7 @@ func _score(c: Combat, o: Dictionary) -> float:
 	return s
 
 func _battery_damage(c: Combat, i: int, landed: bool) -> int:
-	var guns := c.run.board.battery_guns(i, landed).filter(func(g): return not c.lock.has(c.run.board.id_at(g)))
-	return guns.size() * (Balance.BATTERY_LAND_DAMAGE if landed else Balance.BATTERY_PASS_DAMAGE)
+	return c.battery_shots(i, landed) * (Balance.BATTERY_LAND_DAMAGE if landed else Balance.BATTERY_PASS_DAMAGE)
 
 ## How much a tower on a corner is worth to this bot, on the scale of _space_value. A Battery is also
 ## worth BATTERY_GUN for each gun it fires, and a Banner the sets it makes.

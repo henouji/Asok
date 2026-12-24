@@ -48,6 +48,7 @@ const ART := {
 	"plot": "<rect x='5' y='5' width='22' height='22' rx='3' fill='#fff8ea' stroke='#3a3550' stroke-width='2.800' stroke-dasharray='5 3.600'/>",
 	"space": "<rect x='5' y='5' width='22' height='22' rx='3' fill='#c9c2b2'" + O + "/>",
 	"start": "<path d='M8 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M9 4h19l-5 6.500 5 6.500H9z' fill='#d1483a'" + O + "/>",
+	"banner": "<path d='M16 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M6 5h20v19l-5-4-5 5-5-5-5 4z' fill='#b5369c'" + O + "/><path d='M16 8v9M11.500 12.500h9' stroke='#ffd45e' stroke-width='3'/>",
 	# the run
 	"wins": "<path d='M8 4h16v7q0 9-8 9t-8-9z' fill='#f2b724'" + O + "/><path d='M8 7H3q0 8 7 8M24 7h5q0 8-7 8' fill='none'" + O + "/><path d='M16 20v5M10 28h12' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/>",
 	"turn": "<path d='M7 4h18v3q0 5-6 9 6 4 6 9v3H7v-3q0-5 6-9-6-4-6-9z' fill='#dff3ff'" + O + "/><path d='M10 26q1-5 6-6 5 1 6 6zM11 9h10q-1 4-5 6-4-2-5-6z' fill='#f2b724'/>",
@@ -67,9 +68,10 @@ const ART := {
 
 ## The words, for the key: glyph -> what it means.
 const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["shield", "Block"],
-	["heart", "HP"], ["keg", "Charge"], ["set", "set of 3"], ["plus", "upgrade"],
+	["heart", "HP"], ["keg", "Charge"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
-	["turn", "turns"], ["crown", "boss"], ["seed", "seed"]]
+	["turn", "turns"], ["crown", "boss"], ["seed", "seed"],
+	["banner", "next space x2"]]
 
 static var _cache := {}
 static var _token: RegEx = null

@@ -122,6 +122,8 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 			"start": tw = "tower_start"
 			"shrine": tw = "tower_shrine"
 			"forge": tw = "tower_forge"
+			"battery": tw = "tower_battery"
+			"banner": tw = "tower_banner"
 		return {"key": "corner|%s|%d" % [e["type"], variant], "parts": [
 			{"m": "corner_base", "at": Vector3i(0, 0, 0), "variant": variant},
 			{"m": "corner_parapet", "at": Vector3i(0, 6, 0), "variant": variant},

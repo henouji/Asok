@@ -83,11 +83,26 @@ landed on. Ideas for corner pieces:
 |---|---|---|
 | **Shrine** | heal 2 | heal 25% of max HP |
 | **Forge** | +1 Charge | upgrade a space of your choice |
+| **Battery** | guns on the side before it hit for 2 each | guns on both sides hit for 5 each |
+| **Banner** | +4 Block | the next space you land on works twice |
 | **Market** | +gold | open the shop |
 | **Arena** | — | fight an elite right now for a rare reward (the risky corner, like Monopoly's Jail) |
 | **Portal** | — | jump to the opposite corner (a faster lap) |
 | **Vault** | store 1 Charge above the cap | release all stored Charge |
 | **Armory** | — | choose a new space and place it |
+
+**Battery** (built 2026-12-24). Guns are Attack, Archer and Cannon spaces. The whole side fires, even if
+the knight started partway along it. Shots use no Charge, and upgrades and set bonuses don't change
+them. Locked guns don't fire.
+
+**Banner** (built 2026-12-24).
+- Its Block covers the rest of that move, since Block is cleared on landing.
+- "Twice" runs the space's own effect again. Attack and Cannon deal the same damage both times and
+  spend their Charge once. A set bonus is added once.
+- The effect waits for a space that does something. Corners, plots, hazards, Amplifiers, event cards,
+  locked spaces and a Cannon with no Charge don't use it up. It doesn't stack, and it ends with the fight.
+- On the two sides next to a Banner, **two** matching spaces make a set instead of three. Two Banners
+  on one side still need two.
 
 ## Level up (one per lap)
 
@@ -101,7 +116,7 @@ A level-up offers **one card of each kind; take one**:
 |---|---|
 | **Upgrade** | An Attack, Defend or Charge space gets its + tier |
 | **Rearrange** | One of: **Swap** two spaces or plots (50%), **Demolish** one (25%), **Expand** by an empty plot (25%) |
-| **Tower** | Build a random tower on a corner: Shrine or Forge, equally likely |
+| **Tower** | Build a random tower on a corner: Shrine, Forge, Battery or Banner, equally likely |
 
 - **Swap** moves the whole space, upgrade included. Corners can't be swapped, and neither can two
   spaces that are the same, since nothing would change. The knight stays at the same place on the ring.
@@ -165,7 +180,7 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - The two-plot limit holds for level-ups too: with two plots left Demolish can't take a plot.
 - The new space is picked first, then any banked level-ups.
 - Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
-  new level-ups).
+  new level-ups, +45% with four towers).
 
 ## Sets: three of a kind on one side
 
@@ -193,7 +208,7 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
   space, plots where it completes a set are gold and say so, and spaces whose set would break say
   that too.
 - Ballista joins the Attack family and Barricade the Defend family once they are built.
-- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+55% now, see Level up).
+- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+45% now).
 
 ## The map mini-board (run structure)
 
@@ -240,7 +255,7 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 55% for each fight already cleared in the act.
+- Enemy HP goes up 45% for each fight already cleared in the act.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
