@@ -3,8 +3,9 @@ extends RefCounted
 ## The map: a branching path from the Entrance (node 0) to the boss (the last node), in rows.
 ## Paths split and rejoin; every link goes one row forward. Each move follows one link.
 
-var nodes: Array = []   # {type:"entrance"/"fight"/"rest"/"boss", kind, row, col, next:[ids], cleared}
+var nodes: Array = []   # {type:"entrance"/"fight"/"rest"/"boss", kind, enemy, elite, row, col, next:[ids], cleared}
                         # kind: the kind of space a Fight promises (see WinPick), "" elsewhere
+                        # enemy: the monster that waits there; elite: a tougher one (fights only)
 var rows: Array = []    # rows[r] = node ids in that row, top to bottom
 var pos: int = 0
 var path: Array = [0]   # every space you stopped on, in order
@@ -20,7 +21,7 @@ func _init(rng: RandomNumberGenerator) -> void:
 		var ids: Array = []
 		for c in widths[r]:
 			ids.append(nodes.size())
-			nodes.append({"type": "fight", "kind": "", "row": r, "col": c, "next": [], "cleared": false})
+			nodes.append({"type": "fight", "kind": "", "enemy": "", "elite": false, "row": r, "col": c, "next": [], "cleared": false})
 		rows.append(ids)
 	nodes[0]["type"] = "entrance"
 	nodes[-1]["type"] = "boss"
@@ -33,6 +34,46 @@ func _init(rng: RandomNumberGenerator) -> void:
 	for e in nodes:
 		if e["type"] == "fight":
 			e["kind"] = WinPick.roll_kind(rng)
+	_place_enemies(rng)
+	_place_elites(rng)
+
+## A monster on every Fight, all different within a row, so that a fork is a choice between them.
+func _place_enemies(rng: RandomNumberGenerator) -> void:
+	nodes[-1]["enemy"] = Enemies.BOSS
+	for r in range(1, Balance.MAP_ROWS + 1):
+		var pool: Array = Enemies.NORMAL.filter(func(n): return r > 1 or not n in Enemies.NOT_FIRST)
+		for id in rows[r]:
+			if nodes[id]["type"] == "fight":
+				nodes[id]["enemy"] = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+
+func _place_elites(rng: RandomNumberGenerator) -> void:
+	var placed := 0
+	for r in range(Balance.MAP_ELITE_FROM_ROW, Balance.MAP_ROWS + 1):
+		if rng.randi_range(1, 100) <= Balance.MAP_ELITE_CHANCE_PCT:
+			placed += _add_elite(rows[r], rng)
+	if placed == 0:   # the widest late row: there is always a way around in it
+		_add_elite(rows[Balance.MAP_ROWS - 1], rng)
+
+## Makes one Fight of these an Elite, unless that would leave no way to the boss without one.
+func _add_elite(ids: Array, rng: RandomNumberGenerator) -> int:
+	var can: Array = ids.filter(func(id): return nodes[id]["type"] == "fight")
+	while not can.is_empty():
+		var id: int = can.pop_at(rng.randi_range(0, can.size() - 1))
+		nodes[id]["elite"] = true
+		if way_around(0):
+			return 1
+		nodes[id]["elite"] = false
+	return 0
+
+## True if some way from this space to the boss meets no Elite (the space itself aside).
+func way_around(id: int) -> bool:
+	if id == boss_id():
+		return true
+	return nodes[id]["next"].any(func(j): return not nodes[j]["elite"] and way_around(j))
+
+## How far along the map a space is, for monster HP: 0 in the first row.
+func depth(id: int) -> int:
+	return maxi(row_of(id) - 1, 0)
 
 ## Links one row to the next without crossings. 2 -> 3: each space reaches the middle and its own
 ## side. 3 -> 2: the outer spaces go straight on, the middle one can go either way. One of the

@@ -167,13 +167,13 @@ func _rebuild_buttons() -> void:
 			var lab := "{go}"
 			var tip := "Continue"
 			if c.phase == "won" and not c.is_boss:
-				lab = "{chest}%d" % (c.banked + 1)   # the new space, then the banked levels
+				lab = "{chest}%d" % (c.rewards_left() + 1)   # the new space, an Elite's tower, the banked levels
 				tip = "Rewards"
 			var cb := UI.button(self, lab, ROLL, _on_continue, tip)
 			cb.add_theme_font_size_override("font_size", 34)
 			dyn.append(cb)
 		"win_pick", "reward":
-			if c.phase == "win_pick":
+			if c.phase == "win_pick" or c.tower_due:
 				dyn.append(UI.button(self, "Skip", SKIP, _on_skip))
 			if swap_first >= 0:
 				dyn.append(UI.button(self, "Undo pick", SKIP, _on_swap_cancel))
@@ -289,9 +289,14 @@ func _on_continue() -> void:
 	main.refresh()
 
 func _on_skip() -> void:
-	if playing or c.phase != "win_pick":
+	if playing or not _picking():
 		return
-	c.skip_win_pick()
+	if c.phase == "win_pick":
+		c.skip_win_pick()
+	elif c.tower_due:
+		c.skip_tower()
+	else:
+		return
 	_after_win_pick()
 
 ## On to the banked level-ups (their cards pop in afresh), or to the map.
@@ -1221,10 +1226,10 @@ func _draw_foe_plate(col: Color) -> void:
 	while ns > 18 and UI.text_w(nums, ns) > FOE.end.x - FOE_BAR.end.x - 26:
 		ns -= 1
 	UI.text_c(self, nums, Vector2(FOE_BAR.end.x + 14 + UI.text_w(nums, ns) / 2.0, ty + UI.bold().get_height(30) / 2.0), ns, UI.TEXT)
-	var nm := c.enemy_name.to_upper()
+	var nm := ("ELITE " if c.is_elite else "") + c.enemy_name.to_upper()
 	UI.text(self, nm, Vector2(FOE_BAR.position.x + 6, KEG_Y - 11), 18, col.darkened(0.35))
-	if c.is_boss:
-		UI.text(self, "{crown}", Vector2(FOE_BAR.position.x + 14 + UI.text_w(nm, 18), KEG_Y - 14), 22)
+	if c.is_boss or c.is_elite:
+		UI.text(self, "{crown}" if c.is_boss else "{elite}", Vector2(FOE_BAR.position.x + 14 + UI.text_w(nm, 18), KEG_Y - 14), 22)
 	if shown.get("burn", 0) > 0:   # fire damage before each of its next moves
 		var fire := "%d{fire} %d{turn}" % [Balance.BURN_DAMAGE, shown["burn"]]
 		UI.text(self, fire, Vector2(FOE.end.x - 18 - UI.text_w(fire, 20), KEG_Y - 13), 20, UI.HURT_INK)
@@ -1616,7 +1621,7 @@ func _draw_reward_cards() -> void:
 		var dim := clampf(reward_t / 0.25, 0.0, 1.0)
 		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
 		var win := c.phase == "win_pick"
-		var head := "FIGHT WON!" if win else "LEVEL UP!" + ("  {star}%d" % c.banked if c.banked > 1 else "")
+		var head := "FIGHT WON!" if win else "ELITE BEATEN!  {plus}{tower}" if c.tower_due else "LEVEL UP!" + ("  {star}%d" % c.banked if c.banked > 1 else "")
 		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
 		for i in c.offer.size():
 			var r: String = c.offer[i]
@@ -1730,7 +1735,7 @@ func _hint() -> String:
 				return pre + "Click the die or the glowing space. No reroll tokens left: pass Start for one, land on it for %d." % Balance.START_LAND_TOKENS
 			return pre + "Click the die or the glowing space, or reroll for 1 token. Blue = nudged by 1 (-1 Charge)."
 		"win_pick": return "Pick a card, or skip." if chosen == "" else _place_hint()
-		"reward": return "Pick a reward card." if chosen == "" else _place_hint()
+		"reward": return ("Pick a tower for beating the Elite, or skip." if c.tower_due else "Pick a reward card.") if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."
 		"won": return "Victory!" + (" Pick your rewards." if not c.is_boss else "")
 		"lost": return "You fell."

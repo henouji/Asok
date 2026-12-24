@@ -70,6 +70,9 @@ func _run() -> void:
 							s._on_card(c.offer[wins % 3])
 							s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(WinPick.targets(r.board)[0]))))
 					elif c.phase == "reward":
+						if c.tower_due and guard % 2 == 0:
+							s._on_skip()
+							continue
 						var rw: String = "swap" if "swap" in c.offer else c.offer[guard % c.offer.size()]
 						s._on_card(rw)
 						var tid: int = LevelUp.targets(rw, r.board, r.board.player_id)[0]

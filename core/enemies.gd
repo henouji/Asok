@@ -5,6 +5,8 @@ extends RefCounted
 
 const NORMAL := ["Slime", "Brute", "Hexer", "Shover"]
 const BOSS := "Warden"
+## Too rough for the first row of the map.
+const NOT_FIRST := ["Brute"]
 
 const DATA := {
 	"Slime": {"hp": 14, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
@@ -14,9 +16,11 @@ const DATA := {
 	"Warden": {"hp": 48, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
 
-static func max_hp(name: String, cleared: int) -> int:
+## depth: rows of the map behind you (0 in the first row).
+static func max_hp(name: String, depth: int, elite: bool = false) -> int:
 	var base: int = DATA[name]["hp"]
-	return base + base * cleared * Balance.ENEMY_HP_PER_CLEAR_PCT / 100
+	var hp := base + base * depth * Balance.ENEMY_HP_PER_ROW_PCT / 100
+	return hp * Balance.ELITE_HP_PCT / 100 if elite else hp
 
 static func move(name: String, index: int) -> Array:
 	var m: Array = DATA[name]["moves"]
