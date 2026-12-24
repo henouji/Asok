@@ -723,10 +723,14 @@ func _play_one(e: Dictionary) -> void:
 			_float_at(b3.hazard_top(e["id"]), "{stop}", UI.TEXT, 30)
 			b3.shake(4.0)
 			await _wait(0.25)
-		"wall_break":
+		"trap_break":
 			b3.remove_hazard(e["id"], true)
-			b3.shake(6.0)
+			b3.shake(6.0 if e["hazard"] == "wall" else 3.0)
 			await _wait(0.3)
+		"stagger":
+			b3.flinch_enemy(true, s)
+			_float_at(b3.enemy_head(), "{big_spikes}{no}", UI.GOOD_INK, 32)
+			await _wait(0.45)
 		"rot":
 			_float_at(b3.knight_head(), "{rot}{nokeg}", UI.CHARGE_INK, 26)
 			await _wait(0.3)
@@ -754,7 +758,7 @@ func _play_one(e: Dictionary) -> void:
 			b3.windup_enemy(false, s)
 			b3.fly_cubes(e["id"], s)
 			await _wait(0.42)
-			b3.strengthen_hazard(e["id"], b3._level_of({"kind": e["hazard"], "land": e["land"]}), speed)
+			b3.strengthen_hazard(e["id"], e["level"], speed)
 			if b3.hz.has(e["id"]):
 				b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			_float_at(b3.hazard_top(e["id"]), "{%s}+" % e["hazard"], UI.HURT_INK, 26)
@@ -1011,7 +1015,7 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		var bonus := _set_glyphs(i)
 		if bonus != "":
 			txt += "  {set}" + bonus
-		if c.lock.has(e["id"]):   # landing there does nothing
+		if c.lock.has(e["id"]) or c.hazards.has(e["id"]):   # locked, or under Ooze: landing there does nothing
 			continue
 		_court_badge(cam, i, land.has(i), txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
 	_draw_set_tags(cam)
@@ -1172,6 +1176,8 @@ func _space_name(i: int) -> String:
 				Balance.CAULDRON_PASS_DAMAGE, Balance.BURN_DAMAGE, Balance.BURN_TURNS]
 			"roost": return "Dragon Roost: land %d damage, once per fight" % Balance.ROOST_LAND_DAMAGE \
 				+ ("  USED" if c.roosts_used.has(e["id"]) else "")
+	if c.hazards.has(e["id"]) and e["type"] != "P":
+		return _plain_name(i) + "  ·  " + Enemies.hazard_words(c.hazards[e["id"]])
 	var nm := _plain_name(i)
 	var bonus := _set_text(i)
 	return nm + ("  ·  set: " + bonus if bonus != "" else "")
@@ -1262,15 +1268,16 @@ func _draw_target_labels(cam: IsoCam) -> void:
 	for i in t:
 		var o: Dictionary = t[i]
 		var pv := c.preview(o["steps"])
+		var hurt: int = pv["total"] + c.forecast(o)["shove"]   # with the trap a Shover then pushes you onto
 		# one line per target, outside the wall
-		var txt := ("-%d{heart}" % pv["total"]) if pv["total"] > 0 else "{ok}"
+		var txt := ("-%d{heart}" % hurt) if hurt > 0 else "{ok}"
 		if pv["wall"]:
 			txt = "{stop} " + txt
 		if o["cost"] > 0:
 			txt = "-1{keg}" if txt == "{ok}" else txt + "  -1{keg}"
 		if _no_room.has(i):
 			txt = _no_room[i] + "  " + txt
-		var ink: Color = UI.HURT_INK if pv["total"] > 0 else UI.GOOD_INK
+		var ink: Color = UI.HURT_INK if hurt > 0 else UI.GOOD_INK
 		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 17)
 
 ## The number on each die, under it. The board's badges keep clear of the dice and these.
@@ -1326,83 +1333,8 @@ func _ghost_option() -> Dictionary:
 		return t[hover]
 	return {}
 
-## What a move would leave you with: {hp, max_hp, soaked (Block used up by hits), block, charge, tokens, card}.
-## It follows the same steps as Combat._move (passes, then the landing); it changes nothing.
-## Event cards are not predicted (card = true when the move lands on the event space).
 func _ghost(o: Dictionary) -> Dictionary:
-	var b := run.board
-	var p := c.path_of(b.player_index(), o["steps"])
-	var hp := run.hp
-	var mx := run.max_hp
-	var block := run.block
-	var soaked := 0
-	var ch := run.charge - int(o["cost"])
-	var cap := maxi(run.charge, b.charge_cap())
-	var tk := run.tokens
-	for i in p["passed"]:
-		var e: Dictionary = b.entry(i)
-		if e["corner"]:
-			match b.corner_data(i)["pass"]:
-				"level_up", "level_up_heal":
-					mx += Balance.LEVEL_MAX_HP
-					hp = mini(mx, hp + Balance.LEVEL_HEAL)
-					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_PASS_TOKENS)
-				"shrine_pass":
-					hp = mini(mx, hp + Balance.SHRINE_PASS_HEAL)
-				"forge_pass":
-					ch = mini(cap, ch + Balance.FORGE_PASS_CHARGE)
-				"banner_block":
-					block += Balance.BANNER_PASS_BLOCK
-		elif e["type"] == "H":
-			hp = mini(mx, hp + Balance.KITCHEN_PASS_HEAL)
-		elif b.up_at(i):
-			match e["type"]:
-				"D": block += Balance.DEFEND_UP_PASS_BLOCK
-				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
-		var h = c.hazards.get(e["id"])
-		if h != null and h["pass"] > 0:
-			var s := mini(block, h["pass"])
-			block -= s
-			soaked += s
-			hp -= h["pass"] - s
-	var li: int = p["landed"]
-	var le: Dictionary = b.entry(li)
-	var hl = c.hazards.get(le["id"])
-	if hl != null:
-		if hl["kind"] == "rot":
-			ch = 0
-		if hl["land"] > 0:
-			var s := mini(block, hl["land"])
-			block -= s
-			soaked += s
-			hp -= hl["land"] - s
-	block = block * Balance.BLOCK_KEEP_PCT / 100
-	var card: bool = le["id"] == c.event_id
-	if hp > 0 and not card and not c.lock.has(le["id"]):
-		if le["corner"]:
-			match b.corner_data(li)["land"]:
-				"level_up", "level_up_heal":
-					mx += Balance.LEVEL_MAX_HP
-					hp = mini(mx, hp + Balance.LEVEL_HEAL)
-					hp = mini(mx, hp + mx * Balance.START_LAND_HEAL_PCT / 100)
-					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_LAND_TOKENS)
-				"shrine_land":
-					hp = mini(mx, hp + mx * Balance.SHRINE_LAND_HEAL_PCT / 100)
-				"upgrade_pick":
-					ch = mini(cap, ch + Balance.FORGE_LAND_CHARGE)
-		else:
-			var times := 2 if c.works_twice(li) else 1
-			match le["type"]:
-				"A": ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
-				"D": block += times * (Balance.DEFEND_UP_BLOCK if b.up_at(li) else Balance.DEFEND_BLOCK)
-				"C": ch = mini(cap, ch + times * (Balance.CHARGE_UP_GAIN if b.up_at(li) else Balance.CHARGE_GAIN))
-				"K": ch = 0
-				"H": hp = mini(mx, hp + times * Balance.KITCHEN_LAND_HEAL)
-			if "C" in b.sets_at(li):
-				ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
-			if "D" in b.sets_at(li):
-				block += Balance.SET_DEFEND_BLOCK
-	return {"hp": hp, "max_hp": mx, "soaked": soaked, "block": block, "charge": ch, "tokens": tk, "card": card}
+	return c.forecast(o)
 
 func _draw_plate() -> void:
 	UI.panel(self, HERO, UI.PANEL, 22)

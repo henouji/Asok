@@ -67,9 +67,10 @@ func _score(c: Combat, o: Dictionary) -> float:
 	if h != null:
 		if h["kind"] == "rot": s -= 2.0 * ch
 		if h["kind"] == "ooze": s -= 2.0
+		s += 1.0   # it breaks
 	if id == c.event_id:
 		s += 6.0 if hp_frac >= 0.5 else -2.0
-	elif c.lock.has(id):
+	elif c.lock.has(id) or (h != null and h["kind"] == "ooze" and e["type"] != "P"):
 		s -= 3.0
 	elif e["corner"]:
 		match e["type"]:
@@ -126,6 +127,13 @@ func _score(c: Combat, o: Dictionary) -> float:
 			s += WIZARD_HOLD * (mini(b.charge_cap(), ch + 1) - ch)
 		elif s < 100.0:
 			s -= WIZARD_HOLD * ch
+	if c.brace > 0 or c.intent()[0] == "shove":
+		var f := c.forecast(o)
+		if c.brace > 0 and f["dealt"] >= c.brace: s += STAGGER_WORTH
+		s -= f["shove"] * (1.5 if hp_frac > 0.5 else 3.0)
+		if p["total"] + f["shove"] >= r.hp: s -= 1000.0
+	if c.intent()[0] == "curse" and not e["corner"] and e["type"] in ["A", "R", "K", "L"]:
+		s -= CURSE_COST
 	for i in p["passed"]:
 		if b.entry(i)["type"] == "battery":
 			var pd := _battery_damage(c, i, false)
@@ -145,6 +153,10 @@ func _score(c: Combat, o: Dictionary) -> float:
 	if o["cost"] > 0 and not (not e["corner"] and e["type"] == "A") and not (e["corner"] and e["type"] == "start"):
 		s -= 3.0
 	return s
+
+## What cancelling Big Spikes is worth, and having a gun cursed.
+const STAGGER_WORTH := 6.0
+const CURSE_COST := 2.0
 
 ## What a reroll token is worth to this bot.
 const TOKEN_WORTH := 2.0
@@ -335,7 +347,7 @@ func _stop_score(e: Dictionary, hp: float) -> float:
 	return s
 
 ## The bot takes an Elite with at least this share of its HP.
-var elite_hp := 0.7
+var elite_hp := 0.9
 
 ## This stop and the best way on from it. A fight is taken to cost some HP, a Rest gives some back.
 func _way_score(m: MapBoard, id: int, hp: float) -> float:
@@ -572,4 +584,9 @@ func _init() -> void:
 	for k in per_enemy:
 		pe_s += "%s %.1f  " % [k, float(per_enemy[k][1]) / per_enemy[k][0]]
 	print("turns per fight by enemy: ", pe_s)
+	var lost_s := ""
+	for k in Enemies.DATA:
+		if per_enemy.has(k):
+			lost_s += "%s %d/%d  " % [k, deaths_enemy.get(k, 0), per_enemy[k][0]]
+	print("fights lost by enemy: ", lost_s)
 	quit(0)

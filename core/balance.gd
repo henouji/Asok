@@ -51,14 +51,21 @@ const HAZARDS := {
 	"ooze": {"name": "Ooze", "pass": 0, "land": 0},
 	"wall": {"name": "Wall", "pass": 0, "land": 0},
 }
+## Traps get stronger with each row of the map, like monster HP.
+const TRAP_PER_ROW_PCT := 8
 ## When every plot is taken the enemy strengthens a hazard instead.
 const STRENGTHEN_PASS := 1
 const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
+## The Hexer curses the space you stand on: it does nothing for this many landings, about one lap.
+const CURSE_LANDINGS := 8
+## This much damage between a Brute's wind-up and its next move cancels that move; more with each map row.
+const STAGGER_DAMAGE := 12
+const STAGGER_PER_ROW := 2
 ## Monster HP grows with each row of the map, whatever you stopped at on the way.
-const ENEMY_HP_PER_ROW_PCT := 20
+const ENEMY_HP_PER_ROW_PCT := 15
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -127,7 +134,7 @@ const MAP_REST_CHANCE_PCT := 45
 ## it on, each row has this chance of one. There is always at least one, and always a way around them.
 const MAP_ELITE_FROM_ROW := 3
 const MAP_ELITE_CHANCE_PCT := 45
-const ELITE_HP_PCT := 125
+const ELITE_HP_PCT := 150
 ## Traps an Elite has already built when the fight starts, and towers to choose from for beating it.
 const ELITE_TRAPS := 1
 const ELITE_TOWER_CARDS := 2

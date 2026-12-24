@@ -77,6 +77,7 @@ func _hz(c: Combat, i: int, kind: String, extra: int = 0) -> void:
 	c.hazards[id] = Enemies.new_hazard(kind)
 	c.hazards[id]["pass"] += extra * Balance.STRENGTHEN_PASS
 	c.hazards[id]["land"] += extra * Balance.STRENGTHEN_LAND
+	c.hazards[id]["level"] = extra
 
 func _run() -> void:
 	# 01: a fight with several hazards (one strengthened), the intent frame, the event space;

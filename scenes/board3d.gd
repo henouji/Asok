@@ -240,7 +240,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 		cam.copy_from(view_goal())
 	enemy.position = lay["center"]
 	for id in hz.keys():
-		_place_on(hz[id]["node"], id, 4)
+		_place_on(hz[id]["node"], id, _hazard_height(id))
 	for id in locks.keys():
 		_place_on(locks[id], id, 8)
 	if banner_id >= 0:
@@ -664,7 +664,7 @@ func sync(c: Combat) -> void:
 			hz.erase(id)
 	for id in c.hazards:
 		var h: Dictionary = c.hazards[id]
-		var lvl := _level_of(h)
+		var lvl := h["level"] as int
 		if not hz.has(id) or hz[id]["kind"] != h["kind"]:
 			if hz.has(id):
 				hz[id]["node"].queue_free()
@@ -691,15 +691,15 @@ func sync(c: Combat) -> void:
 		knight.rotation.x = -PI / 2.0
 	show_dice(c.dice if c.phase == "pick" else [])
 
-func _level_of(h: Dictionary) -> int:
-	var base: Dictionary = Balance.HAZARDS[h["kind"]]
-	if Balance.STRENGTHEN_LAND <= 0:
-		return 0
-	return maxi(0, (int(h["land"]) - int(base["land"])) / Balance.STRENGTHEN_LAND)
-
 func _hz_scale(lvl: int) -> Vector3:
 	var s := 1.0 + 0.12 * mini(lvl, 4)
 	return Vector3(1.0 + 0.04 * mini(lvl, 4), s, 1.0 + 0.04 * mini(lvl, 4))
+
+## Height, in cubes, of Ooze that spread to a space: on top of its gun or shield, so that both show.
+const OOZE_ON_TOP := 9
+
+func _hazard_height(id: int) -> int:
+	return 4 if board.is_plot(board.index_of(id)) else OOZE_ON_TOP
 
 func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
 	var i := board.index_of(id)
@@ -716,7 +716,7 @@ func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1
 	var sz := Vox.size_of(kind)
 	_tag(n, Vox.grid(kind), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
 	deco.add_child(n)
-	_place_on(n, id, 4)
+	_place_on(n, id, _hazard_height(id))
 	var target_scale := _hz_scale(lvl)
 	hz[id] = {"node": n, "kind": kind, "level": lvl}
 	if not animate:

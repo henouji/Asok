@@ -51,16 +51,18 @@ func _run() -> void:
 							if r.board.entry(o["target"])["type"] == "A": pick = o
 						# the ghost preview must match what the move really does (cards aside)
 						var g: Dictionary = s._ghost(pick)
+						var foe := c.enemy_hp
 						c.play(pick)
 						var drew := false
 						for e in c.events:
 							if e["t"] == "card": drew = true
+							if e["t"] == "hit_enemy" and e["src"] == "burn": foe -= e["dmg"]
 						if not drew and c.phase not in ["won", "lost", "forge"]:
 							ghost_checks += 1
-							# the enemy acts after the move but never changes HP or Charge
-							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens or g["block"] != r.block:
+							# the enemy acts after the move: a shove onto a trap counts too
+							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens or g["block"] != r.block or g["dealt"] != foe - c.enemy_hp:
 								ghost_bad += 1
-								printerr("ghost %s, real hp %d/%d charge %d tokens %d block %d" % [g, r.hp, r.max_hp, r.charge, r.tokens, r.block])
+								printerr("ghost %s, real hp %d/%d charge %d tokens %d block %d dealt %d" % [g, r.hp, r.max_hp, r.charge, r.tokens, r.block, foe - c.enemy_hp])
 						main.refresh()
 					elif c.phase == "win_pick":
 						wins += 1

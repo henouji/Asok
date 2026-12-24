@@ -103,7 +103,7 @@ func test_wall_stop_steps() -> bool:
 	var steps := _of(c.events, "step")
 	t.check(steps.size() == 3 and steps[-1]["to"] == 3, "steps stop at the Wall (%d steps)" % steps.size())
 	t.check(_of(c.events, "wall_stop").size() == 1, "wall_stop event")
-	t.check(_of(c.events, "wall_break").size() == 1, "wall_break event")
+	t.check(_of(c.events, "trap_break").size() == 1, "trap_break event")
 	_consistent(c, b4, "wall")
 	return true
 

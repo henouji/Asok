@@ -193,7 +193,7 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - The new space is picked first, then any banked level-ups.
 - Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
   new level-ups, +45% with four towers, +40% with seven, +20% with reroll tokens;
-  now +20% per map row, see Enemies).
+  now by map row, see Enemies).
 
 ## Sets: three of a kind on one side
 
@@ -246,11 +246,11 @@ after K clears).
   "N stops before the boss".
 - **You see every monster before you pick a route** (2026-12-24*). The monsters in a row are all different,
   and the Brute never waits in row 1. Pointing at a space gives the monster's HP and what it pays.
-- **Elites** (2026-12-24*): a tougher monster on a gold slab, with 25% more HP and one trap already built.
+- **Elites** (2026-12-24*): a tougher monster on a gold slab, with 50% more HP and one trap already built.
   From row 3 on, each row has a 45% chance of one, there is at least one per map, and there is always a
   route from the Entrance to the boss that avoids them all. Beating one gives the usual new space, then a
   choice of **one of two towers**, which you can skip, then any banked level-ups.
-- Bot (2,000 runs): planning the route wins 70.8%, a random route 63.6% (docs/reports/014-report.md).
+- Bot (2,000 runs): planning the route wins 75.8%, a random route 67.6% (docs/reports/016-report.md).
 - Full game: more space types (Shop, Treasure, Event), and 3 acts, each with
   a new map and harder enemies.
 - **Voxel look** (2026-12-22): the path is laid across a long floating island, Entrance on the
@@ -262,25 +262,39 @@ after K clears).
 
 ## Enemies
 
-Each enemy repeats its moves in order, and you always see the next one. Their special angle:
-**they mess with your board.**
+Each enemy repeats its moves in order, and you always see the next one. Their special angle: **they mess
+with your board.** They never attack the knight; they build traps, mostly on empty plots. (Table and rules as built
+on 2026-12-24; those marked * the user has not weighed in on yet. The numbers are in `core/enemies.gd` and
+`core/balance.gd`.)
 
-| Enemy | HP | Moves (repeating) |
+| Enemy | HP | Moves (repeating) | The question it asks* |
+|---|---|---|---|
+| Slime | 16 | Spikes → Ooze → Ooze spreads | Can you keep your ring clean? |
+| Brute | 20 | Wind-up → Big Spikes | Can you hit hard right now? |
+| Hexer | 16 | Spikes → Rot → Jam → Curse | Do you rely on one space? |
+| Shover | 16 | Spikes → Shove | Is the ground behind you safe? |
+| **Boss: Warden** | 44 | Spikes → Wall → Big Spikes → Lock | |
+
+| Trap | Pass | Land |
 |---|---|---|
-| Slime | 18 | Attack 5 → Attack 5 → Block 6 |
-| Brute | 26 | Attack 4 → Wind-up → Attack 14 |
-| Hexer | 20 | Attack 4 → Rot |
-| Shover | 22 | Attack 6 → Shove |
-| **Boss: Warden** | 70 | Attack 8 → Lock → Attack 12 → Block 10 + Rot |
+| Spikes | 4 | 10 |
+| Big Spikes | 5 | 14 |
+| Rot | — | 4, and lose all Charge |
+| Ooze | — | no nudge next turn, and a space under it does nothing |
+| Wall | stops you | — |
 
-- **Rot:** a random ordinary space (not the one you're on) turns into Rot for the rest of the
-  fight. Landing on Rot does nothing and you take 2 damage.
-- **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
-  stops at Start, so you can't earn a level up twice from one crossing.
-- **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 20% for each **map row** after the first, up to +100% for the boss (2026-12-24*; it used to be
-  per fight won, so resting made every later monster weaker). The HP in this table is out of date; the
-  current numbers are in `core/enemies.gd` (with reroll tokens: Slime 14, Brute 20, Hexer 16, Shover 18, Warden 48).
+- **Landing on a trap breaks it**,* after it has done its work. The plot is free again, for you or the enemy.
+- **Ooze spreads*** to a space or plot beside it, so it can cover your own spaces. Landing there once cleans it.
+- **Stagger:*** after its wind-up, 12 damage (+2 per map row) before its next move cancels the Brute's Big Spikes.
+  The damage still needed is on the badge over its head.
+- **Curse:*** the space you end your move on does nothing for 8 landings, about a lap. Plots, corners and Start
+  can't be cursed, so where you stop matters.
+- **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove stops at Start, so you
+  can't earn a level up twice from one crossing. **A trap you are shoved onto goes off.*** The label on a space you
+  can move to counts that damage.
+- **Lock:** a random space does nothing for 2 landings.
+- **By map row** after the first, monsters get 15% more HP and traps 8% more damage (2026-12-24*). Late fights are sharper,
+  not only longer.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
