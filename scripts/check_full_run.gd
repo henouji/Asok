@@ -5,7 +5,8 @@ extends SceneTree
 ## event space when HP is fine, use Charge for strong attacks, build sets of three.
 ## After "--": --runs N (default 200), --skip-picks (never take the new space after a win),
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
-## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them).
+## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
+## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min).
 
 var worth := TOWER_WORTH.duplicate()
 
@@ -28,7 +29,10 @@ func _best_score(c: Combat) -> float:
 		bs = maxf(bs, _score(c, o))
 	return bs
 
-## Reroll when it helps on average: after a reroll the bot can still use the first die.
+## How much better (in _score points) a reroll has to make the turn on average, by tokens held: a last
+## token is saved for when it matters. After a reroll the bot can still use the first die.
+var reroll_min := [0.0, 8.0, 5.0, 2.0]
+
 func _should_reroll(c: Combat) -> bool:
 	if not c.can_reroll():
 		return false
@@ -39,7 +43,7 @@ func _should_reroll(c: Combat) -> bool:
 		c.dice = [v]
 		sum += maxf(have, _best_score(c))
 	c.dice = keep
-	return sum / 6.0 > have
+	return sum / 6.0 - have > reroll_min[c.run.tokens]
 
 func _score(c: Combat, o: Dictionary) -> float:
 	var r := c.run
@@ -127,13 +131,19 @@ func _score(c: Combat, o: Dictionary) -> float:
 			var pd := _tower_damage(c, b.entry(i), ch, false)
 			s += pd
 			if pd >= c.enemy_hp: s += 100.0
-	# passing Start banks a level
+	# passing Start banks a level and earns a token
 	if 0 in p["passed"]:
 		s += 4.0
+		s += TOKEN_WORTH * (mini(Balance.TOKEN_CAP, r.tokens + Balance.START_PASS_TOKENS) - r.tokens)
+	elif e["type"] == "start":
+		s += TOKEN_WORTH * (mini(Balance.TOKEN_CAP, r.tokens + Balance.START_LAND_TOKENS) - r.tokens)
 	s -= o["cost"] * 1.5
 	if o["cost"] > 0 and not (not e["corner"] and e["type"] == "A") and not (e["corner"] and e["type"] == "start"):
 		s -= 3.0
 	return s
+
+## What a reroll token is worth to this bot.
+const TOKEN_WORTH := 2.0
 
 ## Charge is worth this much more (per Charge) with a Wizard Tower at most a side away.
 const WIZARD_HOLD := 3.0
@@ -328,6 +338,11 @@ func _init() -> void:
 	var n := int(args[args.find("--runs") + 1]) if "--runs" in args else 200
 	var skip_all := "--skip-picks" in args
 	var swaps := not "--no-swaps" in args
+	var from := int(args[args.find("--from") + 1]) if "--from" in args else 1
+	if "--reroll" in args:
+		var m := args[args.find("--reroll") + 1].split(",")
+		for k in 3:
+			reroll_min[k + 1] = float(m[k])
 	if "--worth" in args:   # e.g. --worth shrine=0,forge=8
 		for kv in args[args.find("--worth") + 1].split(","):
 			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
@@ -360,11 +375,12 @@ func _init() -> void:
 	var deaths_enemy := {}
 	var timeouts := 0
 	var rerolls := 0
+	var no_token := 0
 	var map_moves := 0
 	var map_rests := 0
 	var reached_boss := 0
 	var per_enemy := {}   # name -> [fights, turns]
-	for seed_i in range(1, n + 1):
+	for seed_i in range(from, from + n):
 		var r := RunState.new(seed_i)
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
@@ -378,6 +394,7 @@ func _init() -> void:
 				"fight":
 					var c := r.combat
 					if c.phase == "roll":
+						if r.tokens == 0: no_token += 1
 						c.roll()
 					elif c.phase == "pick":
 						if _should_reroll(c):
@@ -471,7 +488,7 @@ func _init() -> void:
 		len_total += r.board.size()
 	var f: float = max(fights, 1)
 	var dead := n - wins
-	print("runs: %d  seeds 1..%d" % [n, n])
+	print("runs: %d  seeds %d..%d" % [n, from, from + n - 1])
 	print("win rate: %.1f%%" % (100.0 * wins / n))
 	print("avg turns per fight: %.2f" % (turns_total / f))
 	print("avg level-ups per fight: %.2f" % (levels_total / f))
@@ -496,7 +513,7 @@ func _init() -> void:
 		tws += "  %s %.1f%% of %d" % [piece, 100.0 * tower_wins[piece][1] / tower_wins[piece][0], tower_wins[piece][0]]
 	print("wins of the runs that ended with a tower:" + tws)
 	print("timeouts (turn cap): %d" % timeouts)
-	print("rerolls per fight: %.2f" % (rerolls / f))
+	print("rerolls per fight: %.2f; turns that started with no token: %.0f%%" % [rerolls / f, 100.0 * no_token / maxi(turns_total, 1)])
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
 	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))

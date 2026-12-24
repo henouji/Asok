@@ -113,7 +113,7 @@ func _draw() -> void:
 	UI.text_c(self, "your board is your deck", Vector2(640, 182), 26, UI.TEXT, 3, Color("#fffdf6"))
 	var pr := Rect2(390, 222, 560, 168)
 	UI.panel(self, pr)
-	UI.wrapped(self, "Walk the walls of a besieged keep. Roll a die (or reroll once and use either) and march around the rampart: the space you land on is your action. Enemies build traps on the broken plots: passing one hurts a little, landing on it hurts a lot. Every lap past Start banks a level. Beat the Warden.",
+	UI.wrapped(self, "Walk the walls of a besieged keep. Roll a die (or spend a token to reroll and use either) and march around the rampart: the space you land on is your action. Enemies build traps on the broken plots: passing one hurts a little, landing on it hurts a lot. Every lap past Start banks a level and earns a token. Beat the Warden.",
 		Rect2(pr.position + Vector2(22, 16), pr.size - Vector2(44, 24)), 17, UI.TEXT)
 	UI.text_c(self, "Seed (number)", Vector2(640, 412), 17, UI.DIM)
 	# the knight stands on a little shadow

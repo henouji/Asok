@@ -116,8 +116,8 @@ func _draw() -> void:
 	UI.text(self, "{heart}", Vector2(STRIP.position.x + 24, STRIP.position.y + 14), 26)
 	UI.pill(self, Rect2(STRIP.position + Vector2(66, 15), Vector2(330, 34)), float(run.hp) / run.max_hp, UI.COL_A, "%d / %d" % [run.hp, run.max_hp])
 	var x := STRIP.position.x + 430
-	for s in ["{level}%d" % run.level, "{wins}%d" % run.fights_won, "{go}%d{crown}" % m.boss_in()]:
+	for s in ["{level}%d" % run.level, "{wins}%d" % run.fights_won, "{token}%d" % run.tokens, "{go}%d{crown}" % m.boss_in()]:
 		UI.text(self, s, Vector2(x, STRIP.position.y + 14), 26, UI.TEXT)
-		x += UI.text_w(s, 26) + 34
+		x += UI.text_w(s, 26) + 22
 	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. The picture beside a monster is a kind of space you can pick for beating it.",
 		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the Warden." % Balance.REST_HEAL_PCT])

@@ -40,9 +40,52 @@ func test_one_die_and_one_reroll() -> bool:
 	for o in c.options():
 		dice_used[o["die"]] = true
 	t.check(dice_used.size() == 2, "either die can be used")
-	t.check(c.events.size() == 1 and c.events[0]["t"] == "roll" and c.events[0]["reroll"], "reroll event")
+	t.check(c.events.any(func(e): return e["t"] == "roll" and e.get("reroll", false)), "reroll event")
 	t.check(not c.can_reroll(), "only one reroll")
 	t.check(c.phase == "pick", "still picking")
+	return true
+
+func test_reroll_costs_a_token() -> bool:
+	var c := H.fight()
+	t.check(c.run.tokens == Balance.TOKENS_START, "tokens at the start of a run")
+	c.roll()
+	c.reroll()
+	t.check(c.run.tokens == Balance.TOKENS_START - 1, "one spent")
+	t.check(c.events.any(func(e): return e["t"] == "tokens" and e["n"] == -1 and e["total"] == c.run.tokens), "token event")
+	c.phase = "roll"
+	c.run.tokens = 0
+	c.roll()
+	t.check(not c.can_reroll(), "no token, no reroll")
+	t.check(not c.options().is_empty(), "the die can still be used")
+	return true
+
+func test_start_gives_tokens() -> bool:
+	for landed in [false, true]:
+		var c := H.fight()
+		c.run.tokens = 0
+		H.at(c, 23)
+		H.go(t, c, 1 if landed else 2)
+		var want: int = Balance.START_LAND_TOKENS if landed else Balance.START_PASS_TOKENS
+		t.check(c.run.tokens == want, "%d tokens, got %d" % [want, c.run.tokens])
+	var full := H.fight()
+	full.run.tokens = Balance.TOKEN_CAP
+	full.events = []
+	H.at(full, 23)
+	H.go(t, full, 1)
+	t.check(full.run.tokens == Balance.TOKEN_CAP, "never more than the cap")
+	t.check(not full.events.any(func(e): return e["t"] == "tokens"), "no event when nothing was gained")
+	return true
+
+func test_tokens_carry_over() -> bool:
+	var c := H.fight()
+	c.run.tokens = 1
+	c.enemy_hp = 0
+	c._check_over()
+	c.win_picked = true
+	c.run.finish_fight()
+	t.check(c.run.phase == "map" and c.run.tokens == 1, "kept after a win")
+	c.run._start_fight("Slime")
+	t.check(c.run.tokens == 1, "and in the next fight")
 	return true
 
 func test_nudge_after_reroll() -> bool:
@@ -63,13 +106,13 @@ func test_nudge_after_reroll() -> bool:
 func test_attack_uses_charge() -> bool:
 	var c := H.fight(1, "Slime")
 	c.run.charge = 3
-	H.go(t, c, 1)   # index 1 = Attack, 5 + 15 = 20 kills the 18 HP slime
-	t.check(c.phase == "won", "20 dmg kills slime, phase %s" % c.phase)
+	H.go(t, c, 1)   # index 1 = Attack, 7 + 15 = 22 kills the 14 HP slime
+	t.check(c.phase == "won", "22 dmg kills slime, phase %s" % c.phase)
 	t.check(c.run.charge == 0, "charge used")
 	c = H.fight(1, "Brute")
 	c.run.charge = 1
 	H.go(t, c, 1)
-	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE - Balance.ATTACK_PER_CHARGE, "base + 1 Charge")
+	t.check(c.enemy_hp == c.enemy_max - Balance.ATTACK_BASE - Balance.ATTACK_PER_CHARGE, "base + 1 Charge")
 	t.check(c.run.charge == 0, "charge zero")
 	return true
 
@@ -78,7 +121,7 @@ func test_primed_attack_keeps_one() -> bool:
 	H.at(c, 13)
 	c.run.charge = 2
 	H.go(t, c, 2)   # lands 15, an Attack right after the Charge at 14
-	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE - 2 * Balance.ATTACK_PER_CHARGE, "2 Charge hit, got %d" % (26 - c.enemy_hp))
+	t.check(c.enemy_hp == c.enemy_max - Balance.ATTACK_BASE - 2 * Balance.ATTACK_PER_CHARGE, "2 Charge hit, got %d" % (c.enemy_max - c.enemy_hp))
 	t.check(c.run.charge == 1, "primed keeps 1, got %d" % c.run.charge)
 	# not primed once the Charge before it is gone
 	c = H.fight()
@@ -113,7 +156,7 @@ func test_upgraded_pass_effects() -> bool:
 	H.put(c, 5, "spikes")
 	# from Start, 5 steps: pass A+ (2 dmg), plot, D+ (+2 Block), C+ (+1 Charge), land on Spikes 8
 	H.go(t, c, 5)
-	t.check(c.enemy_hp == 26 - Balance.ATTACK_UP_PASS_DAMAGE, "Attack+ pass hits")
+	t.check(c.enemy_hp == c.enemy_max - Balance.ATTACK_UP_PASS_DAMAGE, "Attack+ pass hits")
 	t.check(c.run.charge == 1, "Charge+ pass +1")
 	t.check(c.run.hp == P - (SP["land"] - Balance.DEFEND_UP_PASS_BLOCK), "Defend+ pass Block soaked some of the landing, hp %d" % c.run.hp)
 	t.check(c.run.block == 0, "leftover Block lost after landing")
@@ -251,8 +294,8 @@ func test_lock_two_landings() -> bool:
 	return true
 
 func test_enemy_hp_scaling() -> bool:
-	t.check(Enemies.max_hp("Slime", 0) == 18, "18")
-	t.check(Enemies.max_hp("Slime", 3) == 18 + 18 * 3 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "3 clears, rounded down")
+	t.check(Enemies.max_hp("Slime", 0) == Enemies.DATA["Slime"]["hp"], "base HP")
+	t.check(Enemies.max_hp("Slime", 3) == Enemies.DATA["Slime"]["hp"] + Enemies.DATA["Slime"]["hp"] * 3 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "3 clears, rounded down")
 	var w: int = Enemies.DATA["Warden"]["hp"]
 	t.check(Enemies.max_hp("Warden", 5) == w + w * 5 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "boss scales")
 	return true

@@ -62,6 +62,7 @@ const ART := {
 	# doing things
 	"die": DIE + PIP,
 	"reroll": "<path d='M26 12A11 11 0 1 0 27 19' stroke='#3a3550' stroke-width='7' fill='none' stroke-linecap='round'/><path d='M29 3v12H17z' fill='#fffdf6'" + O + "/><path d='M25 11A11 11 0 1 0 27 19' stroke='#fffdf6' stroke-width='3' fill='none' stroke-linecap='round'/>",
+	"token": "<circle cx='16' cy='16' r='13' fill='#f2b724'" + O + "/><path d='M22 13A7 7 0 1 0 22.500 18.500' stroke='#3a3550' stroke-width='3.400' fill='none' stroke-linecap='round'/><path d='M25 7v8.500h-8.500z' fill='#3a3550'/>",
 	"go": "<path d='M4 12h12V4l13 12-13 12v-8H4z' fill='#fffdf6'" + O + "/>",
 	"back": "<path d='M28 12H16V4L3 16l13 12v-8h12z' fill='#27a7d8'" + O + "/>",
 	"swap": "<path d='M3 6.500h15V2l11 7.500L18 16v-4H3z' fill='#27a7d8'" + O + "/><path d='M29 25.500H14V30L3 22.500 14 16v4h15z' fill='#f2b724'" + O + "/>",
@@ -69,7 +70,7 @@ const ART := {
 
 ## The words, for the key: glyph -> what it means.
 const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["shield", "Block"],
-	["heart", "HP"], ["keg", "Charge"], ["set", "set bonus"], ["plus", "upgrade"],
+	["heart", "HP"], ["keg", "Charge"], ["token", "reroll token"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
 	["turn", "turns"], ["crown", "boss"], ["seed", "seed"],
 	["banner", "next space x2"], ["fire", "burning"]]

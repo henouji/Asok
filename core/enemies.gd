@@ -7,11 +7,11 @@ const NORMAL := ["Slime", "Brute", "Hexer", "Shover"]
 const BOSS := "Warden"
 
 const DATA := {
-	"Slime": {"hp": 18, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
-	"Brute": {"hp": 26, "moves": [["windup"], ["build", "big_spikes"]]},
-	"Hexer": {"hp": 20, "moves": [["build", "spikes"], ["build", "rot"], ["jam"]]},
-	"Shover": {"hp": 22, "moves": [["build", "spikes"], ["shove"]]},
-	"Warden": {"hp": 40, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
+	"Slime": {"hp": 14, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
+	"Brute": {"hp": 20, "moves": [["windup"], ["build", "big_spikes"]]},
+	"Hexer": {"hp": 16, "moves": [["build", "spikes"], ["build", "rot"], ["jam"]]},
+	"Shover": {"hp": 18, "moves": [["build", "spikes"], ["shove"]]},
+	"Warden": {"hp": 48, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
 
 static func max_hp(name: String, cleared: int) -> int:

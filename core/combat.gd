@@ -1,6 +1,6 @@
 class_name Combat
 extends RefCounted
-## One fight, step by step. Phases: "roll" -> "pick" (reroll once, then use either die) -> ("forge")? -> "roll" ...
+## One fight, step by step. Phases: "roll" -> "pick" (reroll once for a token, then use either die) -> ("forge")? -> "roll" ...
 ## ends in "won" or "lost". After a normal win RunState switches to "win_pick" (take
 ## a new space or skip), then with banked levels to "reward" until every one has been picked. Each
 ## goes back to "won" when done.
@@ -132,13 +132,15 @@ func roll() -> Array:
 	return dice
 
 func can_reroll() -> bool:
-	return phase == "pick" and not rerolled and dice.size() == 1
+	return phase == "pick" and not rerolled and dice.size() == 1 and run.tokens > 0
 
-## Roll a second die, free, once per roll. Then either die can be used.
+## Roll a second die for a reroll token, once per roll. Then either die can be used.
 func reroll() -> Array:
 	assert(can_reroll())
 	dice = [dice[0], run.rng.randi_range(1, 6)]
 	rerolled = true
+	run.tokens -= 1
+	_ev({"t": "tokens", "n": -1, "total": run.tokens})
 	_ev({"t": "roll", "dice": dice.duplicate(), "reroll": true})
 	return dice
 
@@ -561,7 +563,7 @@ func _does_something(e: Dictionary, spaces: int) -> bool:
 	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0) \
 		and not (e["type"] == "L" and spaces <= 0)
 
-## Passing or landing on Start: the reward itself is banked until the fight is won.
+## Passing or landing on Start: reroll tokens now; the reward itself is banked until the fight is won.
 func _level_up(landed_on_start: bool) -> void:
 	run.level += 1
 	levels_gained += 1
@@ -575,6 +577,11 @@ func _level_up(landed_on_start: bool) -> void:
 		var hh := run.max_hp * Balance.START_LAND_HEAL_PCT / 100
 		_heal(hh)
 		msg += " Start heal %d." % hh
+	var had := run.tokens
+	run.add_tokens(Balance.START_LAND_TOKENS if landed_on_start else Balance.START_PASS_TOKENS)
+	if run.tokens != had:
+		_ev({"t": "tokens", "n": run.tokens - had, "total": run.tokens})
+		msg += " +%d reroll token%s." % [run.tokens - had, "" if run.tokens - had == 1 else "s"]
 	_say(msg)
 
 # ---- event cards ----
