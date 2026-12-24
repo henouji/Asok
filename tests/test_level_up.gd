@@ -28,7 +28,7 @@ func test_one_card_per_kind() -> bool:
 		for r in o:
 			t.check(LevelUp.usable(r, b, b.player_id), "usable")
 			seen[r] = true
-	t.check(seen.size() == 6, "every card turns up: %s" % str(seen.keys()))
+	t.check(seen.size() == 4 + LevelUp.TOWERS.size(), "every card turns up: %s" % str(seen.keys()))
 	return true
 
 func test_rearrange_weights() -> bool:
@@ -152,7 +152,7 @@ func test_a_full_ring_replaces_a_different_tower() -> bool:
 	t.check(LevelUp.apply("corner_shrine", b, ids[2]), "replaced")
 	var rng := _rng(8)
 	for i in 50:
-		t.check(LevelUp.offer(b, rng)[2] == "corner_forge", "all Shrines: only a Forge is offered")
+		t.check(LevelUp.offer(b, rng)[2] != "corner_shrine", "all Shrines: never another one")
 	t.check(b.entry(0)["type"] == "start", "Start stays")
 	return true
 

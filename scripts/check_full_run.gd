@@ -4,7 +4,22 @@ extends SceneTree
 ## Sensible, not clever: avoid landing on hazards, prefer routes that pass few hazards, take the
 ## event space when HP is fine, use Charge for strong attacks, build sets of three.
 ## After "--": --runs N (default 200), --skip-picks (never take the new space after a win),
-## --no-swaps (never take a Swap at a level-up).
+## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
+## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them).
+
+var worth := TOWER_WORTH.duplicate()
+
+## --towers: the offer's Tower card becomes one of `only` that can be built, or goes if there is none.
+func _replace_towers(c: Combat, only: Array) -> void:
+	var b := c.run.board
+	var can := only.filter(func(o): return LevelUp.usable(o, b, b.player_id))
+	var out: Array = []
+	for o in c.offer:
+		if not LevelUp.TOWERS.has(o):
+			out.append(o)
+		elif not can.is_empty():
+			out.append(can[c.run.rng.randi_range(0, can.size() - 1)])
+	c.offer = out
 
 ## Best score among the moves the current die allows.
 func _best_score(c: Combat) -> float:
@@ -54,9 +69,15 @@ func _score(c: Combat, o: Dictionary) -> float:
 			"shrine": s += 10.0 if hp_frac < 0.7 else 2.0
 			"forge": s += 6.0
 			"empty": s -= 1.0
+			"battery":
+				var bd := _battery_damage(c, li, true)
+				s += bd
+				if bd >= c.enemy_hp: s += 100.0
+			"banner": s += 0.0 if c.banner_ready else 8.0
 	else:
 		var sets := b.sets_at(li)
 		var extra: int = Balance.SET_ATTACK_DAMAGE if "A" in sets else 0
+		var twice := 2 if c.banner_ready else 1   # after a Banner
 		s += extra
 		if "D" in sets: s += 1.5
 		if "C" in sets: s += 2.0 if ch < 2 else 0.5
@@ -64,24 +85,31 @@ func _score(c: Combat, o: Dictionary) -> float:
 			"A":
 				var dmg: int = (Balance.ATTACK_UP_BASE if b.up_at(li) else Balance.ATTACK_BASE) \
 					+ Balance.ATTACK_PER_CHARGE * ch
-				s += dmg
-				if dmg + extra >= c.enemy_hp: s += 100.0
-				if ch == 0 and dmg + extra < c.enemy_hp: s -= 2.0
+				s += dmg * twice
+				if dmg * twice + extra >= c.enemy_hp: s += 100.0
+				elif ch == 0: s -= 2.0 * twice
 			"D":
 				s += 3.0 + (2.0 if b.up_at(li) else 0.0) + (2.0 if c.hazards.size() >= 2 else 0.0)
+				s -= 6.0 * (twice - 1)   # Block doesn't last: keep the Banner for more
 			"C":
 				s += (4.0 + (2.0 if b.up_at(li) else 0.0)) if r.charge < 2 else 1.0
+				if twice == 2: s += 3.0 if r.charge == 0 else -5.0
 			"R":
-				s += Balance.ARCHER_LAND_DAMAGE
-				if Balance.ARCHER_LAND_DAMAGE + extra >= c.enemy_hp: s += 100.0
+				s += Balance.ARCHER_LAND_DAMAGE * twice
+				if Balance.ARCHER_LAND_DAMAGE * twice + extra >= c.enemy_hp: s += 100.0
 			"K":
 				var kd: int = Balance.CANNON_PER_CHARGE * ch
-				s += kd if ch > 0 else -3.0
-				if kd + extra >= c.enemy_hp: s += 100.0
+				s += kd * twice if ch > 0 else -3.0
+				if kd * twice + extra >= c.enemy_hp: s += 100.0
 			"H":
-				s += 6.0 if hp_frac < 0.6 else 1.0
+				s += 6.0 * twice if hp_frac < 0.6 else 1.0 - 5.0 * (twice - 1)
 			"X":
 				s += 0.5
+	for i in p["passed"]:
+		if b.entry(i)["type"] == "battery":
+			var pd := _battery_damage(c, i, false)
+			s += pd
+			if pd >= c.enemy_hp: s += 100.0
 	# passing Start banks a level
 	if 0 in p["passed"]:
 		s += 4.0
@@ -90,8 +118,20 @@ func _score(c: Combat, o: Dictionary) -> float:
 		s -= 3.0
 	return s
 
-## How much a tower on a corner is worth to this bot, on the scale of _space_value.
-const TOWER_WORTH := {"empty": 0.0, "shrine": 7.0, "forge": 8.0}
+func _battery_damage(c: Combat, i: int, landed: bool) -> int:
+	var guns := c.run.board.battery_guns(i, landed).filter(func(g): return not c.lock.has(c.run.board.id_at(g)))
+	return guns.size() * (Balance.BATTERY_LAND_DAMAGE if landed else Balance.BATTERY_PASS_DAMAGE)
+
+## How much a tower on a corner is worth to this bot, on the scale of _space_value. A Battery is also
+## worth BATTERY_GUN for each gun it fires, and a Banner the sets it makes.
+const TOWER_WORTH := {"empty": 0.0, "shrine": 7.0, "forge": 8.0, "battery": 1.0, "banner": 5.0}
+const BATTERY_GUN := 1.5
+
+func _tower_value(b: Board, i: int, piece: String) -> float:
+	var v: float = worth[piece]
+	if piece == "battery":
+		v += BATTERY_GUN * (b.battery_guns(i, false).size() + b.battery_guns(i, true).size()) / 2.0
+	return v
 
 ## The best use of a level-up: {card, target, second, value}.
 func _level_pick(c: Combat, swaps: bool) -> Dictionary:
@@ -124,7 +164,12 @@ func _level_value(b: Board, r: String, id: int, second: int) -> float:
 			return 1.5 + _set_gain(b, id, "P") - 0.5 * _old_value(b, id)
 		"expand":
 			return 0.5
-	return TOWER_WORTH[LevelUp.TOWERS[r]] - TOWER_WORTH[e["type"]]
+	var i := b.index_of(id)
+	var ch := b.tower_change(id, LevelUp.TOWERS[r])
+	var gain := 0.0
+	for f in ch["gained"]: gain += SET_WORTH[f]
+	for f in ch["lost"]: gain -= SET_WORTH[f]
+	return _tower_value(b, i, LevelUp.TOWERS[r]) - _tower_value(b, i, e["type"]) + gain
 
 ## What the places of the spaces are worth: sets, primed Attacks and spaces next to an Amplifier.
 func _ring_value(b: Board) -> float:
@@ -249,6 +294,12 @@ func _init() -> void:
 	var n := int(args[args.find("--runs") + 1]) if "--runs" in args else 200
 	var skip_all := "--skip-picks" in args
 	var swaps := not "--no-swaps" in args
+	if "--worth" in args:   # e.g. --worth shrine=0,forge=8
+		for kv in args[args.find("--worth") + 1].split(","):
+			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
+	var only: Array = Array(args[args.find("--towers") + 1].split(",")).map(func(p): return "corner_" + p) \
+		if "--towers" in args else []
+	var tower_wins := {}    # tower -> [runs that ended with one, how many of those won]
 	var offered := {}       # level-up cards offered and taken
 	var leveled := {}
 	var picks := {}         # win picks taken, by kind
@@ -329,6 +380,8 @@ func _init() -> void:
 							if WinPick.is_up(got): picks_up += 1
 							if full: picks_replaced += 1
 					elif c.phase == "reward":
+						if not only.is_empty():
+							_replace_towers(c, only)
 						for o in c.offer: offered[o] = offered.get(o, 0) + 1
 						var lp := _level_pick(c, swaps)
 						leveled[lp["card"]] = leveled.get(lp["card"], 0) + 1
@@ -370,6 +423,10 @@ func _init() -> void:
 				for f in r.board.side_sets(i + 1):
 					sets_total[f] += 1
 					got_set = true
+		for piece in LevelUp.TOWERS.values():
+			if r.board.entries.any(func(e): return e["type"] == piece):
+				var tw: Array = tower_wins.get(piece, [0, 0])
+				tower_wins[piece] = [tw[0] + 1, tw[1] + (1 if r.phase == "victory" else 0)]
 		if got_set:
 			with_set += 1
 			if r.phase == "victory": with_set_won += 1
@@ -400,6 +457,10 @@ func _init() -> void:
 	print("sets: %.0f%% of runs end with one (%.0f%% of the won runs); %.2f per run %s; landed on %.2f times per fight" % [
 		100.0 * with_set / n, 100.0 * with_set_won / maxi(wins, 1),
 		float(sets_total["A"] + sets_total["D"] + sets_total["C"]) / n, str(sets_total), set_lands / f])
+	var tws := ""
+	for piece in tower_wins:
+		tws += "  %s %.1f%% of %d" % [piece, 100.0 * tower_wins[piece][1] / tower_wins[piece][0], tower_wins[piece][0]]
+	print("wins of the runs that ended with a tower:" + tws)
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f" % (rerolls / f))
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])

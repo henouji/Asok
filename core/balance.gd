@@ -66,6 +66,14 @@ const SET_ATTACK_DAMAGE := 3
 const SET_DEFEND_BLOCK := 3
 const SET_CHARGE_GAIN := 1
 
+## Towers (corner pieces built by level-ups).
+## Battery: damage per gun, on the side before it when passed, on both sides when landed on.
+const BATTERY_PASS_DAMAGE := 2
+const BATTERY_LAND_DAMAGE := 5
+## Banner: Block when passed, and this many spaces make a set on the sides next to it.
+const BANNER_PASS_BLOCK := 4
+const BANNER_SET_SIZE := 2
+
 ## Level-ups (see LevelUp): how likely each Rearrange card is.
 const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
 
