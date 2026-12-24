@@ -62,7 +62,7 @@ const ART := {
 	"reroll": "<path d='M26 12A11 11 0 1 0 27 19' stroke='#3a3550' stroke-width='7' fill='none' stroke-linecap='round'/><path d='M29 3v12H17z' fill='#fffdf6'" + O + "/><path d='M25 11A11 11 0 1 0 27 19' stroke='#fffdf6' stroke-width='3' fill='none' stroke-linecap='round'/>",
 	"go": "<path d='M4 12h12V4l13 12-13 12v-8H4z' fill='#fffdf6'" + O + "/>",
 	"back": "<path d='M28 12H16V4L3 16l13 12v-8h12z' fill='#27a7d8'" + O + "/>",
-	"swap": "<path d='M4 10h15V4l10 8.500H4z' fill='#27a7d8'" + O + "/><path d='M28 22H13v6L3 19.500h25z' fill='#f2b724'" + O + "/>",
+	"swap": "<path d='M3 6.500h15V2l11 7.500L18 16v-4H3z' fill='#27a7d8'" + O + "/><path d='M29 25.500H14V30L3 22.500 14 16v4h15z' fill='#f2b724'" + O + "/>",
 }
 
 ## The words, for the key: glyph -> what it means.
