@@ -2,8 +2,9 @@ extends SceneTree
 ## godot --headless --path . --script res://scripts/check_full_run.gd
 ##
 ## Sensible, not clever: avoid landing on hazards, prefer routes that pass few hazards, take the
-## event space when HP is fine, use Charge for strong attacks, fill plots before anything else.
-## After "--": --runs N (default 200), --skip-picks (never take the new space after a win).
+## event space when HP is fine, use Charge for strong attacks, build sets of three.
+## After "--": --runs N (default 200), --skip-picks (never take the new space after a win),
+## --no-swaps (never take a Swap at a level-up).
 
 ## Best score among the moves the current die allows.
 func _best_score(c: Combat) -> float:
@@ -89,16 +90,54 @@ func _score(c: Combat, o: Dictionary) -> float:
 		s -= 3.0
 	return s
 
-func _pick_reward(c: Combat) -> String:
-	var order := ["fill_A", "fill_X", "fill_R", "fill_C", "fill_D", "fill_H", "fill_K", "upgrade", "corner_forge", "corner_shrine", "expand", "demolish"]
-	for o in order:   # a fill that completes a set comes first
-		if o in c.offer and o.begins_with("fill_"):
-			var t: String = o.trim_prefix("fill_")
-			for id in LevelUp.targets(o, c.run.board, c.run.board.player_id):
-				if _set_gain(c.run.board, id, t) > 0.0: return o
-	for o in order:
-		if o in c.offer: return o
-	return c.offer[0]
+## How much a tower on a corner is worth to this bot, on the scale of _space_value.
+const TOWER_WORTH := {"empty": 0.0, "shrine": 7.0, "forge": 8.0}
+
+## The best use of a level-up: {card, target, second, value}.
+func _level_pick(c: Combat, swaps: bool) -> Dictionary:
+	var b := c.run.board
+	var best := {"value": -1e9}
+	for r in c.offer:
+		if r == "swap" and not swaps:
+			continue
+		for id in LevelUp.targets(r, b, b.player_id):
+			for second in (LevelUp.swap_partners(b, id) if r == "swap" else [-1]):
+				if r == "swap" and second < id:
+					continue   # the same pair the other way round
+				var v := _level_value(b, r, id, second)
+				if v > best["value"]:
+					best = {"card": r, "target": id, "second": second, "value": v}
+	return best
+
+func _level_value(b: Board, r: String, id: int, second: int) -> float:
+	var e: Dictionary = b.entries[b.index_of(id)]
+	match r:
+		"upgrade":
+			return 3.0 if e["type"] == "A" else 2.0
+		"swap":
+			var before := _ring_value(b)
+			b.swap(id, second)
+			var v := _ring_value(b) - before
+			b.swap(id, second)
+			return v
+		"demolish":   # a shorter lap, for the price of the space
+			return 1.5 + _set_gain(b, id, "P") - 0.5 * _old_value(b, id)
+		"expand":
+			return 0.5
+	return TOWER_WORTH[LevelUp.TOWERS[r]] - TOWER_WORTH[e["type"]]
+
+## What the places of the spaces are worth: sets, primed Attacks and spaces next to an Amplifier.
+func _ring_value(b: Board) -> float:
+	var v := 0.0
+	for i in b.size():
+		var e: Dictionary = b.entries[i]
+		if e["corner"]:   # one look at the side after each corner
+			for f in b.side_sets(i + 1):
+				v += SET_WORTH[f]
+			continue
+		if b.primed(i): v += 1.0
+		if b.up_at(i) and not e["up"]: v += 2.0
+	return v
 
 ## How much a space type is worth to this bot.
 func _space_value(t: String, up: bool) -> float:
@@ -154,7 +193,7 @@ func _win_pick(c: Combat) -> String:
 	var bv := 0.0
 	for o in c.offer:
 		var type := WinPick.type_of(o)
-		var ids: Array = WinPick.targets(b) if full else [_pick_target(c, "fill_" + type)]
+		var ids: Array = WinPick.targets(b) if full else [_best_plot(b, type)]
 		for id in ids:
 			var v := _space_value(type, WinPick.is_up(o)) + _place_value(b, id, type) - _old_value(b, id)
 			if v > bv:
@@ -167,39 +206,24 @@ func _win_pick(c: Combat) -> String:
 	c.choose_win_card(card, target)
 	return card
 
-## A place for the reward. Fills go where they complete a set, else where the space works best.
-func _pick_target(c: Combat, rw: String) -> int:
-	var id := _liked_target(c, rw)
-	if rw.begins_with("fill_"):
-		return _best_place(c.run.board, rw.trim_prefix("fill_"), LevelUp.targets(rw, c.run.board, c.run.board.player_id), id)
-	return id
+## The plot for a new space: where it completes a set, else where the space works best.
+func _best_plot(b: Board, type: String) -> int:
+	return _best_place(b, type, WinPick.targets(b), _liked_plot(b, type))
 
-func _liked_target(c: Combat, rw: String) -> int:
-	var b := c.run.board
-	var tg: Array = LevelUp.targets(rw, b, b.player_id)
-	match rw:
-		"fill_A":
-			for id in tg:   # a plot right after a Charge: primed
-				var i := b.index_of(id)
-				if not b.entry(i - 1)["corner"] and b.entry(i - 1)["type"] == "C": return id
-		"fill_X":
-			for id in tg:   # a plot between two ordinary spaces: upgrades both
-				var i := b.index_of(id)
-				var a := b.entry(i - 1)
-				var z := b.entry(i + 1)
+func _liked_plot(b: Board, type: String) -> int:
+	var tg: Array = WinPick.targets(b)
+	for id in tg:
+		var a := b.entry(b.index_of(id) - 1)
+		var z := b.entry(b.index_of(id) + 1)
+		match type:
+			"A":   # right after a Charge: primed
+				if not a["corner"] and a["type"] == "C": return id
+			"X":   # between two ordinary spaces: upgrades both
 				if not a["corner"] and a["type"] in Board.SPACE_TYPES and not z["corner"] and z["type"] in Board.SPACE_TYPES:
 					return id
-		"fill_C":
-			for id in tg:   # a plot right before an Attack
-				var i := b.index_of(id)
-				if not b.entry(i + 1)["corner"] and b.entry(i + 1)["type"] == "A": return id
-		"upgrade":
-			for id in tg:
-				if b.entries[b.index_of(id)]["type"] == "A": return id
-		"demolish":
-			for id in tg:
-				if b.entries[b.index_of(id)]["type"] == "C" and b.counts()["C"] > 2: return id
-	return tg[(tg.size() / 2) % tg.size()]
+			"C":   # right before an Attack
+				if not z["corner"] and z["type"] == "A": return id
+	return tg[tg.size() / 2]
 
 ## Map bot: rest when hurt, otherwise fight (more levels).
 func _map_score(r: RunState, id: int) -> float:
@@ -224,6 +248,9 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[args.find("--runs") + 1]) if "--runs" in args else 200
 	var skip_all := "--skip-picks" in args
+	var swaps := not "--no-swaps" in args
+	var offered := {}       # level-up cards offered and taken
+	var leveled := {}
 	var picks := {}         # win picks taken, by kind
 	var picks_up := 0
 	var picks_replaced := 0
@@ -302,8 +329,10 @@ func _init() -> void:
 							if WinPick.is_up(got): picks_up += 1
 							if full: picks_replaced += 1
 					elif c.phase == "reward":
-						var rw := _pick_reward(c)
-						c.choose_reward(rw, _pick_target(c, rw))
+						for o in c.offer: offered[o] = offered.get(o, 0) + 1
+						var lp := _level_pick(c, swaps)
+						leveled[lp["card"]] = leveled.get(lp["card"], 0) + 1
+						c.choose_reward(lp["card"], lp["target"], lp["second"])
 					else:
 						if c.phase == "won" and not c.is_boss and (c.banked > 0 or not c.win_picked):
 							r.finish_fight()   # opens the new space, then the rewards
@@ -364,8 +393,13 @@ func _init() -> void:
 	for k in picks: taken += picks[k]
 	print("new spaces after wins: %d taken (%d upgraded, %d replaced a space), %d skipped; by kind %s" % [taken, picks_up,
 		picks_replaced, picks_skipped, str(picks)])
-	print("sets: %.0f%% of runs end with one (%.0f%% of the won runs); per run %s; landed on %.2f times per fight" % [
-		100.0 * with_set / n, 100.0 * with_set_won / maxi(wins, 1), str(sets_total), set_lands / f])
+	var lt := ""
+	for k in ["upgrade"] + LevelUp.REARRANGE + LevelUp.TOWERS.keys():
+		lt += "  %s %d of %d" % [k, leveled.get(k, 0), offered.get(k, 0)]
+	print("level-up cards, taken of offered:" + lt)
+	print("sets: %.0f%% of runs end with one (%.0f%% of the won runs); %.2f per run %s; landed on %.2f times per fight" % [
+		100.0 * with_set / n, 100.0 * with_set_won / maxi(wins, 1),
+		float(sets_total["A"] + sets_total["D"] + sets_total["C"]) / n, str(sets_total), set_lands / f])
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f" % (rerolls / f))
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])

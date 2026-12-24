@@ -136,20 +136,11 @@ func test_last_plots_stay_and_the_card_replaces() -> bool:
 func test_level_ups_keep_two_plots() -> bool:
 	var b := Board.new()
 	_fill_up(b)
-	for rw in LevelUp.FILLS:
-		t.check(not LevelUp.usable(rw, b), "%s not usable" % rw)
 	for id in LevelUp.targets("demolish", b):
 		t.check(b.entry(b.index_of(id))["type"] != "P", "a last plot can't be demolished")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6
-	for i in 30:
-		var o := LevelUp.offer(b, rng)
-		t.check(o.size() == 3, "still 3 rewards")
-		for rw in o:
-			t.check(not LevelUp.FILLS.has(rw), "no fill on offer")
 	# a level-up that adds a plot makes room again
 	LevelUp.apply("expand", b, b.id_at(1))
-	t.check(LevelUp.usable("fill_A", b) and not WinPick.replaces(b), "a third plot can be filled")
+	t.check(not WinPick.replaces(b), "a third plot can be filled")
 	return true
 
 func test_pick_comes_before_level_ups() -> bool:

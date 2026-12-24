@@ -12,6 +12,7 @@ var vp: SubViewport
 var b3: Board3D
 var dyn: Array = []
 var chosen := ""                # reward picked, waiting for a space
+var swap_first := -1            # Swap: the first space picked, waiting for the second (-1 = none)
 var last_key := ""
 var playing := false
 var speed := 1.0
@@ -101,6 +102,7 @@ func refresh() -> void:
 		return
 	if not _picking() and c.phase != "forge":
 		chosen = ""
+		swap_first = -1
 	if not c.events.is_empty():
 		if instant:
 			_drain_instant()
@@ -139,7 +141,7 @@ func _snap_shown() -> void:
 # ------------------------------------------------------------------ buttons
 
 func _rebuild_buttons() -> void:
-	var key := "%s|%s|%s|%d|%s|%s" % [c.phase, str(c.offer), chosen, c.banked, playing, c.can_reroll()]
+	var key := "%s|%s|%s|%d|%d|%s|%s" % [c.phase, str(c.offer), chosen, swap_first, c.banked, playing, c.can_reroll()]
 	if key == last_key:
 		return
 	last_key = key
@@ -170,6 +172,8 @@ func _rebuild_buttons() -> void:
 		"win_pick", "reward":
 			if c.phase == "win_pick":
 				dyn.append(UI.button(self, "Skip", SKIP, _on_skip))
+			if swap_first >= 0:
+				dyn.append(UI.button(self, "Undo pick", SKIP, _on_swap_cancel))
 			if chosen == "":
 				for i in c.offer.size():
 					var r: String = c.offer[i]
@@ -198,24 +202,20 @@ func _picking() -> bool:
 func _card_targets(r: String) -> Array:
 	if c.phase == "win_pick":
 		return WinPick.targets(run.board)
+	if r == "swap" and swap_first >= 0:
+		return LevelUp.swap_partners(run.board, swap_first)
 	return LevelUp.targets(r, run.board, run.board.player_id)
 
 func _card_title(r: String) -> String:
 	if _is_win_card(r):
 		return WinPick.label(r)
 	match r:
-		"fill_A": return "Fill: Attack"
-		"fill_D": return "Fill: Defend"
-		"fill_C": return "Fill: Charge"
-		"fill_R": return "Archer"
-		"fill_X": return "Amplifier"
-		"fill_K": return "Cannon"
-		"fill_H": return "Field Kitchen"
 		"upgrade": return "Upgrade (+)"
+		"swap": return "Swap"
 		"expand": return "Expand"
 		"demolish": return "Demolish"
-		"corner_shrine": return "Corner: Shrine"
-		"corner_forge": return "Corner: Forge"
+		"corner_shrine": return "Tower: Shrine"
+		"corner_forge": return "Tower: Forge"
 	return LevelUp.label(r)
 
 ## Win cards are space types ("A", "D+"); level-up rewards have longer names.
@@ -234,22 +234,22 @@ func _win_card_text(r: String) -> String:
 		"C":
 			return "Land: +%d Charge." % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
 				+ (" Pass: +%d." % Balance.CHARGE_UP_PASS_GAIN if up else "")
-	return _card_text("fill_" + r)
+		"R": return "Pass: 3 damage. Land: 8."
+		"X": return "Upgrades both neighbours (+)."
+		"K": return "Land: all Charge, 10 each."
+		"H": return "Pass: heal 1. Land: heal 5."
+	return ""
 
 func _card_text(r: String) -> String:
 	if _is_win_card(r):
 		return _win_card_text(r)
 	match r:
-		"fill_A", "fill_D", "fill_C": return "Turn a plot into a space."
-		"fill_R": return "Pass: 3 damage. Land: 8."
-		"fill_X": return "Upgrades both neighbours (+)."
-		"fill_K": return "Land: all Charge, 10 each."
-		"fill_H": return "Pass: heal 1. Land: heal 5."
 		"upgrade": return "A space gets its + tier."
+		"swap": return "Two spaces trade places."
 		"expand": return "Add a new empty plot."
 		"demolish": return "Remove a space or plot."
-		"corner_shrine": return "Heals when passed / landed."
-		"corner_forge": return "+Charge pass, upgrade land."
+		"corner_shrine": return "Pass: heal 2. Land: heal 25%."
+		"corner_forge": return "Pass: +1 Charge. Land: upgrade."
 	return ""
 
 func _on_roll() -> void:
@@ -283,6 +283,13 @@ func _after_win_pick() -> void:
 	reward_t = 0.0
 	run.finish_fight()
 	main.refresh()
+
+## Takes back the first space of a Swap; the card stays picked.
+func _on_swap_cancel() -> void:
+	swap_first = -1
+	_rebuild_buttons()
+	_update_frames()
+	queue_redraw()
 
 func _rcard_rect(i: int) -> Rect2:
 	var n := maxi(c.offer.size(), 1)
@@ -335,11 +342,11 @@ func _place_targets() -> Array:
 
 ## What card r does to the sets of three if it goes on entry id: {gained, lost}, see Board.set_change.
 func _card_set_change(r: String, id: int) -> Dictionary:
+	if r == "swap":   # known once the first space is picked
+		return run.board.swap_change(swap_first, id)
 	var type := ""
 	if r == "demolish":
 		type = "P"
-	elif r.begins_with("fill_"):
-		type = r.trim_prefix("fill_")
 	elif _is_win_card(r):
 		type = WinPick.type_of(r)
 	return run.board.set_change(id, type) if type != "" else {"gained": [], "lost": []}
@@ -356,6 +363,8 @@ func _update_frames() -> void:
 	var places := _place_targets()
 	for id in places:
 		list.append({"i": run.board.index_of(id), "col": _place_colour(chosen, id)})
+	if swap_first >= 0:
+		list.append({"i": run.board.index_of(swap_first), "col": UI.NUDGE})
 	if _picking() and chosen == "" and hover_card != "" and not playing:
 		for id in _card_targets(hover_card):
 			list.append({"i": run.board.index_of(id), "col": _place_colour(hover_card, id)})
@@ -434,9 +443,21 @@ func _gui_input(ev: InputEvent) -> void:
 			_after_win_pick()
 	elif c.phase == "reward" and chosen != "":
 		var id := run.board.id_at(hit)
-		if c.choose_reward(chosen, id):
+		if chosen == "swap" and swap_first < 0:   # the first of the two
+			if id in _place_targets():
+				swap_first = id
+				_rebuild_buttons()
+				_update_frames()
+				queue_redraw()
+			return
+		if id == swap_first:   # clicked again: take it back
+			_on_swap_cancel()
+			return
+		var done := c.choose_reward(chosen, swap_first, id) if chosen == "swap" else c.choose_reward(chosen, id)
+		if done:
 			placed_id = id if run.board.index_of(id) >= 0 else -1
 			chosen = ""
+			swap_first = -1
 			if c.phase == "won" and c.banked == 0:
 				run.finish_fight()   # last reward picked: on to the map
 			main.refresh()
@@ -1554,14 +1575,8 @@ func _reward_colour(r: String) -> Color:
 	if _is_win_card(r):
 		return BoardLayout.space_colour(WinPick.type_of(r))
 	match r:
-		"fill_A": col = UI.COL_A
-		"fill_D": col = UI.COL_D
-		"fill_C": col = UI.COL_C
-		"fill_R": col = BoardLayout.space_colour("R")
-		"fill_X": col = BoardLayout.space_colour("X")
-		"fill_K": col = BoardLayout.space_colour("K")
-		"fill_H": col = BoardLayout.space_colour("H")
 		"upgrade": col = UI.GOLD
+		"swap": col = UI.NUDGE
 		"demolish": col = Color("#8d877c")
 		"expand": col = Color("#c8c0ae")
 		"corner_shrine": col = Color("#8ff0d0")
@@ -1614,7 +1629,14 @@ func _place_hint_base() -> String:
 		"demolish": return "Click a green space or plot to demolish it."
 		"upgrade": return "Click a green space to upgrade it (+)."
 		"expand": return "Click a green space: a new plot goes right after it."
-		"corner_shrine", "corner_forge": return "Click a green empty corner to build it."
+		"swap":
+			if swap_first < 0:
+				return "Swap: click the first space or plot."
+			return "Click where it goes, or click it again to undo."
+		"corner_shrine", "corner_forge":
+			if run.board.empty_corner_ids().is_empty():
+				return "Click a green tower to replace it."
+			return "Click a green empty corner to build it."
 	return "Click a green plot to fill it."
 
 ## The words live behind the "?": what to do now, what just happened, and how to move the view.

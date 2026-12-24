@@ -4,6 +4,8 @@ var main
 var ghost_checks := 0
 var ghost_bad := 0
 var wins := 0
+var swaps := 0
+var swap_bad := 0
 
 ## A left click, the way the mouse would.
 func _click_at(p: Vector2) -> InputEventMouseButton:
@@ -61,9 +63,18 @@ func _run() -> void:
 							s._on_card(c.offer[wins % 3])
 							s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(WinPick.targets(r.board)[0]))))
 					elif c.phase == "reward":
-						var rw: String = c.offer[0]
+						var rw: String = "swap" if "swap" in c.offer else c.offer[guard % c.offer.size()]
 						s._on_card(rw)
 						var tid: int = LevelUp.targets(rw, r.board, r.board.player_id)[0]
+						if rw == "swap":
+							swaps += 1
+							var was: Array = r.board.entries.duplicate(true)
+							for k in 3:   # pick the first space, take it back, pick it again
+								s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(tid))))
+								if s.swap_first != (-1 if k == 1 else tid) or r.board.entries != was:
+									swap_bad += 1
+									printerr("swap click %d: first is %d" % [k, s.swap_first])
+							tid = LevelUp.swap_partners(r.board, tid)[0]
 						s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(tid))))
 					elif c.phase == "forge":
 						c.choose_forge(LevelUp.targets("upgrade", r.board)[0]); main.refresh()
@@ -76,4 +87,5 @@ func _run() -> void:
 	print("smoke: %d/6 runs reached an end screen" % finished)
 	print("ghost preview: %d moves checked, %d wrong" % [ghost_checks, ghost_bad])
 	print("new spaces after wins: %d offered" % wins)
-	quit(0 if finished == 6 and wins > 0 and ghost_bad == 0 else 1)
+	print("swaps: %d picked with an undo first, %d wrong" % [swaps, swap_bad])
+	quit(0 if finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)

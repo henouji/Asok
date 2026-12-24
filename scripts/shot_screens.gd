@@ -186,10 +186,7 @@ func _run() -> void:
 	await _shot("07-won")
 	main.screen._on_continue()
 	await _shot("08-rewards")
-	if "fill_A" in c.offer:
-		main.screen._on_card("fill_A")
-	else:
-		main.screen._on_card(c.offer[0])
+	main.screen._on_card(c.offer[0])
 	await _shot("09-rewards-place")
 	# 10: a grown board (Expand x2, upgrades, a Shrine and a Forge): the camera zooms out
 	c = _fight_run(9, "Shover", 3)
@@ -199,8 +196,8 @@ func _run() -> void:
 	b.upgrade(b.id_at(1))
 	b.upgrade(b.id_at(4))
 	b.upgrade(b.id_at(10))
-	b.install_corner(b.empty_corner_ids()[0], "shrine")
-	b.install_corner(b.empty_corner_ids()[0], "forge")
+	b.build_tower(b.empty_corner_ids()[0], "shrine")
+	b.build_tower(b.empty_corner_ids()[0], "forge")
 	b.player_id = b.id_at(12)
 	_hz(c, 15, "spikes", 2)
 	c.target_id = b.id_at(2)

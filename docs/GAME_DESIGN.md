@@ -91,22 +91,37 @@ landed on. Ideas for corner pieces:
 
 ## Level up (one per lap)
 
-Each time you pass (or land on) Start:
-- +5 max HP (and heal 5);
-- then **pick 1 of 3** random rewards:
-  - **Add a space** (Attack / Defend / Charge): you choose where it goes;
-  - **Upgrade** a space you choose;
-  - **Remove** a space you choose (at least 8 non-corner spaces must stay);
-  - **Corner piece** (full game);
-  - **Relic** (full game).
+Chosen by the user 2026-12-23: **wins add new spaces, level-ups shape the ring you have.** (Built
+2026-12-23. The numbers are starting values in `core/balance.gd`.)
+
+Each time you pass (or land on) Start you get +5 max HP and bank one level-up, picked after the win.
+A level-up offers **one card of each kind; take one**:
+
+| Card | What it does |
+|---|---|
+| **Upgrade** | An Attack, Defend or Charge space gets its + tier |
+| **Rearrange** | One of: **Swap** two spaces or plots (50%), **Demolish** one (25%), **Expand** by an empty plot (25%) |
+| **Tower** | Build a random tower on a corner: Shrine or Forge, equally likely |
+
+- **Swap** moves the whole space, upgrade included. Corners can't be swapped, and neither can two
+  spaces that are the same, since nothing would change. The knight stays at the same place on the ring.
+- **Demolish** keeps at least 8 ordinary spaces and two empty plots, and can't take the space you
+  stand on.
+- **Towers** go on an empty corner, and the same one can be built more than once. With no empty
+  corner left, the card replaces a tower you pick. It never offers a tower that would change
+  nothing, and Start can't be replaced.
+- A card with nothing to do gives its place to a second, different Rearrange card.
+- **On screen:** a Swap takes two clicks. After the first, places that make a set are gold and ones
+  that break a set say so; click the first space again, or Undo pick, to take it back.
+- Relics are for the full game.
 
 **Reward screen (settled):** the board dims and the offered cards sit big in a centred row under the board
 (not a side list; the board stays visible above so hovering can light it up). Each card is a big icon, a name and one line. Hovering a card highlights the spaces
 it could affect on the board behind. Cards pop in; the picked one flies to the board and becomes the
 placing step.
 
-**New buff spaces (settled; numbers are first guesses for the bot to tune).** They join the reward
-pool, so 3 random cards are offered from all of them:
+**New buff spaces (settled; numbers are first guesses for the bot to tune).** They were
+level-up rewards at first; since 2026-12-23 they come only from wins:
 - **Archer:** fills a plot. Pass: shoots 3 damage. Land: shoots 8.
 - **Amplifier:** upgrades (+) both neighbouring spaces the moment it is placed, and stays active: a
   space placed next to it later is upgraded too. **Enemies can disable it** for a while.
@@ -118,7 +133,7 @@ do not keep their upgrade (they play as plain spaces); when the jam ends they ar
 An Amplifier is not itself upgradable, so Amplifiers next to each other do not chain.
 
 **More buff spaces (settled 2026-12-22; numbers are first guesses for the bot to tune).** Buffs stay as spaces on the
-board (no statuses on the knight, no relics for now). These join the reward pool:
+board (no statuses on the knight, no relics for now). These join the cards offered after a win:
 - **Ladder:** pass: nothing. Land: climb to the matching space on the **next side** (the next
   quadrant, going forward), for shorter laps and better aim.
   - "Matching" means the same position along the side; if that side is shorter, the last space.
@@ -147,10 +162,10 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - **Placing:** on any empty plot. **Two plots always stay empty,*** so enemies keep somewhere to
   build. With two plots left the new space replaces an ordinary space you pick, and its upgrade
   goes with it. Corners can't be replaced. The pick never changes the ring's length.
-- The two-plot limit holds for level-ups too: with two plots left they offer no fills, and
-  Demolish can't take a plot.
-- The new space is picked first, then any banked level-ups. Level-ups are otherwise unchanged.
-- Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% since sets).
+- The two-plot limit holds for level-ups too: with two plots left Demolish can't take a plot.
+- The new space is picked first, then any banked level-ups.
+- Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
+  new level-ups).
 
 ## Sets: three of a kind on one side
 
@@ -178,7 +193,7 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
   space, plots where it completes a set are gold and say so, and spaces whose set would break say
   that too.
 - Ballista joins the Attack family and Barricade the Defend family once they are built.
-- Enemy HP goes up 40% per fight won (it was 30%) to make up for the bonus.
+- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+55% now, see Level up).
 
 ## The map mini-board (run structure)
 
@@ -225,7 +240,7 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 40% for each fight already cleared in the act.
+- Enemy HP goes up 55% for each fight already cleared in the act.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 

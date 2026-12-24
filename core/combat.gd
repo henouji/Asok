@@ -732,11 +732,11 @@ func begin_rewards() -> bool:
 	offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
 	return true
 
-## Pick a reward and a target entry id. Returns false if illegal (nothing changes).
-func choose_reward(reward: String, target: int) -> bool:
+## Pick a reward and a target entry id (a Swap needs `second` too). Returns false if illegal (nothing changes).
+func choose_reward(reward: String, target: int, second: int = -1) -> bool:
 	if phase != "reward" or not (reward in offer):
 		return false
-	if not LevelUp.apply(reward, run.board, target, run.board.player_id):
+	if not LevelUp.apply(reward, run.board, target, run.board.player_id, second):
 		return false
 	banked -= 1
 	log = "%s done." % LevelUp.label(reward)
