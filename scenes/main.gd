@@ -60,9 +60,23 @@ func start_run(seed_text: String) -> void:
 	run = RunState.new(sd)
 	refresh()
 
+## Goes on with the saved run. If it can't be read, it is dropped.
+func continue_run() -> void:
+	run = SaveFile.read()
+	if run == null:
+		SaveFile.clear()
+		show_start()
+		return
+	last_seed_text = str(run.seed_value)
+	refresh()
+
 func refresh() -> void:
 	if run == null:
 		return
+	if run.phase in ["victory", "defeat"]:
+		SaveFile.clear()
+	else:
+		SaveFile.write(run)
 	var k: String = run.phase
 	if k == "defeat":
 		k = "end"

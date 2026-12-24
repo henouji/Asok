@@ -17,7 +17,11 @@ func _ready() -> void:
 	field.add_theme_font_size_override("font_size", 22)
 	field.text_submitted.connect(func(_t): _go())
 	add_child(field)
-	UI.button(self, "Start", Rect2(530, 500, 220, 66), _go)
+	if SaveFile.exists():
+		UI.button(self, "Continue", Rect2(410, 500, 220, 66), main.continue_run, "Go on with your last run")
+		UI.button(self, "New run", Rect2(650, 500, 220, 66), _go, "Your last run will be lost")
+	else:
+		UI.button(self, "Start", Rect2(530, 500, 220, 66), _go)
 	shake_box = CheckBox.new()
 	shake_box.text = "Reduce shake"
 	shake_box.button_pressed = Settings.reduce_shake

@@ -1095,6 +1095,9 @@ func _ev(d: Dictionary) -> void:
 
 func _hurt(n: int, at: int, src: String, landed: bool) -> Array:
 	var lost := run.hurt(n)
+	if run.hp <= 0 and run.death_by == "":
+		run.death_by = Balance.HAZARDS[src]["name"]
+		run.death_landed = landed
 	_ev({"t": "hit_player", "dmg": lost[0], "blocked": lost[1], "hp": run.hp, "block": run.block,
 		"at": at, "src": src, "land": landed})
 	if lost[1] > 0 and run.hp > 0 and enemy_hp > 0 and run.board.has_set("D"):

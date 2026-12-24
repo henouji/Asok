@@ -298,6 +298,14 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
+## Saving and defeat
+
+- The run is saved after every action, one run at a time (2026-12-24*). The start screen then offers **Continue** and
+  **New run**. Closing the game in a fight goes on at the same spot with the same dice, so quitting can't undo a roll.
+  The save goes when the run ends. A rules change can make older saves unplayable; they are then dropped.
+- The defeat screen shows the trap that ended the run, how much HP the monster had left and the ring you built, with
+  a button that starts a new run at once.
+
 ## Theme and look
 
 **Setting: Rampart patrol** (decided 2026-12-21). You walk the walls of a besieged keep. The

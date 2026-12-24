@@ -21,6 +21,8 @@ var message: String = ""
 var last_enemy: String = ""
 var death_enemy: String = ""
 var death_fight: int = 0
+var death_by: String = ""    # the trap that did it, e.g. "Spikes"
+var death_landed: bool = false   # landed on it, or passed it
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
 func _init(seed_in: int = 0) -> void:

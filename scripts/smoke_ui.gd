@@ -6,6 +6,8 @@ var ghost_bad := 0
 var wins := 0
 var swaps := 0
 var swap_bad := 0
+var resumed := 0
+var resume_bad := 0
 
 ## A left click, the way the mouse would.
 func _click_at(p: Vector2) -> InputEventMouseButton:
@@ -17,6 +19,7 @@ func _click_at(p: Vector2) -> InputEventMouseButton:
 
 func _init() -> void:
 	preload("res://scenes/fight_screen.gd").instant = true
+	SaveFile.on = true
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	_run.call_deferred()
@@ -34,6 +37,16 @@ func _run() -> void:
 		var guard := 0
 		while main.run.phase != "victory" and main.run.phase != "defeat" and guard < 3000:
 			guard += 1
+			if guard % 11 == 0:   # close the game and go on with the saved run
+				var was: String = main.run.phase
+				var hp: int = main.run.hp
+				main.show_start()
+				main.continue_run()
+				resumed += 1
+				if main.run == null or main.run.phase != was or main.run.hp != hp:
+					resume_bad += 1
+					printerr("continue went wrong in %s" % was)
+					break
 			var r: RunState = main.run
 			var s = main.screen
 			match r.phase:
@@ -100,4 +113,6 @@ func _run() -> void:
 	print("ghost preview: %d moves checked, %d wrong" % [ghost_checks, ghost_bad])
 	print("new spaces after wins: %d offered" % wins)
 	print("swaps: %d picked with an undo first, %d wrong" % [swaps, swap_bad])
-	quit(0 if finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
+	print("continue: %d times, %d wrong" % [resumed, resume_bad])
+	SaveFile.clear()
+	quit(0 if resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
