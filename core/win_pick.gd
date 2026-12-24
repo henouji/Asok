@@ -21,7 +21,7 @@ static func is_up(card: String) -> bool:
 
 static func label(card: String) -> String:
 	var nm: String = {"A": "Attack", "D": "Defend", "C": "Charge", "R": "Archer", "X": "Amplifier",
-		"K": "Cannon", "H": "Field Kitchen"}[type_of(card)]
+		"K": "Cannon", "H": "Field Kitchen", "L": "Ballista"}[type_of(card)]
 	return nm + ("+" if is_up(card) else "")
 
 ## A random kind, by the weights in Balance.FIGHT_KIND_PCT.

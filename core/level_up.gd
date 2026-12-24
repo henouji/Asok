@@ -7,7 +7,8 @@ extends RefCounted
 const REARRANGE := ["swap", "demolish", "expand"]
 ## Tower cards, and the corner piece each one builds.
 const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge", "corner_battery": "battery",
-	"corner_banner": "banner"}
+	"corner_banner": "banner", "corner_wizard": "wizard", "corner_cauldron": "cauldron",
+	"corner_roost": "roost"}
 
 static func label(r: String) -> String:
 	match r:
@@ -19,6 +20,9 @@ static func label(r: String) -> String:
 		"corner_forge": return "Tower: Forge"
 		"corner_battery": return "Tower: Battery"
 		"corner_banner": return "Tower: Banner"
+		"corner_wizard": return "Tower: Wizard Tower"
+		"corner_cauldron": return "Tower: Oil Cauldron"
+		"corner_roost": return "Tower: Dragon Roost"
 	return r
 
 ## Ids of entries that may be clicked for this reward. For a Swap these are the first picks; the

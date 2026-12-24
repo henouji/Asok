@@ -374,4 +374,72 @@ const MODELS := {
 			["......", "......", "..g...", "......", "......", "......"],
 		],
 	},
+	"tower_wizard": {
+		# Wizard corner: a slim tower with lit windows, a pointed violet roof and a glowing orb.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "p": "#6a54d8", "P": "#5341b5", "s": "#f3c13a", "G": "#9ff0ff", "g": "#e9fdff"},
+		"glow": ["G", "g"],
+		"mix": {"w": ["x", 0.2], "p": ["P", 0.25]},
+		"layers": [
+			["vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv"],
+			{"n": 4, "rows": ["......", ".wwww.", ".wwww.", ".wwww.", ".wwww.", "......"]},
+			{"n": 2, "rows": ["......", ".wwww.", ".wwwG.", ".wwww.", ".wwGw.", "......"]},
+			{"n": 2, "rows": ["......", ".wwww.", ".wwww.", ".wwww.", ".wwww.", "......"]},
+			["cccccc", "cccccc", "cccccc", "cccccc", "cccccc", "cccccc"],
+			["pppppp", "pppppp", "ppppps", "pppppp", "pppppp", "ppsppp"],
+			{"n": 2, "rows": ["......", ".pppp.", ".pppp.", ".pppp.", ".pppp.", "......"]},
+			{"n": 2, "rows": ["......", "......", "..pp..", "..pp..", "......", "......"]},
+			["......", "......", "..ss..", "..ss..", "......", "......"],
+			["......", "..GG..", ".GggG.", ".GggG.", "..GG..", "......"],
+			["......", "..GG..", ".GggG.", ".GggG.", "..GG..", "......"],
+			["......", "......", "..GG..", "..GG..", "......", "......"],
+		],
+	},
+	"tower_cauldron": {
+		# Oil Cauldron corner: a black pot of glowing oil over a fire, spilling toward the courtyard.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "n": "#33303c", "N": "#565264", "o": "#ff9a2e", "y": "#ffd45e", "r": "#e0523f", "b": "#6b4a2b"},
+		"glow": ["o", "y", "r"],
+		"mix": {"w": ["x", 0.2]},
+		"layers": [
+			["vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "........", "........"],
+			{"n": 4, "rows": ["wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "........", "........"]},
+			["cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "........", "........"],
+			["b....b..", ".ryyr...", ".yooy...", ".yooy...", ".ryyr...", "b....b..", "........", "........"],
+			[".nnnn...", "nnnnnn..", "nnnnnn..", "nnnnnn..", "nnnnnn..", ".nnnn...", "........", "........"],
+			["nnnnnn..", "nnnnnn..", "nnnnnno.", "nnnnnn..", "nnnnnn..", "nnnnnn..", "..o.....", "........"],
+			["nnnnnn..", "nnnnnn..", "nnnnnno.", "nnnnnno.", "nnnnnn..", "nnnnnn..", "..oo....", "........"],
+			["NNNNNN..", "NooooN..", "Nooyoooo", "Noyooooo", "NooooN..", "NNooNN..", "..oo....", "..oo...."],
+		],
+	},
+	"tower_roost": {
+		# Dragon Roost corner: a red dragon with spread wings on a nest, looking over the courtyard (+z).
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "t": "#c99a4a", "T": "#a97b34", "r": "#d8432f", "R": "#a92f22", "y": "#f6c65b", "h": "#fff1d0", "k": "#2b2430", "o": "#ff8a2a"},
+		"glow": ["o"],
+		"mix": {"w": ["x", 0.2], "t": ["T", 0.4]},
+		"layers": [
+			["vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "........", "........"],
+			{"n": 4, "rows": ["wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "........", "........"]},
+			["cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "........", "........"],
+			["tttttt..", "tttttt..", "tttttt..", "tttttt..", "tttttt..", "tttttt..", "........", "........"],
+			["tRtttt..", "t.rr.t..", "t.rr.t..", "t.rr.t..", "t.yy.t..", "tttttt..", "........", "........"],
+			["RR......", "..rr....", "..rr....", ".rrrr...", ".ryyr...", "........", "........", "........"],
+			["........", "..rr....", "R.rr.R..", ".rrrr...", "..yy....", "........", "........", "........"],
+			["........", "R....R..", "RR..RR..", "..rr....", "..rr....", "........", "........", "........"],
+			["R....R..", "RR..RR..", ".R..R...", "..rr....", "..rr....", "..rr....", "..oo....", "........"],
+			["RR..RR..", "R....R..", "........", "..rr....", ".krrk...", "..rr....", "..rr....", "........"],
+			["R....R..", "........", "........", ".h..h...", "..rr....", "........", "........", "........"],
+			["........", "........", ".h..h...", "........", "........", "........", "........", "........"],
+		],
+	},
+	"icon_ballista": {
+		# Ballista: a giant crossbow on a wooden stand, its bolt pointing +z.
+		"palette": {"w": "#8a5a33", "W": "#b5773c", "d": "#5e3f22", "s": "#f4f1e8", "n": "#9aa1ad", "t": "#1f9e9e"},
+		"layers": [
+			[".......", ".d...d.", ".d...d.", ".ddddd.", ".d...d.", ".d...d.", ".d...d.", ".......", ".......", ".......", "......."],
+			[".......", ".......", "..ddd..", "..ddd..", "..ddd..", "..ddd..", ".......", ".......", ".......", ".......", "......."],
+			[".......", ".......", ".......", "..www..", "..www..", ".......", ".......", ".......", ".......", ".......", "......."],
+			["...W...", "...W...", "..WWW..", "..WWW..", "..WWW..", "..WWW..", "..WWW..", "...W...", ".......", ".......", "......."],
+			["...W...", "...W...", "...s...", "..s.s..", ".s...s.", "ts...st", "tt.W.tt", ".ttWtt.", "..tWt..", ".......", "......."],
+			[".......", "..t.t..", "...d...", "...d...", "...d...", "...d...", "...d...", "...d...", "...d...", "..nnn..", "...n..."],
+		],
+	},
 }

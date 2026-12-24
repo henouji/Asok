@@ -21,6 +21,7 @@ const GUNS := {
 	"cannon_siege": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 5.5, 13)},
 	"cannon_siege_up": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 6.5, 13)},
 	"mortar_siege": {"pivot": Vector3(3.5, 0, 4.5)},
+	"icon_ballista": {"pivot": Vector3(3.5, 0, 4.5), "muzzle": Vector3(3.5, 5.5, 11)},
 }
 ## Where the ring goes on the 1280 x 720 screen: the full width, from under the log strip (the
 ## hero plate is above it) down to the top of the Roll button at the bottom middle.
@@ -942,11 +943,11 @@ func lunge_knight(speed: float = 1.0) -> void:
 	tw.tween_property(knight, "position", start + dir.normalized() * 0.18 + Vector3(0, 0.12, 0), 0.08)
 	tw.tween_property(knight, "position", start, 0.14)
 
-## The cannon on space i fires at the enemy: recoil, a puff of smoke, a cannonball in an arc.
+## The cannon (or Ballista) on space i fires at the enemy: recoil, a puff of smoke, a cannonball in an arc.
 ## Each gunpowder keg loaded into it (kegs) makes the blast and the ball bigger.
 ## Returns the flight time (at speed 1), or 0 if there is no cannon there.
 func fire_cannon(i: int, big: bool, speed: float = 1.0, kegs: int = 0) -> float:
-	if not icons.has(i) or board == null or board.entries[i]["type"] != "A":
+	if not icons.has(i) or board == null or not board.entries[i]["type"] in ["A", "L"]:
 		return 0.0
 	var n: Node3D = icons[i]
 	var home: Vector3 = n.get_meta("home")
@@ -960,13 +961,21 @@ func fire_cannon(i: int, big: bool, speed: float = 1.0, kegs: int = 0) -> float:
 	burst(muzzle, [Color("#f4f1ea"), Color("#c9c4ba"), Color("#ffb347")], (8 if big else 5) + 5 * kegs, 0.9 + 0.3 * kegs)
 	if kegs > 0:   # a flash of burning powder
 		burst(muzzle, [Color("#ff8a2a"), Color("#ffd45e"), Color("#fff3c4")], 4 * kegs, 1.2 + 0.2 * kegs)
-	var ball := _bit(muzzle, Color("#2d3038"), Vector3.ZERO, 10.0, (0.16 if big else 0.11) + 0.035 * kegs)
+	return _throw(muzzle, Color("#2d3038"), big, speed, (0.16 if big else 0.11) + 0.035 * kegs)
+
+## A tower throws something in its colour at the enemy (a spell, oil, fire). Returns the flight time.
+func throw_from(from: Vector3, col: Color, big: bool, speed: float = 1.0) -> float:
+	burst(from, [col, Color.WHITE], 10 if big else 5, 1.2)
+	return _throw(from, col, big, speed, 0.24 if big else 0.13)
+
+func _throw(from: Vector3, col: Color, big: bool, speed: float, size: float) -> float:
+	var ball := _bit(from, col, Vector3.ZERO, 10.0, size)
 	var node: Node3D = ball[0]
 	var to := enemy_mid()
 	var dur := 0.34 if big else 0.26
 	var bt := create_tween().set_speed_scale(speed)
 	bt.tween_method(func(t: float):
-		node.position = muzzle.lerp(to, t) + Vector3(0, sin(t * PI) * (0.9 if big else 0.6), 0), 0.0, 1.0, dur)
+		node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * (0.9 if big else 0.6), 0), 0.0, 1.0, dur)
 	bt.tween_callback(func(): ball[2] = 0.0)
 	return dur
 

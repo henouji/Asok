@@ -124,6 +124,9 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 			"forge": tw = "tower_forge"
 			"battery": tw = "tower_battery"
 			"banner": tw = "tower_banner"
+			"wizard": tw = "tower_wizard"
+			"cauldron": tw = "tower_cauldron"
+			"roost": tw = "tower_roost"
 		return {"key": "corner|%s|%d" % [e["type"], variant], "parts": [
 			{"m": "corner_base", "at": Vector3i(0, 0, 0), "variant": variant},
 			{"m": "corner_parapet", "at": Vector3i(0, 6, 0), "variant": variant},
@@ -174,6 +177,7 @@ static func icon_of(board: Board, i: int) -> String:
 		"X": return "icon_amp_off" if board.jam.has(e["id"]) else "icon_amp"
 		"K": return "mortar_siege"
 		"H": return "icon_pot"
+		"L": return "icon_ballista"
 	return {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if board.up_at(i) else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
@@ -187,6 +191,7 @@ static func space_colour(t: String) -> Color:
 		"X": return Color("#f3c13a")
 		"K": return Color("#ff8a2a")
 		"H": return Color("#f27da5")
+		"L": return Color("#1f9e9e")
 	return Color.WHITE
 
 ## Variant of the stone mix for an entry (4 looks, so meshes are shared).

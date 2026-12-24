@@ -28,7 +28,9 @@ func _run() -> void:
 		if sd > 2:   # the new towers from the first fight on
 			var tb: Board = main.run.board
 			tb.build_tower(tb.id_at(6), "battery" if sd % 2 == 0 else "banner")
+			tb.build_tower(tb.id_at(12), ["wizard", "cauldron", "roost"][sd % 3])
 			tb.build_tower(tb.id_at(18), "banner")
+			tb.set_space(tb.id_at(11), "L")
 		var guard := 0
 		while main.run.phase != "victory" and main.run.phase != "defeat" and guard < 3000:
 			guard += 1

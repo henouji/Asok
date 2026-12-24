@@ -74,6 +74,10 @@ func _score(c: Combat, o: Dictionary) -> float:
 				s += bd
 				if bd >= c.enemy_hp: s += 100.0
 			"banner": s += 0.0 if c.banner_ready else 8.0
+			"wizard", "cauldron", "roost":
+				var td := _tower_damage(c, e, ch, true)
+				s += td if td > 0 else -1.0
+				if td >= c.enemy_hp and e["type"] != "cauldron": s += 100.0
 	else:
 		var sets := b.sets_at(li)
 		var extra: int = Balance.SET_ATTACK_DAMAGE if "A" in sets else 0
@@ -101,13 +105,26 @@ func _score(c: Combat, o: Dictionary) -> float:
 				var kd: int = Balance.CANNON_PER_CHARGE * ch
 				s += kd * twice if ch > 0 else -3.0
 				if kd * twice + extra >= c.enemy_hp: s += 100.0
+			"L":
+				var ld: int = Balance.BALLISTA_PER_SPACE * c.spaces_to(li)
+				s += ld * twice
+				if ld * twice + extra >= c.enemy_hp: s += 100.0
 			"H":
 				s += 6.0 * twice if hp_frac < 0.6 else 1.0 - 5.0 * (twice - 1)
 			"X":
 				s += 0.5
+	if e["type"] in ["A", "K", "C"] and _wizard_ahead(b, li):   # keep the Charge for the Wizard Tower
+		if e["type"] == "C":
+			s += WIZARD_HOLD * (mini(Balance.CHARGE_CAP, ch + 1) - ch)
+		elif s < 100.0:
+			s -= WIZARD_HOLD * ch
 	for i in p["passed"]:
 		if b.entry(i)["type"] == "battery":
 			var pd := _battery_damage(c, i, false)
+			s += pd
+			if pd >= c.enemy_hp: s += 100.0
+		elif b.entry(i)["type"] in ["wizard", "cauldron"]:
+			var pd := _tower_damage(c, b.entry(i), ch, false)
 			s += pd
 			if pd >= c.enemy_hp: s += 100.0
 	# passing Start banks a level
@@ -118,12 +135,30 @@ func _score(c: Combat, o: Dictionary) -> float:
 		s -= 3.0
 	return s
 
+## Charge is worth this much more (per Charge) with a Wizard Tower at most a side away.
+const WIZARD_HOLD := 3.0
+
+func _wizard_ahead(b: Board, i: int) -> bool:
+	for k in range(1, 8):
+		if b.entry(i + k)["type"] == "wizard":
+			return true
+	return false
+
+## Damage of a Wizard Tower, an Oil Cauldron (the fire it adds) or a Dragon Roost.
+func _tower_damage(c: Combat, e: Dictionary, ch: int, landed: bool) -> int:
+	match e["type"]:
+		"wizard": return Combat.wizard_damage(ch, landed)
+		"cauldron": return Balance.BURN_DAMAGE * (Balance.BURN_TURNS - c.burn) if landed else Balance.CAULDRON_PASS_DAMAGE
+		"roost": return Balance.ROOST_LAND_DAMAGE if landed and not c.roosts_used.has(e["id"]) else 0
+	return 0
+
 func _battery_damage(c: Combat, i: int, landed: bool) -> int:
 	return c.battery_shots(i, landed) * (Balance.BATTERY_LAND_DAMAGE if landed else Balance.BATTERY_PASS_DAMAGE)
 
 ## How much a tower on a corner is worth to this bot, on the scale of _space_value. A Battery is also
 ## worth BATTERY_GUN for each gun it fires, and a Banner the sets it makes.
-const TOWER_WORTH := {"empty": 0.0, "shrine": 10.0, "forge": 6.0, "battery": 5.0, "banner": 2.0}
+const TOWER_WORTH := {"empty": 0.0, "shrine": 10.0, "forge": 6.0, "battery": 5.0, "banner": 2.0,
+	"wizard": 6.0, "cauldron": 6.0, "roost": 6.0}
 const BATTERY_GUN := 1.5
 
 func _tower_value(b: Board, i: int, piece: String) -> float:
@@ -185,7 +220,7 @@ func _ring_value(b: Board) -> float:
 
 ## How much a space type is worth to this bot.
 func _space_value(t: String, up: bool) -> float:
-	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "K": 3.0, "C": 2.5, "D": 2.0}[t]
+	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}[t]
 	return v + (2.0 if up else 0.0)
 
 ## How much the bot likes completing (or losing) a set of each family.
@@ -432,7 +467,7 @@ func _init() -> void:
 		var cnt := r.board.counts()
 		plots_total += cnt["P"]
 		spaces_total += r.board.space_count() - cnt["P"]
-		buffs_total += cnt["R"] + cnt["X"] + cnt["K"] + cnt["H"]
+		buffs_total += cnt["R"] + cnt["X"] + cnt["K"] + cnt["H"] + cnt["L"]
 		len_total += r.board.size()
 	var f: float = max(fights, 1)
 	var dead := n - wins

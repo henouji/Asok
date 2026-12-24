@@ -11,13 +11,17 @@ const CORNERS := {
 	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
 	"battery": {"name": "Battery", "pass": "fire_before", "land": "fire_both"},
 	"banner": {"name": "Banner", "pass": "banner_block", "land": "next_twice"},
+	"wizard": {"name": "Wizard Tower", "pass": "zap", "land": "zap_big"},
+	"cauldron": {"name": "Oil Cauldron", "pass": "splash", "land": "ignite"},
+	"roost": {"name": "Dragon Roost", "pass": "", "land": "dragon"},
 }
 const SPACE_TYPES := ["A", "D", "C"]
-## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen. They are never upgraded.
-const BUFF_TYPES := ["R", "X", "K", "H"]
-const FILLABLE := ["A", "D", "C", "R", "X", "K", "H"]
+## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen,
+## L Ballista. They are never upgraded.
+const BUFF_TYPES := ["R", "X", "K", "H", "L"]
+const FILLABLE := ["A", "D", "C", "R", "X", "K", "H", "L"]
 ## Families, for sets of three. The Amplifier ("X") counts as every family.
-const FAMILY := {"A": "A", "R": "A", "K": "A", "D": "D", "H": "D", "C": "C"}
+const FAMILY := {"A": "A", "R": "A", "K": "A", "L": "A", "D": "D", "H": "D", "C": "C"}
 const FAMILIES := ["A", "D", "C"]
 
 var entries: Array = []
@@ -336,7 +340,7 @@ func empty_corner_ids() -> Array:
 	return r
 
 func counts() -> Dictionary:
-	var c := {"A": 0, "D": 0, "C": 0, "P": 0, "R": 0, "X": 0, "K": 0, "H": 0}
+	var c := {"A": 0, "D": 0, "C": 0, "P": 0, "R": 0, "X": 0, "K": 0, "H": 0, "L": 0}
 	for e in entries:
 		if not e["corner"]:
 			c[e["type"]] += 1

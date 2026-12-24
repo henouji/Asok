@@ -85,13 +85,16 @@ landed on. Ideas for corner pieces:
 | **Forge** | +1 Charge | upgrade a space of your choice |
 | **Battery** | guns on the side before it hit for 2 each | guns on both sides hit for 5 each |
 | **Banner** | +4 Block | the next space you land on works twice |
+| **Wizard Tower** | 2 damage, +2 per Charge you hold | 6 damage, +6 per Charge you hold |
+| **Oil Cauldron** | 2 damage | the enemy burns: 4 damage before each of its next 3 moves |
+| **Dragon Roost** | — | 25 damage, once per fight |
 | **Market** | +gold | open the shop |
 | **Arena** | — | fight an elite right now for a rare reward (the risky corner, like Monopoly's Jail) |
 | **Portal** | — | jump to the opposite corner (a faster lap) |
 | **Vault** | store 1 Charge above the cap | release all stored Charge |
 | **Armory** | — | choose a new space and place it |
 
-**Battery** (built 2026-12-24). Guns are Attack, Archer and Cannon spaces. The whole side fires, even if
+**Battery** (built 2026-12-24). Guns are Attack, Archer, Cannon and Ballista spaces. The whole side fires, even if
 the knight started partway along it. Shots use no Charge, and upgrades and set bonuses don't change
 them. Locked guns don't fire.
 
@@ -103,6 +106,13 @@ them. Locked guns don't fire.
   locked spaces and a Cannon with no Charge don't use it up. It doesn't stack, and it ends with the fight.
 - On the two sides next to a Banner, **two** matching spaces make a set instead of three. Two Banners
   on one side still need two.
+
+**Wizard Tower, Oil Cauldron, Dragon Roost** (chosen by the user and built 2026-12-24).
+- The Wizard Tower spends no Charge. The first idea had no damage without Charge; the bot then won less
+  often with it than with no tower at all, so it now always hits once.
+- The fire burns at the start of the enemy's turn and can win the fight before it moves. Landing on a
+  Cauldron again starts the 3 turns over; fires don't stack. A Frenzy card's extra move doesn't count as a turn.
+- Two Dragon Roosts have a dragon each. The dragons are ready again in the next fight.
 
 ## Level up (one per lap)
 
@@ -116,7 +126,7 @@ A level-up offers **one card of each kind; take one**:
 |---|---|
 | **Upgrade** | An Attack, Defend or Charge space gets its + tier |
 | **Rearrange** | One of: **Swap** two spaces or plots (50%), **Demolish** one (25%), **Expand** by an empty plot (25%) |
-| **Tower** | Build a random tower on a corner: Shrine, Forge, Battery or Banner, equally likely |
+| **Tower** | Build a random tower on a corner: Shrine, Forge, Battery, Banner, Wizard Tower, Oil Cauldron or Dragon Roost, equally likely |
 
 - **Swap** moves the whole space, upgrade included. Corners can't be swapped, and neither can two
   spaces that are the same, since nothing would change. The knight stays at the same place on the ring.
@@ -155,8 +165,8 @@ board (no statuses on the knight, no relics for now). These join the cards offer
   - The space you climb to does **not** take effect: the Ladder moves you, it is not a second landing.
   - Climbing is a jump: the corner in between does nothing, and climbing past Start does
     **not** count as passing it (no level up, no tokens). A Ladder on the last side costs you that lap.
-- **Ballista:** pass: nothing. Land: **2 damage per space moved** this turn (2–14), so big rolls
-  pay off.
+- **Ballista** (built 2026-12-24): pass: nothing. Land: **2 damage per space moved** (2–14), so big rolls
+  pay off. Only the move that lands on it counts, and a Teleport is no move. It is in the Attack family.
 - **Barricade:** pass: +1 Block. Land: your Block lasts one more move.
 
 Turned down: Sapper (clears hazards), Watchtower (you choose the enemy's next hazard plot),
@@ -173,14 +183,14 @@ values, and two rules marked * are first guesses that the user has not weighed i
   three cards is always that kind; the other two are of two different other kinds. The monster
   itself stays a surprise. On the map a Buff is a gold star, the others are their board icons.
 - An Attack, Defend or Charge card has a 25% chance to come upgraded (+). Buff cards are Archer,
-  Amplifier, Cannon and Field Kitchen (Ladder, Ballista and Barricade join once they are built).
+  Amplifier, Cannon, Field Kitchen and Ballista (Ladder and Barricade join once they are built).
 - **Placing:** on any empty plot. **Two plots always stay empty,*** so enemies keep somewhere to
   build. With two plots left the new space replaces an ordinary space you pick, and its upgrade
   goes with it. Corners can't be replaced. The pick never changes the ring's length.
 - The two-plot limit holds for level-ups too: with two plots left Demolish can't take a plot.
 - The new space is picked first, then any banked level-ups.
 - Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
-  new level-ups, +45% with four towers).
+  new level-ups, +45% with four towers, +40% with seven).
 
 ## Sets: three of a kind on one side
 
@@ -195,7 +205,7 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
 
 | Set | Bonus on landing | Spaces that count |
 |---|---|---|
-| Attack | 3 damage | Attack, Archer, Cannon |
+| Attack | 3 damage | Attack, Archer, Cannon, Ballista |
 | Defend | +3 Block | Defend, Field Kitchen |
 | Charge | +1 Charge | Charge |
 
@@ -207,8 +217,8 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
 - **Look:** the wall behind a set gets a gold rail and cloth in the family's colour. While placing a
   space, plots where it completes a set are gold and say so, and spaces whose set would break say
   that too.
-- Ballista joins the Attack family and Barricade the Defend family once they are built.
-- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+45% now).
+- Barricade joins the Defend family once it is built.
+- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+40% now).
 
 ## The map mini-board (run structure)
 
@@ -255,7 +265,7 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 45% for each fight already cleared in the act.
+- Enemy HP goes up 40% for each fight already cleared in the act.
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
