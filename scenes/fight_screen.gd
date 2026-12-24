@@ -252,35 +252,6 @@ func _card_text(r: String) -> String:
 		"corner_forge": return "+Charge pass, upgrade land."
 	return ""
 
-## What card r does, in glyphs ("" = the card shows its words instead).
-func _card_glyphs(r: String) -> String:
-	if _is_win_card(r):
-		var up := WinPick.is_up(r)
-		match WinPick.type_of(r):
-			"A":
-				return "{land}%d{hit} +%d/{keg}" % [Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE, Balance.ATTACK_PER_CHARGE] \
-					+ (" {pass}%d{hit}" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
-			"D":
-				return "{land}%d{shield}" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
-					+ ("  {pass}%d{shield}" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
-			"C":
-				return "{land}%d{keg}" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
-					+ ("  {pass}%d{keg}" % Balance.CHARGE_UP_PASS_GAIN if up else "")
-			"R": return "{land}%d{hit}  {pass}%d{hit}" % [Balance.ARCHER_LAND_DAMAGE, Balance.ARCHER_PASS_DAMAGE]
-			"X": return "{plus}{space}{plus}"
-			"K": return "{land}%d{hit}/{keg}" % Balance.CANNON_PER_CHARGE
-			"H": return "{land}%d{heart}  {pass}%d{heart}" % [Balance.KITCHEN_LAND_HEAL, Balance.KITCHEN_PASS_HEAL]
-	if r.begins_with("fill_"):
-		return _card_glyphs(r.trim_prefix("fill_"))
-	match r:
-		"upgrade": return "{space}{go}{plus}"
-		"expand": return "+1{plot}"
-		"demolish": return "-1{space}"
-		"swap": return "{space}{swap}{space}"
-		"corner_shrine": return "{land}25%{heart}  {pass}2{heart}"
-		"corner_forge": return "{land}{plus}  {pass}1{keg}"
-	return ""
-
 func _on_roll() -> void:
 	if playing or c.phase != "roll":
 		return
@@ -1510,9 +1481,7 @@ func _draw_reward_cards() -> void:
 		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
 		var win := c.phase == "win_pick"
 		var head := "FIGHT WON!" if win else "LEVEL UP!" + ("  {star}%d" % c.banked if c.banked > 1 else "")
-		if hover_card != "":   # the words of the card under the mouse
-			head = _card_text(hover_card)
-		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30 if hover_card == "" else 24, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
+		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
 		for i in c.offer.size():
 			var r: String = c.offer[i]
 			var pop := clampf((reward_t - 0.1 * i) / 0.32, 0.0, 1.0)
@@ -1541,10 +1510,7 @@ func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float =
 	var icon_at := Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.27)
 	_reward_icon(icon_at, r, k)
 	UI.text_c(self, _card_title(r), Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.58), maxi(int(26 * k), 8), UI.TEXT)
-	var gl := _card_glyphs(r)
-	if gl != "":
-		UI.text_c(self, gl, Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.81), maxi(int(24 * k), 8), UI.TEXT)
-	elif k > 0.8:
+	if k > 0.8:
 		UI.wrapped(self, _card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
 	Pnt.rect(self, Rect2(rc.position.x + 24, rc.position.y + rc.size.y * 0.47, rc.size.x - 48, 4), col)
 
