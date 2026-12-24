@@ -7,6 +7,8 @@ var vpc: SubViewportContainer
 var vp: SubViewport
 var b3: Map3D
 var marching := false
+const STRIP := Rect2(250, 638, 780, 64)
+var mouse := Vector2(-100, -100)
 static var instant := false   # shots / smoke tests: no march
 
 func _ready() -> void:
@@ -41,6 +43,10 @@ func _lit() -> Dictionary:
 	return t
 
 func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouse:   # a tap has no hover before it
+		if UI.HELP.has_point(mouse) != UI.HELP.has_point(ev.position):
+			queue_redraw()
+		mouse = ev.position
 	if marching:
 		return
 	if ev is InputEventMouseMotion:
@@ -93,11 +99,11 @@ func _promise(id: int) -> String:
 
 func _draw() -> void:
 	UI.text(self, "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
-	UI.badge(self, Vector2(1180, 38), "Seed %d" % run.seed_value, UI.DIM, UI.PANEL, 16)
+	UI.badge(self, Vector2(1180, 38), "{seed}%d" % run.seed_value, UI.DIM, UI.PANEL, 16)
 	var m := run.map
 	# names under the two ends
-	UI.badge(self, b3.cam.project(b3.tile_top(0)) + Vector2(0, 46), "Entrance", UI.GOLD_INK, UI.PANEL, 14)
-	UI.badge(self, b3.cam.project(b3.tile_top(m.boss_id())) + Vector2(0, 58), "Boss: Warden", Color("#6a3bb0"), UI.PANEL, 15)
+	UI.badge(self, b3.cam.project(b3.tile_top(0)) + Vector2(0, 46), "{start}", UI.GOLD_INK, UI.PANEL, 16)
+	UI.badge(self, b3.cam.project(b3.tile_top(m.boss_id())) + Vector2(0, 58), "{crown}", Color("#6a3bb0"), UI.PANEL, 18)
 	if b3.hover >= 0:
 		var t: String = m.nodes[b3.hover]["type"]
 		var tip: String = {"fight": "Fight: a monster", "rest": "Rest: heal 30% HP", "boss": "The Warden"}.get(t, "")
@@ -105,28 +111,13 @@ func _draw() -> void:
 			tip += "  ·  win: " + _promise(b3.hover)
 		if tip != "":
 			UI.badge(self, b3.cam.project(b3.tile_top(b3.hover)) + Vector2(0, 40), tip, UI.TEXT, UI.PANEL, 15)
-	# the run panel
-	var pr := Rect2(30, 440, 640, 250)
-	UI.panel(self, pr)
-	var left := m.boss_in() - 1   # stops before the boss
-	UI.text(self, "Next stop: the boss" if left <= 0 else "%d stop%s before the boss" % [left, "" if left == 1 else "s"], Vector2(54, 460), 32, UI.GOLD_INK)
-	UI.text(self, "Level %d   ·   Fights won %d" % [run.level, run.fights_won], Vector2(54, 510), 20, UI.TEXT)
-	UI.pill(self, Rect2(54, 548, 592, 34), float(run.hp) / run.max_hp, UI.COL_A, "HP %d / %d" % [run.hp, run.max_hp])
-	UI.wrapped(self, run.message, Rect2(54, 598, 592, 80), 17, UI.DIM)
-	# what to do
-	var pr2 := Rect2(700, 440, 550, 250)
-	UI.panel(self, pr2)
-	var fights: Array = []
-	var nr := 0
-	for id in run.map_targets():
-		if m.nodes[id]["type"] == "fight": fights.append(WinPick.kind_name(m.nodes[id]["kind"]))
-		elif m.nodes[id]["type"] == "rest": nr += 1
-	var head := "Marching..." if marching else ("Onward to the Warden!" if m.boss_in() == 1 else "Pick your next stop")
-	UI.text(self, head, Vector2(724, 460), 28, UI.GOLD_INK)
-	if not marching and m.boss_in() > 1:
-		var opts: Array = []
-		if fights.size() > 0:
-			opts.append(("a fight (%s)" if fights.size() == 1 else "fights (%s)") % ", ".join(fights))
-		if nr > 0: opts.append("a rest")
-		UI.text(self, "Ahead: " + " or ".join(opts) + ".", Vector2(724, 506), 20, UI.TEXT)
-	UI.wrapped(self, "Click a lit space in the next row. Each move goes one row on; at a fork you choose the way. The icon by a monster is a kind of space you can pick for beating it. Rests heal 30% HP.", Rect2(724, 548, 506, 120), 17, UI.DIM)
+	# the run, in one strip: HP, level, fights won, stops left before the boss
+	UI.panel(self, STRIP)
+	UI.text(self, "{heart}", Vector2(STRIP.position.x + 24, STRIP.position.y + 14), 26)
+	UI.pill(self, Rect2(STRIP.position + Vector2(66, 15), Vector2(330, 34)), float(run.hp) / run.max_hp, UI.COL_A, "%d / %d" % [run.hp, run.max_hp])
+	var x := STRIP.position.x + 430
+	for s in ["{level}%d" % run.level, "{wins}%d" % run.fights_won, "{go}%d{crown}" % m.boss_in()]:
+		UI.text(self, s, Vector2(x, STRIP.position.y + 14), 26, UI.TEXT)
+		x += UI.text_w(s, 26) + 34
+	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. The picture beside a monster is a kind of space you can pick for beating it.",
+		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the Warden." % Balance.REST_HEAL_PCT])

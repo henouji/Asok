@@ -94,6 +94,25 @@ func intent_text() -> String:
 		"jam": return "Jam an Amplifier (%d turns)" % Balance.JAM_TURNS
 	return "?"
 
+## The intent in glyphs (see scenes/glyph.gd), for the badge over the enemy.
+func intent_glyphs() -> String:
+	var mv := intent()
+	match mv[0]:
+		"build":
+			if target_id < 0:
+				return "{%s}{no}" % mv[1]
+			if hazards.has(target_id):
+				var h: Dictionary = hazards[target_id].duplicate()
+				h["pass"] += Balance.STRENGTHEN_PASS
+				h["land"] += Balance.STRENGTHEN_LAND
+				return "{%s}+ %s" % [h["kind"], Enemies.hazard_glyphs(h)]
+			return "{%s} %s" % [mv[1], Enemies.hazard_glyphs(Enemies.new_hazard(mv[1]))]
+		"windup": return "{dots}"
+		"shove": return "{shove}%d" % Balance.SHOVE_STEPS
+		"lock": return "{lock}%d" % Balance.LOCK_LANDINGS
+		"jam": return "{nobolt}%d" % Balance.JAM_TURNS
+	return "?"
+
 func roll() -> Array:
 	assert(phase == "roll")
 	dice = [run.rng.randi_range(1, 6)]
@@ -592,7 +611,7 @@ func _enemy_act(extra: bool) -> void:
 	_say(t)
 	_jump_event()
 	_pick_target()
-	_ev({"t": "intent", "target": target_id, "text": intent_text()})
+	_ev({"t": "intent", "target": target_id, "text": intent_text(), "glyphs": intent_glyphs()})
 	_check_over()
 
 func _valid_target(id: int) -> bool:

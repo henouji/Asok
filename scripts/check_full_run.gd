@@ -124,7 +124,7 @@ func _battery_damage(c: Combat, i: int, landed: bool) -> int:
 
 ## How much a tower on a corner is worth to this bot, on the scale of _space_value. A Battery is also
 ## worth BATTERY_GUN for each gun it fires, and a Banner the sets it makes.
-const TOWER_WORTH := {"empty": 0.0, "shrine": 7.0, "forge": 8.0, "battery": 1.0, "banner": 5.0}
+const TOWER_WORTH := {"empty": 0.0, "shrine": 10.0, "forge": 6.0, "battery": 5.0, "banner": 2.0}
 const BATTERY_GUN := 1.5
 
 func _tower_value(b: Board, i: int, piece: String) -> float:

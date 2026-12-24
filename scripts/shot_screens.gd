@@ -55,7 +55,7 @@ func _shot(name: String) -> void:
 				for k in lines.size():
 					UI.text(scr, lines[k], Vector2(x, y + k * (fs + 6)), fs if k == 0 else fs - 2, UI.TEXT if k == 0 else UI.DIM)
 			else:
-				UI.text_c(scr, ch.text, r.get_center(), fs, UI.TEXT)
+				UI.text_c(scr, ch.glyphs if ch is ToyButton and ch.glyphs != "" else ch.text, r.get_center(), fs, UI.TEXT)
 		elif ch is LineEdit:
 			UI.panel(scr, r, UI.PANEL, 14)
 			UI.text(scr, ch.text if ch.text != "" else ch.placeholder_text, r.position + Vector2(14, 10), 22, UI.TEXT if ch.text != "" else UI.DIM)

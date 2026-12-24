@@ -151,6 +151,23 @@ static func image(ci: CanvasItem, src: Image, pos: Vector2) -> void:
 		return
 	img.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), Vector2i(roundi(pos.x), roundi(pos.y)))
 
+## An Image scaled into r, with an alpha (the glyphs, see Glyph).
+static func icon(ci: CanvasItem, src: Image, r: Rect2, alpha: float = 1.0) -> void:
+	if img == null:
+		var key := src.get_instance_id()
+		if not _tex.has(key):
+			_tex[key] = ImageTexture.create_from_image(src)
+		ci.draw_texture_rect(_tex[key], r, false, Color(1, 1, 1, alpha))
+		return
+	var small := src.duplicate() as Image
+	small.resize(roundi(r.size.x), roundi(r.size.y), Image.INTERPOLATE_LANCZOS)
+	var at := Vector2i(r.position.round())
+	for y in small.get_height():
+		for x in small.get_width():
+			var c := small.get_pixel(x, y)
+			if c.a > 0.02:
+				_px(at.x + x, at.y + y, Color(c, c.a * alpha))
+
 ## Rounded rectangle. In the game a StyleBoxFlat (anti-aliased); on the CPU, row by row.
 static func rrect(ci: CanvasItem, r: Rect2, radius: float, col: Color) -> void:
 	radius = minf(radius, minf(r.size.x, r.size.y) / 2.0)
