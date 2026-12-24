@@ -9,6 +9,7 @@ var max_hp: int = Balance.PLAYER_HP
 var level: int = 1
 var charge: int = 0
 var block: int = 0
+var tokens: int = Balance.TOKENS_START   # reroll tokens, kept between fights
 var turns: int = 0
 var fights_won: int = 0
 var empty_corner_landings: int = 0
@@ -41,6 +42,9 @@ func heal(n: int) -> int:
 
 func add_charge(n: int) -> void:
 	charge = mini(Balance.CHARGE_CAP, charge + n)
+
+func add_tokens(n: int) -> void:
+	tokens = mini(Balance.TOKEN_CAP, tokens + n)
 
 ## Damage through Block. Returns [hp_lost, blocked].
 func hurt(n: int) -> Array:

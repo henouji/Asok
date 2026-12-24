@@ -86,7 +86,7 @@ func test_express() -> bool:
 	H.put(c, 5, "spikes")
 	_land_event(c, 0, 2)
 	t.check(c.run.board.player_index() == 7, "on the next Attack (7)")
-	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE, "Attack landed")
+	t.check(c.enemy_hp == c.enemy_max - Balance.ATTACK_BASE, "Attack landed")
 	t.check(c.run.hp == P - SP["pass"], "forward card move passes the spikes")
 	return true
 
@@ -181,6 +181,6 @@ func test_card_move_on_event_no_redraw() -> bool:
 	_land_event(c, 5, 7)   # the event sits on the only Attack: Express laps back onto it
 	t.check(b.player_index() == 7, "back on 7")
 	t.check(c.cards_drawn == 1, "no second draw")
-	t.check(c.enemy_hp == 26 - Balance.ATTACK_BASE, "the Attack under it happened")
+	t.check(c.enemy_hp == c.enemy_max - Balance.ATTACK_BASE, "the Attack under it happened")
 	t.check(c.banked == 1, "lapped past Start")
 	return true

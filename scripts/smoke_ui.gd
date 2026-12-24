@@ -46,6 +46,7 @@ func _run() -> void:
 					if c.phase == "roll": s._on_roll()
 					elif c.phase == "pick":
 						var pick: Dictionary = c.options()[0]
+						if c.can_reroll() and guard % 3 == 0: s._on_reroll()
 						for o in c.options():
 							if r.board.entry(o["target"])["type"] == "A": pick = o
 						# the ghost preview must match what the move really does (cards aside)
@@ -57,9 +58,9 @@ func _run() -> void:
 						if not drew and c.phase not in ["won", "lost", "forge"]:
 							ghost_checks += 1
 							# the enemy acts after the move but never changes HP or Charge
-							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp:
+							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens:
 								ghost_bad += 1
-								printerr("ghost %s, real hp %d/%d charge %d" % [g, r.hp, r.max_hp, r.charge])
+								printerr("ghost %s, real hp %d/%d charge %d tokens %d" % [g, r.hp, r.max_hp, r.charge, r.tokens])
 						main.refresh()
 					elif c.phase == "win_pick":
 						wins += 1

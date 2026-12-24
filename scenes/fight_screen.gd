@@ -59,6 +59,8 @@ const BAR := Rect2(124, 22, 480, 38)
 const KEG_X := 216.0            # centre of the first keg slot (row 2 of the plate)
 const KEG_Y := 84.0
 const KEG_STEP := 40.0
+const TOKEN_X := 440.0          # centre of the first reroll token (row 2 of the plate)
+const TOKEN_STEP := 32.0
 const LOG_TOP := 116.0
 ## The right side stays clear for the board; reward cards and event cards come in over it.
 const CARDS := Rect2(994, 160, 270, 330)
@@ -127,7 +129,7 @@ func _settle() -> void:
 	placed_id = -1
 
 func _snap_shown() -> void:
-	shown = {"hp": run.hp, "max_hp": run.max_hp, "block": run.block, "charge": run.charge,
+	shown = {"hp": run.hp, "max_hp": run.max_hp, "block": run.block, "charge": run.charge, "tokens": run.tokens,
 		"enemy_hp": maxi(c.enemy_hp, 0), "banked": c.banked, "level": run.level, "banner": c.banner_ready,
 		"burn": c.burn}
 	bar_trail["you"] = float(run.hp) / run.max_hp
@@ -158,8 +160,8 @@ func _rebuild_buttons() -> void:
 			dyn.append(rb)
 		"pick":
 			if c.can_reroll():
-				var rr := UI.button(self, "{die}{reroll}", ROLL, _on_reroll, "Reroll")
-				rr.add_theme_font_size_override("font_size", 36)
+				var rr := UI.button(self, "{reroll}  -1{token}", ROLL, _on_reroll, "Reroll for 1 token, then use either die")
+				rr.add_theme_font_size_override("font_size", 32)
 				dyn.append(rr)
 		"won", "lost":
 			var lab := "{go}"
@@ -536,6 +538,8 @@ func _apply(e: Dictionary) -> void:
 					for k in range(now, old):
 						_puff(_keg_pos(k))
 			shown["charge"] = now
+		"tokens":
+			shown["tokens"] = e["total"]
 		"level_banked":
 			shown["banked"] = e["banked"]
 			shown["level"] = e["level"]
@@ -700,6 +704,10 @@ func _play_one(e: Dictionary) -> void:
 			if e.get("why", "") != "attack":
 				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), ("+%d{keg}" if e["n"] > 0 else "%d{keg}") % e["n"], UI.CHARGE_INK, 22)
 				await _wait(0.15)
+		"tokens":
+			if e["n"] > 0:   # spending one shows on the plate
+				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), "+%d{token}" % e["n"], UI.GOLD_INK, 26)
+				await _wait(0.2)
 		"level_banked":
 			b3.wave_flag()
 			_float_at(b3.knight_head() + Vector3(0, 0.3, 0), "+1{star}", UI.GOLD_INK, 30)
@@ -1142,7 +1150,8 @@ func _space_name(i: int) -> String:
 	var e: Dictionary = run.board.entries[i]
 	if e["corner"]:
 		match e["type"]:
-			"start": return "Start: pass = level up, land = level + heal 20%"
+			"start": return "Start: pass = level up +%d reroll token, land = level + heal %d%% +%d tokens" % [
+				Balance.START_PASS_TOKENS, Balance.START_LAND_HEAL_PCT, Balance.START_LAND_TOKENS]
 			"empty": return "Empty corner"
 			"shrine": return "Shrine: pass heal 2, land heal 25%"
 			"forge": return "Forge: pass +1 Charge, land = upgrade"
@@ -1310,7 +1319,7 @@ func _ghost_option() -> Dictionary:
 		return t[hover]
 	return {}
 
-## What a move would leave you with: {hp, max_hp, soaked (Block used up by hits), charge, card}.
+## What a move would leave you with: {hp, max_hp, soaked (Block used up by hits), charge, tokens, card}.
 ## It follows the same steps as Combat._move (passes, then the landing); it changes nothing.
 ## Event cards are not predicted (card = true when the move lands on the event space).
 func _ghost(o: Dictionary) -> Dictionary:
@@ -1322,6 +1331,7 @@ func _ghost(o: Dictionary) -> Dictionary:
 	var soaked := 0
 	var ch := run.charge - int(o["cost"])
 	var cap := Balance.CHARGE_CAP
+	var tk := run.tokens
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
 		if e["corner"]:
@@ -1329,6 +1339,7 @@ func _ghost(o: Dictionary) -> Dictionary:
 				"level_up", "level_up_heal":
 					mx += Balance.LEVEL_MAX_HP
 					hp = mini(mx, hp + Balance.LEVEL_HEAL)
+					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_PASS_TOKENS)
 				"heal_2":
 					hp = mini(mx, hp + 2)
 				"charge_1":
@@ -1365,6 +1376,7 @@ func _ghost(o: Dictionary) -> Dictionary:
 					mx += Balance.LEVEL_MAX_HP
 					hp = mini(mx, hp + Balance.LEVEL_HEAL)
 					hp = mini(mx, hp + mx * Balance.START_LAND_HEAL_PCT / 100)
+					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_LAND_TOKENS)
 				"heal_25pct":
 					hp = mini(mx, hp + mx * 25 / 100)
 		else:
@@ -1376,7 +1388,7 @@ func _ghost(o: Dictionary) -> Dictionary:
 				"H": hp = mini(mx, hp + times * Balance.KITCHEN_LAND_HEAL)
 			if "C" in b.sets_at(li):
 				ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
-	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "card": card}
+	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "tokens": tk, "card": card}
 
 func _draw_plate() -> void:
 	UI.panel(self, HERO, UI.PANEL, 22)
@@ -1399,9 +1411,10 @@ func _draw_plate() -> void:
 		UI.text_c(self, str(bk), sc + Vector2(0, 2), 16, UI.TEXT)
 	# row 1: the HP bar with the Block layer
 	_draw_hp_bar(g, blink)
-	# row 2: level, kegs, next shot, flags
+	# row 2: level, kegs, next shot, reroll tokens, flags
 	UI.badge(self, Vector2(BAR.position.x + 30, KEG_Y), "{level}%d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 17)
 	_draw_kegs(g, blink)
+	_draw_tokens(g, blink)
 	var flags := ""
 	if c.no_nudge and c.phase == "pick":
 		flags = "{ooze}{nonudge}"
@@ -1514,6 +1527,20 @@ func _draw_kegs(g: Dictionary, blink: float) -> void:
 		var s := "+%d{hit}" % (Balance.ATTACK_PER_CHARGE * n)
 		UI.text(self, s, Vector2(nx, KEG_Y - 12), 19, UI.HURT_INK if n == have else UI.CHARGE_INK)
 
+## The reroll tokens you hold, in a row of TOKEN_CAP slots; ghost: the ones a move would earn blink in.
+func _draw_tokens(g: Dictionary, blink: float) -> void:
+	var have: int = shown.get("tokens", run.tokens)
+	var want: int = g.get("tokens", have)
+	for k in Balance.TOKEN_CAP:
+		var p := Vector2(TOKEN_X + TOKEN_STEP * k, KEG_Y)
+		var alpha := 1.0
+		if k >= have:
+			alpha = 0.3 + 0.7 * blink if k < want else 0.0
+		Pnt.circle(self, p, 12, Color(UI.EDGE, 0.3))
+		Pnt.circle(self, p, 9.5, Color("#ede6d6"))
+		if alpha > 0.0:
+			Glyph.draw(self, "token", p, 30, alpha)
+
 ## Kegs rolling from the plate into the cannon that fires.
 func _draw_rolling(cam: IsoCam) -> void:
 	for r in rolling:
@@ -1554,6 +1581,7 @@ func _draw_tip() -> void:
 		[Rect2(FACE.end.x - 24, FACE.position.y - 14, 44, 44), "Levels to spend after this fight" if shown.get("banked", 0) > 0 else ""],
 		[BAR, "HP" + (", with %d Block" % shown["block"] if shown.get("block", 0) > 0 else "")],
 		[Rect2(BAR.position.x, KEG_Y - 16, 62, 32), "Level"],
+		[Rect2(TOKEN_X - 16, KEG_Y - 18, TOKEN_STEP * Balance.TOKEN_CAP, 36), "Reroll tokens: spend 1 to roll a second die. Pass Start for %d, land on it for %d" % [Balance.START_PASS_TOKENS, Balance.START_LAND_TOKENS]],
 		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * Balance.CHARGE_CAP + 100, 36), "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE],
 		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn, fights won, seed"],
 	]
@@ -1696,9 +1724,11 @@ func _hint() -> String:
 			var pre := ""
 			if c.double_now:
 				pre = "Double Step, move %d of 2: " % (2 - c.legs_left)
+			if c.rerolled:
+				return pre + "Rerolled: use either die. Click one, or a glowing space."
 			if not c.can_reroll():
-				return pre + "Rerolled: use either die. Click one, or a glowing space." if c.rerolled else pre + "Click the die or the glowing space."
-			return pre + "Click the die or the glowing space, or reroll. Blue = nudged by 1 (-1 Charge)."
+				return pre + "Click the die or the glowing space. No reroll tokens left: pass Start for one, land on it for %d." % Balance.START_LAND_TOKENS
+			return pre + "Click the die or the glowing space, or reroll for 1 token. Blue = nudged by 1 (-1 Charge)."
 		"win_pick": return "Pick a card, or skip." if chosen == "" else _place_hint()
 		"reward": return "Pick a reward card." if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."

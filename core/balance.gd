@@ -18,6 +18,12 @@ const CHARGE_UP_GAIN := 2
 const CHARGE_CAP := 3
 const NUDGE_COST := 1
 
+## Reroll tokens: a reroll costs one. They carry over between fights.
+const TOKENS_START := 2
+const TOKEN_CAP := 3
+const START_PASS_TOKENS := 1
+const START_LAND_TOKENS := 2
+
 ## Pass effects of upgraded spaces (plain spaces have none).
 const ATTACK_UP_PASS_DAMAGE := 2
 const DEFEND_UP_PASS_BLOCK := 2
@@ -49,7 +55,7 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 40
+const ENEMY_HP_PER_CLEAR_PCT := 20
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2

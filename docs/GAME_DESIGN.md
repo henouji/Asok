@@ -38,17 +38,17 @@ version of keeping a deck thin.
 Fights are one-on-one duels. You always see what the enemy will do next (its **intent**).
 
 1. **Roll one die.** Its landing space is highlighted.
-2. **Keep or reroll** (decided 2026-12-22). Move that many spaces forward, or roll a second
-   die for free, then move by **either** die. The dice come one at a time, so nobody reads
+2. **Keep or reroll** (decided 2026-12-22). Move that many spaces forward, or spend a token to roll
+   a second die, then move by **either** die. The dice come one at a time, so nobody reads
    them as a sum (playtesters did with the old "roll 2d6, pick one" rule). One reroll per
    turn.
-   **Reroll tokens** (decided 2026-12-22): a reroll is no longer free. Each one spends a
+   **Reroll tokens** (decided 2026-12-22, built 2026-12-24): a reroll is no longer free. Each one spends a
    reroll token, and tokens are earned on the Start lap. Why: with free rerolls the bot
    rerolled on 6.65 of 7.83 turns, so it was not a choice.
    - Start the run with **2** tokens. Passing Start gives **+1**; landing on it exactly gives **+2**.
    - You can hold at most **3**. Still one reroll per turn.
    - Tokens **carry over between fights**, like HP, so saving them is part of the run.
-   - About 1 Start lap per fight means roughly 1–2 rerolls per fight.
+   - The bot spends 1.4 a fight. With no token there is no Reroll button that turn.
 3. **Nudge (optional):** spend 1 Charge to move 1 space more or 1 space less. Once per turn,
    and still allowed after a reroll.
    A move is always at least 1 space.
@@ -190,7 +190,7 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - The two-plot limit holds for level-ups too: with two plots left Demolish can't take a plot.
 - The new space is picked first, then any banked level-ups.
 - Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
-  new level-ups, +45% with four towers, +40% with seven).
+  new level-ups, +45% with four towers, +40% with seven, +20% with reroll tokens).
 
 ## Sets: three of a kind on one side
 
@@ -218,7 +218,7 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
   space, plots where it completes a set are gold and say so, and spaces whose set would break say
   that too.
 - Barricade joins the Defend family once it is built.
-- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+40% now).
+- Enemy HP went from +30% to +40% per fight won to make up for the bonus (+20% now, with reroll tokens).
 
 ## The map mini-board (run structure)
 
@@ -265,7 +265,8 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 40% for each fight already cleared in the act.
+- Enemy HP goes up 20% for each fight already cleared in the act. The HP in this table is out of date; the
+  current numbers are in `core/enemies.gd` (with reroll tokens: Slime 14, Brute 20, Hexer 16, Shover 18, Warden 48).
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).
 
