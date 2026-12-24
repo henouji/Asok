@@ -32,3 +32,18 @@ static func text(c: String) -> String:
 		"draw_two": return "Draw %d more cards." % Balance.CARD_DRAW_MORE
 		"frenzy": return "The enemy makes its next move now."
 	return ""
+
+## What the card does, in glyphs (see scenes/glyph.gd).
+static func glyphs(c: String) -> String:
+	match c:
+		"advance_start": return "{go}{start}"
+		"express": return "{go}{hit}"
+		"double_step": return "{turn}{die}{die}"
+		"sweep": return "{spikes}{rot}{ooze}{no}"
+		"surge": return "+%d{keg}" % Balance.CARD_SURGE_CHARGE
+		"patch": return "+%d{heart}" % Balance.CARD_PATCH_HEAL
+		"go_back": return "{back}%d" % Balance.CARD_BACK_STEPS
+		"teleport": return "{go}{space}?"
+		"draw_two": return "+%d{card}" % Balance.CARD_DRAW_MORE
+		"frenzy": return "{skull}{go}"
+	return ""

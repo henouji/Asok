@@ -49,16 +49,33 @@ static func _variant(w: int) -> Font:
 static func text_w(s: String, size: int, f: Font = null) -> float:
 	if f == null:
 		f = bold()
-	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var w := 0.0
+	for p in Glyph.parts(s):
+		w += _glyph_px(size) + GLYPH_GAP if p[1] else f.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return w
 
-## Text, top-left at pos. outline > 0 draws a dark rim (for text over the 3D view).
+const GLYPH_GAP := 3.0
+
+## How big a glyph is in a line of text of this size.
+static func _glyph_px(size: int) -> int:
+	return roundi(size * 1.25)
+
+## Text, top-left at pos. outline > 0 draws a dark rim (for text over the 3D view). "{name}" in the
+## text draws that glyph (see Glyph).
 static func text(ci: CanvasItem, s: String, pos: Vector2, size: int = 18, col: Color = TEXT, outline: int = 0, ocol: Color = EDGE) -> void:
 	var f := bold()
 	var base := pos + Vector2(0, f.get_ascent(size))
-	if outline > 0:
-		Pnt.string_outline(ci, f, base, s, size, col, outline, ocol)
-	else:
-		Pnt.string(ci, f, base, s, size, col)
+	for p in Glyph.parts(s):
+		if p[1]:
+			var px := _glyph_px(size)
+			Glyph.draw(ci, p[0], Vector2(base.x + px / 2.0, pos.y + f.get_height(size) / 2.0), px, col.a)
+			base.x += px + GLYPH_GAP
+			continue
+		if outline > 0:
+			Pnt.string_outline(ci, f, base, p[0], size, col, outline, ocol)
+		else:
+			Pnt.string(ci, f, base, p[0], size, col)
+		base.x += f.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 static func text_c(ci: CanvasItem, s: String, center: Vector2, size: int = 18, col: Color = TEXT, outline: int = 0, ocol: Color = EDGE) -> void:
 	var f := bold()
@@ -103,15 +120,49 @@ static func badge(ci: CanvasItem, center: Vector2, s: String, ink: Color = TEXT,
 	text_c(ci, s, center + Vector2(0, 1), size, ink)
 	return r
 
-static func button(parent: Control, label: String, rect: Rect2, cb: Callable) -> Button:
+## A label with glyphs in it is drawn by the button itself; tip is the words, shown on hover.
+static func button(parent: Control, label: String, rect: Rect2, cb: Callable, tip: String = "") -> Button:
 	var b := ToyButton.new()
-	b.text = label
+	if "{" in label:
+		b.glyphs = label
+	else:
+		b.text = label
+	b.tooltip_text = tip
 	b.position = rect.position
 	b.size = rect.size
 	b.add_theme_font_size_override("font_size", 22)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+const HELP := Rect2(16, 660, 44, 44)
+
+## The "?" at the bottom left. With the mouse on it, it opens a panel with the lines of words given
+## and the key to the glyphs.
+static func help(ci: CanvasItem, mouse: Vector2, lines: Array) -> void:
+	var over := HELP.has_point(mouse)
+	panel(ci, HELP, Color("#fff1c2") if over else PANEL, 22)
+	text_c(ci, "?", HELP.get_center(), 26, TEXT)
+	if not over:
+		return
+	var w := 640.0
+	var f := font()
+	var heights: Array = lines.map(func(s): return f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w - 44, 17).y + 8.0)
+	var total: float = heights.reduce(func(a, b): return a + b, 0.0)
+	var r := Rect2(HELP.position.x, HELP.position.y - 14 - total - 208, w, total + 208)
+	panel(ci, r)
+	var y := r.position.y + 16
+	for k in lines.size():
+		wrapped(ci, lines[k], Rect2(r.position.x + 22, y, w - 44, heights[k]), 17, TEXT)
+		y += heights[k]
+	key(ci, Rect2(r.position.x + 22, y + 6, w - 44, 170))
+
+## The key: every glyph with its words, in three columns.
+static func key(ci: CanvasItem, r: Rect2) -> void:
+	var rows := ceili(Glyph.KEY.size() / 3.0)
+	for k in Glyph.KEY.size():
+		var at := r.position + Vector2(r.size.x / 3.0 * (k / rows), r.size.y / rows * (k % rows))
+		text(ci, "{%s}  %s" % Glyph.KEY[k], at, 18, TEXT)
 
 ## Sky gradient behind the 2D screens.
 static func sky(ci: CanvasItem) -> void:
@@ -203,6 +254,14 @@ static func enemy_portrait(nm: String, col: Color, px: int = 72) -> Image:
 		if p.clamp(lo, hi) == p:
 			cells[p] = full["cells"][p]
 	_faces[key] = _paint_face(cells, Vector3(sz.x / 2.0, 0, sz.z / 2.0), px)
+	return _faces[key]
+
+## A whole board model as a picture (for the cards).
+static func model_image(model: String, px: int) -> Image:
+	var key := "model|%s|%d" % [model, px]
+	if not _faces.has(key):
+		var sz := Vox.size_of(model)
+		_faces[key] = _paint_face(Vox.grid(model)["cells"], Vector3(sz.x / 2.0, 0, sz.z / 2.0), px)
 	return _faces[key]
 
 static func _paint_face(cells: Dictionary, origin: Vector3, px: int) -> Image:
