@@ -276,6 +276,7 @@ func _card_glyphs(r: String) -> String:
 		"upgrade": return "{space}{go}{plus}"
 		"expand": return "+1{plot}"
 		"demolish": return "-1{space}"
+		"swap": return "{space}{swap}{space}"
 		"corner_shrine": return "{land}25%{heart}  {pass}2{heart}"
 		"corner_forge": return "{land}{plus}  {pass}1{keg}"
 	return ""
