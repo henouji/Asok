@@ -6,7 +6,8 @@ extends SceneTree
 ## After "--": --runs N (default 200), --skip-picks (never take the new space after a win),
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
-## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min).
+## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
+## --map random (see map_policy).
 
 var worth := TOWER_WORTH.duplicate()
 
@@ -314,20 +315,51 @@ func _liked_plot(b: Board, type: String) -> int:
 				if not z["corner"] and z["type"] == "A": return id
 	return tg[tg.size() / 2]
 
-## Map bot: rest when hurt, otherwise fight (more levels).
-func _map_score(r: RunState, id: int) -> float:
-	var t: String = r.map.nodes[id]["type"]
-	var hurt := float(r.hp) / r.max_hp < 0.6
-	match t:
-		"rest": return 20.0 if hurt else 5.0
-		"fight": return 5.0 if hurt else 20.0
-	return 0.0   # the boss
+## Map bot. --map: "plan" looks at the whole way ahead; "random" takes any space; "rest", "fight" and
+## "elite" go for that whenever the next row offers it, "safe" keeps away from Elites.
+var map_policy := "plan"
+var map_rng := RandomNumberGenerator.new()
+
+## How good a stop is, with hp = the share of max HP the knight would get there with.
+func _stop_score(e: Dictionary, hp: float) -> float:
+	if e["type"] == "rest":
+		return 18.0 if hp < 0.5 else 11.0 if hp < 0.7 else 3.0
+	if e["type"] != "fight":
+		return 0.0   # the boss
+	var s: float = 10.0 - (2.0 if e["enemy"] == "Brute" else 0.0) + {"A": 1.0, "B": 0.5, "C": 0.0, "D": -0.5}[e["kind"]]
+	if e["elite"]:
+		s += 8.0 if hp >= elite_hp else -15.0
+	return s
+
+## The bot takes an Elite with at least this share of its HP.
+var elite_hp := 0.7
+
+## This stop and the best way on from it. A fight is taken to cost some HP, a Rest gives some back.
+func _way_score(m: MapBoard, id: int, hp: float) -> float:
+	var e: Dictionary = m.nodes[id]
+	var s := _stop_score(e, hp)
+	var after := hp - 0.12 if e["type"] == "fight" else minf(1.0, hp + Balance.REST_HEAL_PCT / 100.0)
+	if e["elite"]:
+		after -= 0.12
+	var best := -1e9
+	for j in e["next"]:
+		best = maxf(best, _way_score(m, j, after))
+	return s + (0.0 if e["next"].is_empty() else 0.7 * best)
 
 func _map_pick(r: RunState) -> int:
+	var t: Array = r.map_targets()
+	if map_policy == "random":
+		return t[map_rng.randi_range(0, t.size() - 1)]
 	var best := -1
 	var bs := -1e9
-	for id in r.map_targets():
-		var sc := _map_score(r, id)
+	for id in t:
+		var e: Dictionary = r.map.nodes[id]
+		var sc := _way_score(r.map, id, float(r.hp) / r.max_hp)
+		match map_policy:
+			"rest": sc += 1000.0 if e["type"] == "rest" else 0.0
+			"fight": sc += 1000.0 if e["type"] == "fight" else 0.0
+			"elite": sc += 1000.0 if e["elite"] else 0.0
+			"safe": sc -= 1000.0 if e["elite"] or not r.map.way_around(id) else 0.0
 		if sc > bs:
 			bs = sc
 			best = id
@@ -343,6 +375,8 @@ func _init() -> void:
 		var m := args[args.find("--reroll") + 1].split(",")
 		for k in 3:
 			reroll_min[k + 1] = float(m[k])
+	if "--map" in args:
+		map_policy = args[args.find("--map") + 1]
 	if "--worth" in args:   # e.g. --worth shrine=0,forge=8
 		for kv in args[args.find("--worth") + 1].split(","):
 			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
@@ -378,9 +412,12 @@ func _init() -> void:
 	var no_token := 0
 	var map_moves := 0
 	var map_rests := 0
+	var elites := 0
+	var elite_deaths := 0
 	var reached_boss := 0
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(from, from + n):
+		map_rng.seed = seed_i
 		var r := RunState.new(seed_i)
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
@@ -431,17 +468,23 @@ func _init() -> void:
 							if WinPick.is_up(got): picks_up += 1
 							if full: picks_replaced += 1
 					elif c.phase == "reward":
-						if not only.is_empty():
+						if not only.is_empty() and not c.tower_due:
 							_replace_towers(c, only)
 						for o in c.offer: offered[o] = offered.get(o, 0) + 1
 						var lp := _level_pick(c, swaps)
+						if c.tower_due and lp["value"] <= 0.0:
+							c.skip_tower()
+							continue
 						leveled[lp["card"]] = leveled.get(lp["card"], 0) + 1
 						c.choose_reward(lp["card"], lp["target"], lp["second"])
 					else:
-						if c.phase == "won" and not c.is_boss and (c.banked > 0 or not c.win_picked):
+						if c.phase == "won" and not c.is_boss and (c.rewards_left() > 0 or not c.win_picked):
 							r.finish_fight()   # opens the new space, then the rewards
 							continue
 						fights += 1
+						if c.is_elite:
+							elites += 1
+							if c.phase == "lost": elite_deaths += 1
 						turns_total += c.turns
 						levels_total += c.levels_gained
 						dmg_pass += c.dmg_pass
@@ -515,6 +558,7 @@ func _init() -> void:
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f; turns that started with no token: %.0f%%" % [rerolls / f, 100.0 * no_token / maxi(turns_total, 1)])
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])
+	print("elites per run: %.2f; %d fought, %d of those lost" % [float(elites) / n, elites, elite_deaths])
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
 	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))
 	print("deaths by enemy/fight: ", deaths)

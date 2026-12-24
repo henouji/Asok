@@ -295,9 +295,9 @@ func test_lock_two_landings() -> bool:
 
 func test_enemy_hp_scaling() -> bool:
 	t.check(Enemies.max_hp("Slime", 0) == Enemies.DATA["Slime"]["hp"], "base HP")
-	t.check(Enemies.max_hp("Slime", 3) == Enemies.DATA["Slime"]["hp"] + Enemies.DATA["Slime"]["hp"] * 3 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "3 clears, rounded down")
+	t.check(Enemies.max_hp("Slime", 3) == Enemies.DATA["Slime"]["hp"] + Enemies.DATA["Slime"]["hp"] * 3 * Balance.ENEMY_HP_PER_ROW_PCT / 100, "3 clears, rounded down")
 	var w: int = Enemies.DATA["Warden"]["hp"]
-	t.check(Enemies.max_hp("Warden", 5) == w + w * 5 * Balance.ENEMY_HP_PER_CLEAR_PCT / 100, "boss scales")
+	t.check(Enemies.max_hp("Warden", 5) == w + w * 5 * Balance.ENEMY_HP_PER_ROW_PCT / 100, "boss scales")
 	return true
 
 func test_shrine_and_forge() -> bool:

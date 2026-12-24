@@ -44,6 +44,8 @@ var win_picked: bool = false    # the new space for this win has been offered
 var banked: int = 0             # level-ups waiting for their reward
 var levels_gained: int = 0
 var is_boss: bool = false
+var is_elite: bool = false
+var tower_due: bool = false     # the tower for beating an Elite is still to be picked
 var cards_this_turn: Array = [] # card ids drawn during the current turn (for the panel)
 var events: Array = []          # what happened, in order (see the class comment)
 # stats for the bot
@@ -55,12 +57,19 @@ var hazards_at_end: int = 0
 
 var _card_depth: int = 0
 
-func _init(r: RunState, name: String, cleared: int) -> void:
+func _init(r: RunState, name: String, depth: int, elite: bool = false) -> void:
 	run = r
 	enemy_name = name
 	is_boss = name == Enemies.BOSS
-	enemy_max = Enemies.max_hp(name, cleared)
+	is_elite = elite
+	tower_due = elite
+	enemy_max = Enemies.max_hp(name, depth, elite)
 	enemy_hp = enemy_max
+	if elite:
+		for k in Balance.ELITE_TRAPS:
+			var id := _choose_plot()
+			if id >= 0 and not hazards.has(id):
+				hazards[id] = Enemies.new_hazard("spikes")
 	_jump_event()
 	_pick_target()
 	events = []   # the screen builds the fight from the state
@@ -835,13 +844,33 @@ func _end_win_pick(what: String) -> void:
 	phase = "won"
 	log = what
 
-## After a win: start picking the banked rewards. Returns false if there are none.
+## Picks still to come after the win pick: an Elite's tower and the banked levels.
+func rewards_left() -> int:
+	return banked + (1 if tower_due else 0)
+
+## After a win: start picking the rewards, an Elite's tower first. Returns false if there are none.
 func begin_rewards() -> bool:
-	if phase != "won" or banked <= 0:
+	if phase != "won" or rewards_left() == 0:
 		return false
-	phase = "reward"
-	offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+	_next_reward()
 	return true
+
+func _next_reward() -> void:
+	offer = []
+	phase = "won"
+	if tower_due:
+		offer = LevelUp.tower_offer(run.board, run.rng, Balance.ELITE_TOWER_CARDS)
+	elif banked > 0:
+		offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+	if not offer.is_empty():
+		phase = "reward"
+
+## An Elite's tower can be left (it may only replace one you want to keep); a level-up can't.
+func skip_tower() -> void:
+	assert(phase == "reward" and tower_due)
+	tower_due = false
+	log = "Skipped the tower."
+	_next_reward()
 
 ## Pick a reward and a target entry id (a Swap needs `second` too). Returns false if illegal (nothing changes).
 func choose_reward(reward: String, target: int, second: int = -1) -> bool:
@@ -849,13 +878,12 @@ func choose_reward(reward: String, target: int, second: int = -1) -> bool:
 		return false
 	if not LevelUp.apply(reward, run.board, target, run.board.player_id, second):
 		return false
-	banked -= 1
-	log = "%s done." % LevelUp.label(reward)
-	if banked > 0:
-		offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+	if tower_due:
+		tower_due = false
 	else:
-		offer = []
-		phase = "won"
+		banked -= 1
+	log = "%s done." % LevelUp.label(reward)
+	_next_reward()
 	return true
 
 func _say(s: String) -> void:

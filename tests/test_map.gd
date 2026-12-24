@@ -68,6 +68,7 @@ func test_five_stops_then_the_boss() -> bool:
 				r.continue_after_rest()
 			elif r.phase == "fight":
 				r.combat.phase = "won"
+				r.combat.tower_due = false
 				r.finish_fight()
 			n += 1
 			if n > 100:
@@ -85,4 +86,79 @@ func test_trail_follows_the_links() -> bool:
 	t.check(m.trail == m.path, "one row a move: the trail is the stops")
 	for k in range(1, m.trail.size()):
 		t.check(m.nodes[m.trail[k - 1]]["next"].has(m.trail[k]), "each trail step is a link")
+	return true
+
+func test_monsters_are_on_the_map() -> bool:
+	for s in range(1, 40):
+		var m := RunState.new(s).map
+		for r in range(1, m.rows.size() - 1):
+			var seen := {}
+			for id in m.rows[r]:
+				var e: Dictionary = m.nodes[id]
+				if e["type"] == "rest":
+					t.check(e["enemy"] == "" and not e["elite"], "a Rest has no monster")
+					continue
+				t.check(e["enemy"] in Enemies.NORMAL and not seen.has(e["enemy"]), "a different monster on each Fight of a row")
+				t.check(r > 1 or not e["enemy"] in Enemies.NOT_FIRST, "no Brute in the first row")
+				seen[e["enemy"]] = true
+	var r := RunState.new(5)
+	var id: int = r.map_targets()[0]
+	var shown: String = r.map.nodes[id]["enemy"]
+	r.map_move(id)
+	t.check(r.combat.enemy_name == shown, "the monster on the map is the one you fight")
+	return true
+
+func test_elites_have_a_way_around() -> bool:
+	for s in range(1, 200):
+		var m := RunState.new(s).map
+		var n := 0
+		for r in m.rows.size():
+			var here := 0
+			for id in m.rows[r]:
+				if m.nodes[id]["elite"]:
+					here += 1
+					t.check(m.nodes[id]["type"] == "fight", "an Elite is a Fight")
+			t.check(here <= 1 and (here == 0 or r >= Balance.MAP_ELITE_FROM_ROW), "one a row at most, none early")
+			n += here
+		t.check(n >= 1, "seed %d has an Elite" % s)
+		t.check(m.way_around(0), "and a way around")
+	return true
+
+func test_hp_grows_by_row_not_by_wins() -> bool:
+	var hp := []
+	for wins in [0, 4]:
+		var r := RunState.new(2)
+		r.map.pos = r.map.rows[4][0]
+		r.fights_won = wins
+		r._start_fight("Slime")
+		hp.append(r.combat.enemy_max)
+	t.check(hp[0] == hp[1] and hp[0] == Enemies.max_hp("Slime", 3), "row 4 is three rows deep, got %s" % str(hp))
+	return true
+
+func _beaten_elite() -> Combat:
+	var r := RunState.new(7)
+	r.map.pos = r.map.rows[3][0]
+	r._start_fight("Slime", true)
+	r.combat.banked = 1
+	r.combat.phase = "won"
+	r.finish_fight()
+	r.combat.skip_win_pick()
+	r.finish_fight()
+	return r.combat
+
+func test_elite_fight_and_reward() -> bool:
+	var r := RunState.new(7)
+	r._start_fight("Slime", true)
+	t.check(r.combat.enemy_max == Enemies.max_hp("Slime", 0) * Balance.ELITE_HP_PCT / 100, "more HP")
+	t.check(r.combat.hazards.size() == Balance.ELITE_TRAPS, "starts with a trap")
+	var c := _beaten_elite()
+	t.check(c.phase == "reward" and c.offer.size() == Balance.ELITE_TOWER_CARDS, "towers to choose from: %s" % str(c.offer))
+	t.check(c.offer.all(func(o): return LevelUp.TOWERS.has(o)) and c.offer[0] != c.offer[1], "two different towers")
+	var id: int = c.run.board.empty_corner_ids()[0]
+	t.check(c.choose_reward(c.offer[0], id) and c.run.board.entry(c.run.board.index_of(id))["type"] != "empty", "built")
+	t.check(c.phase == "reward" and c.banked == 1 and c.offer.size() == 3, "then the level-up, still to pick")
+	c = _beaten_elite()
+	c.skip_tower()
+	t.check(c.phase == "reward" and c.banked == 1 and not c.tower_due, "a skipped tower leaves the level-up")
+	t.check(c.run.board.empty_corner_ids().size() == 3, "nothing built")
 	return true

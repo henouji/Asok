@@ -18,7 +18,6 @@ var map: MapBoard
 var combat: Combat = null
 var phase: String = "map"
 var message: String = ""
-var bag: Array = []
 var last_enemy: String = ""
 var death_enemy: String = ""
 var death_fight: int = 0
@@ -76,7 +75,7 @@ func map_move(id: int) -> void:
 	assert(phase == "map" and map_targets().has(id))
 	match map.move_to(id):
 		"fight":
-			_start_fight(_next_enemy())
+			_start_fight(map.nodes[id]["enemy"], map.nodes[id]["elite"])
 		"boss":
 			message = "The Warden blocks the way!"
 			_start_fight(Enemies.BOSS)
@@ -86,22 +85,12 @@ func map_move(id: int) -> void:
 			message = "You rest and heal %d HP." % h
 			phase = "rest"
 
-func _next_enemy() -> String:
-	if bag.is_empty():
-		bag = Enemies.NORMAL.duplicate()
-		for i in range(bag.size() - 1, 0, -1):
-			var j := rng.randi_range(0, i)
-			var t = bag[i]
-			bag[i] = bag[j]
-			bag[j] = t
-	return bag.pop_back()
-
-func _start_fight(name: String) -> void:
-	combat = Combat.new(self, name, fights_won)
+func _start_fight(name: String, elite: bool = false) -> void:
+	combat = Combat.new(self, name, map.depth(map.pos), elite)
 	if name == Enemies.BOSS:
 		combat.log = "The Warden blocks the way! Roll the die."
 	else:
-		combat.log = "A %s appears. Roll the die." % name
+		combat.log = "%s %s appears. Roll the die." % ["An Elite" if elite else "A", name]
 	last_enemy = name
 	phase = "fight"
 
@@ -109,7 +98,8 @@ func continue_after_rest() -> void:
 	phase = "map"
 
 ## Call when combat.phase is "won" or "lost". After a won normal fight it first switches the combat
-## to "win_pick" (a new space), then, with banked levels, to "reward"; call again after each.
+## to "win_pick" (a new space), then, with banked levels, to "reward"
+## (an Elite's tower comes first there); call again after each.
 func finish_fight() -> void:
 	var c := combat
 	if c.phase == "win_pick" or c.phase == "reward":

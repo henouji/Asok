@@ -181,7 +181,7 @@ values, and two rules marked * are first guesses that the user has not weighed i
   nothing. Skipping gives nothing.*
 - **Each Fight on the map shows a kind:** Attack 35%, Defend 25%, Charge 15%, Buff 25%. One of the
   three cards is always that kind; the other two are of two different other kinds. The monster
-  itself stays a surprise. On the map a Buff is a gold star, the others are their board icons.
+  is shown too (see the map section). On the map a Buff is a gold star, the others are their board icons.
 - An Attack, Defend or Charge card has a 25% chance to come upgraded (+). Buff cards are Archer,
   Amplifier, Cannon, Field Kitchen and Ballista (Ladder and Barricade join once they are built).
 - **Placing:** on any empty plot. **Two plots always stay empty,*** so enemies keep somewhere to
@@ -190,7 +190,8 @@ values, and two rules marked * are first guesses that the user has not weighed i
 - The two-plot limit holds for level-ups too: with two plots left Demolish can't take a plot.
 - The new space is picked first, then any banked level-ups.
 - Enemy HP went from +10% to +30% per fight won to make up for the stronger ring (+40% with sets, +55% with the
-  new level-ups, +45% with four towers, +40% with seven, +20% with reroll tokens).
+  new level-ups, +45% with four towers, +40% with seven, +20% with reroll tokens;
+  now +20% per map row, see Enemies).
 
 ## Sets: three of a kind on one side
 
@@ -237,12 +238,18 @@ after K clears).
   2, 3, 2, 3, 2 spaces wide. Row 1 is all Fights; from row 2 on, each row has a 45% chance to
   hold one Rest. Some links are left out at random so that not every space forks. Shown as
   "N stops before the boss".
-- Bot (200 runs): 63% wins (the old ring: 64.5%), 0.65 rests per run.
-- Full game: more space types (Fight, Elite, Rest, Shop, Treasure, Event), and 3 acts, each with
+- **You see every monster before you pick a route** (2026-12-24*). The monsters in a row are all different,
+  and the Brute never waits in row 1. Pointing at a space gives the monster's HP and what it pays.
+- **Elites** (2026-12-24*): a tougher monster on a gold slab, with 25% more HP and one trap already built.
+  From row 3 on, each row has a 45% chance of one, there is at least one per map, and there is always a
+  route from the Entrance to the boss that avoids them all. Beating one gives the usual new space, then a
+  choice of **one of two towers**, which you can skip, then any banked level-ups.
+- Bot (2,000 runs): planning the route wins 70.8%, a random route 63.6% (docs/reports/014-report.md).
+- Full game: more space types (Shop, Treasure, Event), and 3 acts, each with
   a new map and harder enemies.
 - **Voxel look** (2026-12-22): the path is laid across a long floating island, Entrance on the
   left and boss on the right, with the fight board's camera and light. Spaces are stone slabs with
-  a coloured top. A Fight shows a dark monster shape (which monster is still a surprise), a Rest
+  a coloured top. A Fight shows its monster in its own colours (an Elite is bigger, on gold), a Rest
   a campfire, and the boss the Warden on a big purple slab. Links are stepping stones: they glow on
   the links you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
   and cleared ones get a little gold flag. The knight hops along the route to the space you click.
@@ -265,7 +272,8 @@ Each enemy repeats its moves in order, and you always see the next one. Their sp
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove
   stops at Start, so you can't earn a level up twice from one crossing.
 - **Lock:** a random space does nothing for 2 turns.
-- Enemy HP goes up 20% for each fight already cleared in the act. The HP in this table is out of date; the
+- Enemy HP goes up 20% for each **map row** after the first, up to +100% for the boss (2026-12-24*; it used to be
+  per fight won, so resting made every later monster weaker). The HP in this table is out of date; the
   current numbers are in `core/enemies.gd` (with reroll tokens: Slime 14, Brute 20, Hexer 16, Shover 18, Warden 48).
 - Full-game ideas: swap two of your spaces, steal Charge, add a curse space to your board for
   good (like a curse card in a deckbuilder).

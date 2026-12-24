@@ -55,7 +55,8 @@ const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
-const ENEMY_HP_PER_CLEAR_PCT := 20
+## Monster HP grows with each row of the map, whatever you stopped at on the way.
+const ENEMY_HP_PER_ROW_PCT := 20
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -111,6 +112,14 @@ const MAP_ROWS := 5
 ## Rests: none before this row; from it on, each row has this chance of holding one Rest.
 const MAP_REST_FROM_ROW := 2
 const MAP_REST_CHANCE_PCT := 45
+## Elites: a tougher monster that gives a tower on top of the usual reward. None before this row; from
+## it on, each row has this chance of one. There is always at least one, and always a way around them.
+const MAP_ELITE_FROM_ROW := 3
+const MAP_ELITE_CHANCE_PCT := 45
+const ELITE_HP_PCT := 125
+## Traps an Elite has already built when the fight starts, and towers to choose from for beating it.
+const ELITE_TRAPS := 1
+const ELITE_TOWER_CARDS := 2
 ## Chance that a link into or out of a row's middle space is left out, so not every space forks.
 const MAP_DROP_LINK_PCT := 35
 const BOT_TURN_CAP := 200

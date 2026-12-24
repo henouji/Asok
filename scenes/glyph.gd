@@ -56,6 +56,8 @@ const ART := {
 	"seed": "<path d='M16 29V15' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M16 17Q4 17 4 6q12 0 12 11zM16 14q0-9 12-9 0 10-12 9z' fill='#3fb35a'" + O + "/>",
 	"crown": "<path d='M4 26L3 9l7 6 6-10 6 10 7-6-1 17z' fill='#f2b724'" + O + "/>",
 	"skull": "<path d='M16 3q12 0 12 11 0 6-5 8v6H9v-6q-5-2-5-8Q4 3 16 3z' fill='#fffdf6'" + O + "/><circle cx='11' cy='14' r='3.200' fill='#3a3550'/><circle cx='21' cy='14' r='3.200' fill='#3a3550'/><path d='M14 28v-4M18 28v-4' stroke='#3a3550' stroke-width='2'/>",
+	"elite": "<path d='M5 27L6 12 2 3l9 5h10l9-5-4 9 1 15z' fill='#d1483a'" + O + "/><path d='M9 15l6 3M23 15l-6 3' stroke='#fff1a8' stroke-width='3.500' stroke-linecap='round'/><path d='M10 24h12' stroke='#3a3550' stroke-width='3' stroke-linecap='round'/>",
+	"tower": "<path d='M5 3h6v4h3V3h5v4h3V3h5v10l-4 3v13H9V16l-4-3z' fill='#c9c2b2'" + O + "/><path d='M13 29v-6q3-4 6 0v6z' fill='#3a3550'/>",
 	"card": "<rect x='7' y='3' width='18' height='26' rx='3.500' fill='#fff1c2'" + O + "/><path d='M16 9l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z' fill='#f2b724'/>",
 	"chest": "<path d='M4 14q0-8 6-8h12q6 0 6 8v13H4z' fill='#b5773c'" + O + "/><path d='M4 15h24' stroke='#3a3550' stroke-width='2.400'/><rect x='13' y='12' width='6' height='8' rx='1' fill='#f2b724'" + O + "/>",
 	"rest": "<path d='M16 3q9 8 7 15-2 5-7 5t-7-5q-1-4 3-7 0 3 2 4 3-5 2-12z' fill='#ff8a2a'" + O + "/><path d='M5 28l22-5M5 23l22 5' stroke='#3a3550' stroke-width='5' stroke-linecap='round'/><path d='M5 28l22-5M5 23l22 5' stroke='#b5773c' stroke-width='2.200' stroke-linecap='round'/>",
@@ -72,7 +74,7 @@ const ART := {
 const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["shield", "Block"],
 	["heart", "HP"], ["keg", "Charge"], ["token", "reroll token"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
-	["turn", "turns"], ["crown", "boss"], ["seed", "seed"],
+	["turn", "turns"], ["crown", "boss"], ["elite", "Elite"], ["tower", "tower"], ["seed", "seed"],
 	["banner", "next space x2"], ["fire", "burning"]]
 
 static var _cache := {}

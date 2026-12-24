@@ -92,6 +92,9 @@ func _route_links(targets: Dictionary) -> Dictionary:
 					links[Vector2i(i, j)] = true
 	return links
 
+func _foe_hp(id: int) -> int:
+	return Enemies.max_hp(run.map.nodes[id]["enemy"], run.map.depth(id), run.map.nodes[id]["elite"])
+
 ## What a Fight offers for winning, e.g. "an Attack space".
 func _promise(id: int) -> String:
 	var k := WinPick.kind_name(run.map.nodes[id]["kind"])
@@ -106,9 +109,12 @@ func _draw() -> void:
 	UI.badge(self, b3.cam.project(b3.tile_top(m.boss_id())) + Vector2(0, 58), "{crown}", Color("#6a3bb0"), UI.PANEL, 18)
 	if b3.hover >= 0:
 		var t: String = m.nodes[b3.hover]["type"]
-		var tip: String = {"fight": "Fight: a monster", "rest": "Rest: heal 30% HP", "boss": "The Warden"}.get(t, "")
+		var e: Dictionary = m.nodes[b3.hover]
+		var tip: String = {"rest": "Rest: heal 30% HP", "boss": "The Warden: %d HP" % _foe_hp(m.boss_id())}.get(t, "")
 		if t == "fight":
-			tip += "  ·  win: " + _promise(b3.hover)
+			tip = "%s%s: %d HP  ·  win: %s" % ["Elite " if e["elite"] else "", e["enemy"], _foe_hp(b3.hover), _promise(b3.hover)]
+			if e["elite"]:
+				tip += " and a tower"
 		if tip != "":
 			UI.badge(self, b3.cam.project(b3.tile_top(b3.hover)) + Vector2(0, 40), tip, UI.TEXT, UI.PANEL, 15)
 	# the run, in one strip: HP, level, fights won, stops left before the boss
@@ -119,5 +125,6 @@ func _draw() -> void:
 	for s in ["{level}%d" % run.level, "{wins}%d" % run.fights_won, "{token}%d" % run.tokens, "{go}%d{crown}" % m.boss_in()]:
 		UI.text(self, s, Vector2(x, STRIP.position.y + 14), 26, UI.TEXT)
 		x += UI.text_w(s, 26) + 22
-	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. The picture beside a monster is a kind of space you can pick for beating it.",
+	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. Monsters get more HP with every row. The picture beside a monster is a kind of space you can pick for beating it.",
+		"A monster on a gold slab is an Elite: %d%% HP and a trap already built, but beating it also gives you a tower." % Balance.ELITE_HP_PCT,
 		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the Warden." % Balance.REST_HEAL_PCT])

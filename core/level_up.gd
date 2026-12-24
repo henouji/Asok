@@ -64,6 +64,14 @@ static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = 
 	out.append(_take_rearrange(moves, rng) if towers.is_empty() else towers[rng.randi_range(0, towers.size() - 1)])
 	return out.filter(func(r): return r != "")
 
+## n different towers to choose from, for beating an Elite.
+static func tower_offer(board: Board, rng: RandomNumberGenerator, n: int) -> Array:
+	var towers: Array = TOWERS.keys().filter(func(r): return usable(r, board))
+	var out: Array = []
+	while out.size() < n and not towers.is_empty():
+		out.append(towers.pop_at(rng.randi_range(0, towers.size() - 1)))
+	return out
+
 ## Draws a card out of `pool` by the weights in Balance.REARRANGE_WEIGHT ("" if the pool is empty).
 static func _take_rearrange(pool: Array, rng: RandomNumberGenerator) -> String:
 	if pool.is_empty():

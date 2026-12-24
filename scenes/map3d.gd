@@ -1,7 +1,7 @@
 class_name Map3D
 extends Node3D
 ## The map in 3D voxels: a long floating island with the path laid across it from the Entrance
-## (left) to the boss (right). Spaces are stone slabs with a coloured top (Fight red, Rest green)
+## (left) to the boss (right). Spaces are stone slabs with a coloured top (Fight red, Elite gold, Rest green)
 ## and what waits there on top (a monster, a campfire, the Warden); links are stepping stones.
 ## Beside each monster stands the icon of the kind of space that Fight promises.
 ## Same camera, light and CPU preview as the fight board (Board3D). It only shows things: the map
@@ -15,11 +15,13 @@ const TILE_H := 4        # cubes from the grass to the top of a slab
 const FIT_RECT := Rect2(24, 80, 1232, 500)
 
 const COL := {
-	"entrance": Color("#f2b724"), "fight": Color("#e0523f"), "rest": Color("#3fb35a"), "boss": Color("#6a3bb0"),
+	"entrance": Color("#f2b724"), "fight": Color("#e0523f"), "rest": Color("#3fb35a"), "boss": Color("#6a3bb0"), "elite": Color("#f2a31c"),
 }
 const BOSS_H := 14.0       # height of the boss on its space, in cubes
 const WARDEN := Color("#5c6b8a")
-const MONSTER := Color("#5a5470")   # a dark shape: which monster it is stays a surprise
+const MONSTER_H := 9.0     # height of a monster on its space, in cubes, and of an Elite
+const ELITE_H := 12.0
+const MONSTER_DEPTH := 11.0   # a long one (the Shover) is drawn smaller, so that it fits
 
 ## The promised kind's icon: the board's own, and a gold star for "any buff space".
 const KIND_ICON := {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}
@@ -172,9 +174,10 @@ func _tile(id: int, st: String) -> void:
 	_path.add_child(n)
 	tiles[id] = n
 	var size := BOSS_TILE if t == "boss" else TILE
-	var g := _slab_grid(size, COL[t], st)
+	var look := "elite" if map.nodes[id]["elite"] else t
+	var g := _slab_grid(size, COL[look], st)
 	var o := Vector3(size / 2.0, 0, size / 2.0)
-	n.add_child(_mesh("mslab|%s|%s" % [t, st], g, o))
+	n.add_child(_mesh("mslab|%s|%s" % [look, st], g, o))
 	if st == "gone":
 		return
 	var top := TILE_H * Vox.UNIT
@@ -184,8 +187,7 @@ func _tile(id: int, st: String) -> void:
 			if st == "done":
 				on = _flag()
 			else:
-				on = _mesh("mmonster", Vox.grid("enemy", MONSTER), Vector3(4.5, 0, 3))
-				on.scale = Vector3.ONE * 0.5
+				on = _monster(map.nodes[id]["enemy"], ELITE_H if map.nodes[id]["elite"] else MONSTER_H)
 				var ic := _kind_icon(map.nodes[id]["kind"])
 				ic.position = Vector3(0, top, 0) + right * 0.36 + toward * 0.16
 				n.add_child(ic)
@@ -208,6 +210,13 @@ func _tile(id: int, st: String) -> void:
 		if t == "fight" and st != "done":
 			on.position -= right * 0.24   # room for the icon
 		n.add_child(on)
+
+func _monster(nm: String, h: float) -> MeshInstance3D:
+	var key := Board3D.enemy_model(nm)
+	var sz := Vox.size_of(key)
+	var m := _mesh("mmonster|" + nm, Vox.grid(key, Board3D.ENEMY_COL[nm]), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
+	m.scale = Vector3.ONE * minf(h / sz.y, h / MONSTER_H * MONSTER_DEPTH / maxf(sz.x, sz.z))
+	return m
 
 func _kind_icon(kind: String) -> MeshInstance3D:
 	var m: MeshInstance3D
