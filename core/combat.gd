@@ -195,13 +195,14 @@ func path_of(from: int, steps: int) -> Dictionary:
 		passed.append(i)
 	return {"passed": passed, "landed": (from + steps) % n, "wall": false}
 
-## HP the player would lose on this move (through Block): {pass, land, total, landed, wall}.
+## HP the player would lose on this move (through Block): {pass, land, total, blocked, landed, wall}.
 ## Does not change anything. Event cards are not predicted.
 func preview(steps: int) -> Dictionary:
 	var b := run.board
 	var p := path_of(b.player_index(), steps)
 	var block := run.block
 	var lost_pass := 0
+	var blocked := 0
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
 		if e["corner"] and b.corner_data(i)["pass"] == "banner_block":
@@ -212,12 +213,14 @@ func preview(steps: int) -> Dictionary:
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
+			blocked += s
 			lost_pass += h["pass"] - s
 	var lost_land := 0
 	var hl = hazards.get(b.id_at(p["landed"]))
 	if hl != null and hl["land"] > 0:
 		lost_land = hl["land"] - mini(block, hl["land"])
-	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land,
+		blocked += hl["land"] - lost_land
+	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land, "blocked": blocked,
 		"landed": p["landed"], "wall": p["wall"], "passed": p["passed"]}
 
 func play(o: Dictionary) -> void:
@@ -324,7 +327,7 @@ func _pass(i: int) -> void:
 func _blocked(lost: Array) -> String:
 	return "" if lost[1] == 0 else " (%d blocked)" % lost[1]
 
-## Land on index i: hazard first (through the move's Block), Block is lost, then the space's
+## Land on index i: hazard first (through the move's Block), half the Block is lost, then the space's
 ## own effect (or the event card). Returns true if it paused for a choice.
 func _land(i: int, allow_event: bool) -> bool:
 	var b := run.board
@@ -354,8 +357,9 @@ func _land(i: int, allow_event: bool) -> bool:
 			dmg_land += lost[0]
 			_say("%s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
 	if run.block > 0:
-		_ev({"t": "block", "n": -run.block, "total": 0, "why": "landed"})
-	run.block = 0
+		var kept := run.block * Balance.BLOCK_KEEP_PCT / 100
+		_ev({"t": "block", "n": kept - run.block, "total": kept, "why": "landed"})
+		run.block = kept
 	if _check_over():
 		return false
 	var pause := false
@@ -483,15 +487,15 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 	match eff:
 		"level_up", "level_up_heal":
 			_level_up(landed)
-		"heal_2":
-			_heal(2)
-			_say("Shrine: heal 2.")
-		"heal_25pct":
-			_heal(run.max_hp * 25 / 100)
+		"shrine_pass":
+			_heal(Balance.SHRINE_PASS_HEAL)
+			_say("Shrine: heal %d." % Balance.SHRINE_PASS_HEAL)
+		"shrine_land":
+			_heal(run.max_hp * Balance.SHRINE_LAND_HEAL_PCT / 100)
 			_say("Shrine: healed.")
-		"charge_1":
-			_add_charge(1)
-			_say("Forge: +1 Charge.")
+		"forge_pass":
+			_add_charge(Balance.FORGE_PASS_CHARGE)
+			_say("Forge: +%d Charge." % Balance.FORGE_PASS_CHARGE)
 		"fire_before":
 			_fire_battery(run.board.battery_guns(i, false), Balance.BATTERY_PASS_DAMAGE)
 		"fire_both":
@@ -523,6 +527,8 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 				_hit(Balance.ROOST_LAND_DAMAGE, "dragon", {"at": i, "id": rid})
 				_say("Dragon: %d damage." % Balance.ROOST_LAND_DAMAGE)
 		"upgrade_pick":
+			_add_charge(Balance.FORGE_LAND_CHARGE)
+			_say("Forge: +%d Charge." % Balance.FORGE_LAND_CHARGE)
 			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
 				offer = ["upgrade"]
@@ -837,6 +843,7 @@ func choose_win_card(card: String, target: int) -> bool:
 
 func skip_win_pick() -> void:
 	assert(phase == "win_pick")
+	run.add_tokens(Balance.SKIP_TOKENS)
 	_end_win_pick("Skipped the new space.")
 
 func _end_win_pick(what: String) -> void:
@@ -898,6 +905,9 @@ func _hurt(n: int, at: int, src: String, landed: bool) -> Array:
 	var lost := run.hurt(n)
 	_ev({"t": "hit_player", "dmg": lost[0], "blocked": lost[1], "hp": run.hp, "block": run.block,
 		"at": at, "src": src, "land": landed})
+	if lost[1] > 0 and run.hp > 0 and enemy_hp > 0 and run.board.has_set("D"):
+		_hit(lost[1], "riposte")
+		_say("Defend set: %d damage back." % lost[1])
 	return lost
 
 func _hit(dmg: int, src: String, more: Dictionary = {}) -> void:

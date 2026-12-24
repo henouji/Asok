@@ -59,6 +59,8 @@ Fights are one-on-one duels. You always see what the enemy will do next (its **i
 So every Charge is a choice: **hit harder, or land exactly where you want.**
 
 - Your spot on the fight board **carries over between fights**.
+- **Half your Block stays** after each landing, rounded down (2026-12-24*; before, all of it was lost and 70% never
+  stopped any damage). Traps on the move and on the landing are soaked first.
 - Charge and Block reset to 0 when a fight ends. HP carries over (it's a roguelike).
 
 ## Corners
@@ -81,11 +83,11 @@ landed on. Ideas for corner pieces:
 
 | Piece | Pass | Land exactly |
 |---|---|---|
-| **Shrine** | heal 2 | heal 25% of max HP |
-| **Forge** | +1 Charge | upgrade a space of your choice |
-| **Battery** | guns on the side before it hit for 2 each | guns on both sides hit for 5 each |
+| **Shrine** | heal 1 | heal 15% of max HP |
+| **Forge** | +1 Charge | +1 Charge, and upgrade a space of your choice |
+| **Battery** | guns on the side before it hit for 2 each | guns on both sides hit for 4 each |
 | **Banner** | +4 Block | the next space you land on works twice |
-| **Wizard Tower** | 2 damage, +2 per Charge you hold | 6 damage, +6 per Charge you hold |
+| **Wizard Tower** | 3 damage, +3 per Charge you hold | 7 damage, +7 per Charge you hold |
 | **Oil Cauldron** | 2 damage | the enemy burns: 4 damage before each of its next 3 moves |
 | **Dragon Roost** | — | 25 damage, once per fight |
 | **Market** | +gold | open the shop |
@@ -99,7 +101,7 @@ the knight started partway along it. Shots use no Charge, and upgrades and set b
 them. Locked guns don't fire.
 
 **Banner** (built 2026-12-24).
-- Its Block covers the rest of that move, since Block is cleared on landing.
+- Its Block covers the rest of that move, and half of what is left stays after the landing.
 - "Twice" runs the space's own effect again. Attack and Cannon deal the same damage both times and
   spend their Charge once. A set bonus is added once.
 - The effect waits for a space that does something. Corners, plots, hazards, Amplifiers, event cards,
@@ -178,7 +180,7 @@ Decided 2026-12-23: the ring should grow into a deck the player built. (The numb
 values, and two rules marked * are first guesses that the user has not weighed in on yet.)
 
 - Winning a normal fight offers **three spaces: take one or skip**. The boss and Rests offer
-  nothing. Skipping gives nothing.*
+  nothing. **Skipping gives a reroll token** (2026-12-24*; it used to give nothing).
 - **Each Fight on the map shows a kind:** Attack 35%, Defend 25%, Charge 15%, Buff 25%. One of the
   three cards is always that kind; the other two are of two different other kinds. The monster
   is shown too (see the map section). On the map a Buff is a gold star, the others are their board icons.
@@ -210,6 +212,10 @@ Chosen by the user 2026-12-23: where you place a space should matter as much as 
 | Defend | +3 Block | Defend, Field Kitchen |
 | Charge | +1 Charge | Charge |
 
+- **A set also works while it stands** (2026-12-24*), so each family asks you to move differently:
+  - **Defend:** damage your Block stops hits the monster too. Walk through traps on purpose.
+  - **Charge:** you can hold 4 Charge instead of 3. Save up for one big shot. A set that breaks takes no Charge away.
+  - Attack has only its landing bonus, since it was already the strongest.
 - The **Amplifier** counts as every family. Landing on it gives the bonus of every set it is part
   of.* A jammed Amplifier doesn't count until the jam ends, and Amplifiers alone make no set.*
 - A Cannon with no Charge still gives the set's 3 damage.* A locked space, or one with the event

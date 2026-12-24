@@ -162,7 +162,7 @@ func test_upgraded_pass_effects() -> bool:
 	t.check(c.run.block == 0, "leftover Block lost after landing")
 	return true
 
-func test_block_lasts_one_move() -> bool:
+func test_half_the_block_survives_a_landing() -> bool:
 	var c := H.fight()
 	H.put(c, 5, "spikes")
 	H.put(c, 9, "spikes")
@@ -171,9 +171,14 @@ func test_block_lasts_one_move() -> bool:
 	t.check(c.run.block == 6, "Block 6 after Defend, enemy move does not clear it")
 	H.go(t, c, 3)   # passes 4, 5 (spikes 2, soaked), lands 6
 	t.check(c.run.hp == P - maxi(0, SP["pass"] - Balance.DEFEND_BLOCK), "pass damage soaked, hp %d" % c.run.hp)
-	t.check(c.run.block == 0, "Block gone after that move")
-	H.go(t, c, 4)   # passes 7, 8, 9 (spikes 2), lands 10
-	t.check(c.run.hp == P - SP["pass"], "no Block on the next move")
+	t.check(c.run.block == (Balance.DEFEND_BLOCK - SP["pass"]) / 2, "half of the rest is left, got %d" % c.run.block)
+	var left := c.run.block
+	H.go(t, c, 4)   # passes 7, 8, 9 (spikes), lands 10
+	t.check(c.run.hp == P - (SP["pass"] - left), "and it soaks on the next move, hp %d" % c.run.hp)
+	c = H.fight()
+	c.run.block = 5
+	H.go(t, c, 2)
+	t.check(c.run.block == 2, "rounded down, got %d" % c.run.block)
 	return true
 
 func test_level_up_banked() -> bool:
@@ -306,12 +311,12 @@ func test_shrine_and_forge() -> bool:
 	b.build_tower(b.id_at(6), "shrine")
 	c.run.hp = 20
 	H.at(c, 4)
-	H.go(t, c, 4)   # passes 5, Shrine (heal 2), 7; lands 8 (Defend)
-	t.check(c.run.hp == 22, "shrine pass healed 2 (hp %d)" % c.run.hp)
+	H.go(t, c, 4)   # passes 5, Shrine, 7; lands 8 (Defend)
+	t.check(c.run.hp == 20 + Balance.SHRINE_PASS_HEAL, "shrine pass healed (hp %d)" % c.run.hp)
 	c.run.hp = 10
 	H.at(c, 3)
 	H.go(t, c, 3)
-	t.check(c.run.hp == 10 + P * 25 / 100, "shrine land heal 25%%, got %d" % c.run.hp)
+	t.check(c.run.hp == 10 + P * Balance.SHRINE_LAND_HEAL_PCT / 100, "shrine land heals a share, got %d" % c.run.hp)
 	c = H.fight()
 	b = c.run.board
 	b.build_tower(b.id_at(6), "forge")
@@ -320,6 +325,7 @@ func test_shrine_and_forge() -> bool:
 	t.check(c.run.charge == 1, "forge pass +1 charge")
 	H.at(c, 3)
 	H.go(t, c, 3)
+	t.check(c.run.charge == 1 + Balance.FORGE_LAND_CHARGE, "forge land gives Charge too, got %d" % c.run.charge)
 	t.check(c.phase == "forge", "forge land waits for a pick, phase %s" % c.phase)
 	var tid: int = LevelUp.targets("upgrade", b)[0]
 	t.check(c.choose_forge(tid), "forge pick")

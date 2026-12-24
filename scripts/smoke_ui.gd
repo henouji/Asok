@@ -58,9 +58,9 @@ func _run() -> void:
 						if not drew and c.phase not in ["won", "lost", "forge"]:
 							ghost_checks += 1
 							# the enemy acts after the move but never changes HP or Charge
-							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens:
+							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens or g["block"] != r.block:
 								ghost_bad += 1
-								printerr("ghost %s, real hp %d/%d charge %d tokens %d" % [g, r.hp, r.max_hp, r.charge, r.tokens])
+								printerr("ghost %s, real hp %d/%d charge %d tokens %d block %d" % [g, r.hp, r.max_hp, r.charge, r.tokens, r.block])
 						main.refresh()
 					elif c.phase == "win_pick":
 						wins += 1

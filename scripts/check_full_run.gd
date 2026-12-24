@@ -7,9 +7,10 @@ extends SceneTree
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
-## --map random (see map_policy).
+## --map random (see map_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
+var likes := {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}
 
 ## --towers: the offer's Tower card becomes one of `only` that can be built, or goes if there is none.
 func _replace_towers(c: Combat, only: Array) -> void:
@@ -58,6 +59,8 @@ func _score(c: Combat, o: Dictionary) -> float:
 	var s := 0.0
 	# damage this move would take: weigh it more when HP is low
 	s -= p["total"] * (1.5 if hp_frac > 0.5 else 3.0)
+	if p["blocked"] > 0 and b.has_set("D"):   # it hits back
+		s += p["blocked"]
 	if p["total"] >= r.hp:
 		s -= 1000.0
 	var h = c.hazards.get(id)
@@ -72,7 +75,7 @@ func _score(c: Combat, o: Dictionary) -> float:
 		match e["type"]:
 			"start": s += 12.0 if hp_frac < 0.6 else 7.0
 			"shrine": s += 10.0 if hp_frac < 0.7 else 2.0
-			"forge": s += 6.0
+			"forge": s += 6.0 + 2.0 * (mini(b.charge_cap(), ch + Balance.FORGE_LAND_CHARGE) - ch)
 			"empty": s -= 1.0
 			"battery":
 				var bd := _battery_damage(c, li, true)
@@ -120,7 +123,7 @@ func _score(c: Combat, o: Dictionary) -> float:
 				s += 0.5
 	if e["type"] in ["A", "K", "C"] and _wizard_ahead(b, li):   # keep the Charge for the Wizard Tower
 		if e["type"] == "C":
-			s += WIZARD_HOLD * (mini(Balance.CHARGE_CAP, ch + 1) - ch)
+			s += WIZARD_HOLD * (mini(b.charge_cap(), ch + 1) - ch)
 		elif s < 100.0:
 			s -= WIZARD_HOLD * ch
 	for i in p["passed"]:
@@ -231,7 +234,7 @@ func _ring_value(b: Board) -> float:
 
 ## How much a space type is worth to this bot.
 func _space_value(t: String, up: bool) -> float:
-	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}[t]
+	var v: float = likes[t]
 	return v + (2.0 if up else 0.0)
 
 ## How much the bot likes completing (or losing) a set of each family.
@@ -377,6 +380,9 @@ func _init() -> void:
 			reroll_min[k + 1] = float(m[k])
 	if "--map" in args:
 		map_policy = args[args.find("--map") + 1]
+	if "--likes" in args:
+		for kv in args[args.find("--likes") + 1].split(","):
+			likes[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
 	if "--worth" in args:   # e.g. --worth shrine=0,forge=8
 		for kv in args[args.find("--worth") + 1].split(","):
 			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))

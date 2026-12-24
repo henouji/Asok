@@ -172,3 +172,13 @@ func test_same_seed_same_kinds_and_offers() -> bool:
 		seen[sig.call(s)] = true
 	t.check(seen.size() > 1, "seeds differ")
 	return true
+
+func test_skipping_pays_a_token() -> bool:
+	var r := RunState.new(3)
+	r.tokens = 1
+	r._start_fight("Slime")
+	r.combat.phase = "won"
+	r.finish_fight()
+	r.combat.skip_win_pick()
+	t.check(r.tokens == 1 + Balance.SKIP_TOKENS, "one more token, got %d" % r.tokens)
+	return true

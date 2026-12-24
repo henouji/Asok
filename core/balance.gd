@@ -12,6 +12,8 @@ const ATTACK_BASE := 7
 const ATTACK_PER_CHARGE := 5
 const ATTACK_UP_BASE := 10
 const DEFEND_BLOCK := 6
+## Share of your Block that is still there after a landing.
+const BLOCK_KEEP_PCT := 50
 const DEFEND_UP_BLOCK := 10
 const CHARGE_GAIN := 1
 const CHARGE_UP_GAIN := 2
@@ -74,17 +76,24 @@ const SET_SIZE := 3
 const SET_ATTACK_DAMAGE := 3
 const SET_DEFEND_BLOCK := 3
 const SET_CHARGE_GAIN := 1
+## A set also works while it stands: with a Defend set, damage your Block stops hits the monster as
+## well, and with a Charge set you can hold this much more Charge.
+const SET_CHARGE_CAP := 1
 
 ## Towers (corner pieces built by level-ups).
+const SHRINE_PASS_HEAL := 1
+const SHRINE_LAND_HEAL_PCT := 15
+const FORGE_PASS_CHARGE := 1
+const FORGE_LAND_CHARGE := 1
 ## Battery: damage per gun, on the side before it when passed, on both sides when landed on.
 const BATTERY_PASS_DAMAGE := 2
-const BATTERY_LAND_DAMAGE := 5
+const BATTERY_LAND_DAMAGE := 4
 ## Banner: Block when passed, and this many spaces make a set on the sides next to it.
 const BANNER_PASS_BLOCK := 4
 const BANNER_SET_SIZE := 2
 ## Wizard: damage, and as much again for each Charge you hold; none of it is spent.
-const WIZARD_PASS_DAMAGE := 2
-const WIZARD_LAND_DAMAGE := 6
+const WIZARD_PASS_DAMAGE := 3
+const WIZARD_LAND_DAMAGE := 7
 ## Cauldron: damage when passed. Landing sets the enemy on fire: BURN_DAMAGE before each of its next
 ## BURN_TURNS moves.
 const CAULDRON_PASS_DAMAGE := 2
@@ -98,6 +107,8 @@ const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
 
 ## The pick after a won normal fight (see WinPick).
 const WIN_CARDS := 3
+## Reroll tokens for skipping it.
+const SKIP_TOKENS := 1
 ## Chance that an Attack, Defend or Charge card comes upgraded (+).
 const WIN_UPGRADED_PCT := 25
 ## The kind of space a Fight on the map promises: A Attack, D Defend, C Charge, B a buff. Sums to 100.

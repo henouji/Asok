@@ -40,7 +40,7 @@ func heal(n: int) -> int:
 	return hp - before
 
 func add_charge(n: int) -> void:
-	charge = mini(Balance.CHARGE_CAP, charge + n)
+	charge = maxi(charge, mini(board.charge_cap(), charge + n))   # a lost Charge set takes none away
 
 func add_tokens(n: int) -> void:
 	tokens = mini(Balance.TOKEN_CAP, tokens + n)
