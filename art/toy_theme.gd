@@ -30,6 +30,9 @@ static func make() -> Theme:
 	t.set_stylebox("pressed", "CheckBox", _box(UI.PANEL))
 	t.set_stylebox("hover_pressed", "CheckBox", _box(Color("#fffdf6")))
 	t.set_stylebox("focus", "CheckBox", StyleBoxEmpty.new())
+	t.set_stylebox("panel", "TooltipPanel", _box(UI.PANEL))
+	t.set_color("font_color", "TooltipLabel", UI.TEXT)
+	t.set_font_size("font_size", "TooltipLabel", 17)
 	return t
 
 ## A chunky rounded box. sink = shadow height (smaller when pressed).

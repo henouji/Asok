@@ -12,7 +12,7 @@ const DZ := 1.9          # world units between lanes, towards the camera
 const TILE := 10         # cubes across a space (1.25 world units)
 const BOSS_TILE := 14
 const TILE_H := 4        # cubes from the grass to the top of a slab
-const FIT_RECT := Rect2(24, 64, 1232, 360)
+const FIT_RECT := Rect2(24, 80, 1232, 500)
 
 const COL := {
 	"entrance": Color("#f2b724"), "fight": Color("#e0523f"), "rest": Color("#3fb35a"), "boss": Color("#6a3bb0"),

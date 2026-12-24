@@ -253,6 +253,11 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
     impact.
 - **UI: chunky toy.** Rounded, thick panels, a bold rounded font and bright colours, laid over
   the 3D board.
+- **Glyphs, not words, during play** (user, 2026-12-24: "why are there a lot of text? cant they just be
+  glyphs?", above all the bubbles). Tags, floating messages, the enemy's next move, card effects and the
+  map strip use small pictures and numbers. The words show when you point at something, and the "?" at
+  the bottom left has the current step, the last turn's log and a key. Only names (cards, monsters) and
+  the short headings stay as words. The set is in `scenes/glyph.gd`; write `{land}10` in any text to use it.
 - **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
   Enemies and the map come later.
 - **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,

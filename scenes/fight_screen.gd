@@ -17,7 +17,9 @@ var playing := false
 var speed := 1.0
 var hover := -1
 var shown := {}                 # what the HUD shows (follows the events during playback)
-var shown_intent := ""
+var shown_intent := ""           # in glyphs
+var shown_intent_words := ""
+var intent_rect := Rect2()
 var shown_target := -1
 var cards_shown: Array = []
 var floaters: Array = []
@@ -44,8 +46,7 @@ var rolling: Array = []         # kegs rolling into a cannon: {k: slot, i: board
 static var instant := false
 
 ## The top strip (PLATE) holds two plates: the hero's on the left and the enemy's on the right.
-## The log strip sits just under it, and the Roll button is at the bottom middle, with the hint
-## at the bottom left.
+
 const PLATE := Rect2(16, 12, 1248, 94)
 const HERO := Rect2(16, 12, 720, 94)
 const FOE := Rect2(752, 12, 512, 94)
@@ -58,8 +59,6 @@ const KEG_X := 216.0            # centre of the first keg slot (row 2 of the pla
 const KEG_Y := 84.0
 const KEG_STEP := 40.0
 const LOG_TOP := 116.0
-const LOG_W := 880.0
-const HINT_Y := 668.0
 ## The right side stays clear for the board; reward cards and event cards come in over it.
 const CARDS := Rect2(994, 160, 270, 330)
 const EVENTS := Rect2(994, 150, 270, 0)
@@ -132,7 +131,8 @@ func _snap_shown() -> void:
 	bar_trail["enemy"] = float(maxi(c.enemy_hp, 0)) / c.enemy_max
 	if instant:
 		blk_anim = float(run.block)
-	shown_intent = c.intent_text()
+	shown_intent = c.intent_glyphs()
+	shown_intent_words = c.intent_text()
 	shown_target = c.target_id
 	cards_shown = c.cards_this_turn.duplicate()
 
@@ -150,19 +150,23 @@ func _rebuild_buttons() -> void:
 		return
 	match c.phase:
 		"roll":
-			var rb := UI.button(self, "Roll", ROLL, _on_roll)
-			rb.add_theme_font_size_override("font_size", 30)
+			var rb := UI.button(self, "{die}", ROLL, _on_roll, "Roll")
+			rb.add_theme_font_size_override("font_size", 42)
 			dyn.append(rb)
 		"pick":
 			if c.can_reroll():
-				var rr := UI.button(self, "Reroll", ROLL, _on_reroll)
-				rr.add_theme_font_size_override("font_size", 28)
+				var rr := UI.button(self, "{die}{reroll}", ROLL, _on_reroll, "Reroll")
+				rr.add_theme_font_size_override("font_size", 36)
 				dyn.append(rr)
 		"won", "lost":
-			var lab := "Continue"
+			var lab := "{go}"
+			var tip := "Continue"
 			if c.phase == "won" and not c.is_boss:
-				lab = "Rewards (%d)" % (c.banked + 1)   # the new space, then the banked levels
-			dyn.append(UI.button(self, lab, ROLL, _on_continue))
+				lab = "{chest}%d" % (c.banked + 1)   # the new space, then the banked levels
+				tip = "Rewards"
+			var cb := UI.button(self, lab, ROLL, _on_continue, tip)
+			cb.add_theme_font_size_override("font_size", 34)
+			dyn.append(cb)
 		"win_pick", "reward":
 			if c.phase == "win_pick":
 				dyn.append(UI.button(self, "Skip", SKIP, _on_skip))
@@ -246,6 +250,34 @@ func _card_text(r: String) -> String:
 		"demolish": return "Remove a space or plot."
 		"corner_shrine": return "Heals when passed / landed."
 		"corner_forge": return "+Charge pass, upgrade land."
+	return ""
+
+## What card r does, in glyphs ("" = the card shows its words instead).
+func _card_glyphs(r: String) -> String:
+	if _is_win_card(r):
+		var up := WinPick.is_up(r)
+		match WinPick.type_of(r):
+			"A":
+				return "{land}%d{hit} +%d/{keg}" % [Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE, Balance.ATTACK_PER_CHARGE] \
+					+ (" {pass}%d{hit}" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
+			"D":
+				return "{land}%d{shield}" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
+					+ ("  {pass}%d{shield}" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
+			"C":
+				return "{land}%d{keg}" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
+					+ ("  {pass}%d{keg}" % Balance.CHARGE_UP_PASS_GAIN if up else "")
+			"R": return "{land}%d{hit}  {pass}%d{hit}" % [Balance.ARCHER_LAND_DAMAGE, Balance.ARCHER_PASS_DAMAGE]
+			"X": return "{plus}{space}{plus}"
+			"K": return "{land}%d{hit}/{keg}" % Balance.CANNON_PER_CHARGE
+			"H": return "{land}%d{heart}  {pass}%d{heart}" % [Balance.KITCHEN_LAND_HEAL, Balance.KITCHEN_PASS_HEAL]
+	if r.begins_with("fill_"):
+		return _card_glyphs(r.trim_prefix("fill_"))
+	match r:
+		"upgrade": return "{space}{go}{plus}"
+		"expand": return "+1{plot}"
+		"demolish": return "-1{space}"
+		"corner_shrine": return "{land}25%{heart}  {pass}2{heart}"
+		"corner_forge": return "{land}{plus}  {pass}1{keg}"
 	return ""
 
 func _on_roll() -> void:
@@ -401,6 +433,9 @@ func _gui_input(ev: InputEvent) -> void:
 		return
 	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
 		return
+	mouse = ev.position   # a tap has no hover before it
+	if UI.HELP.has_point(mouse):
+		return
 	if playing:
 		speed = 4.0
 		return
@@ -496,7 +531,8 @@ func _apply(e: Dictionary) -> void:
 			shown["max_hp"] = e["max_hp"]
 			shown["hp"] = e["hp"]
 		"intent":
-			shown_intent = e["text"]
+			shown_intent = e["glyphs"]
+			shown_intent_words = e["text"]
 			shown_target = e["target"]
 		"card":
 			cards_shown.append(e["card"])
@@ -555,7 +591,7 @@ func _play_one(e: Dictionary) -> void:
 			b3.show_dice([])
 		"double_step":
 			b3.show_dice(e["dice"])
-			_float_at(b3.knight_head(), "Double Step!", UI.GOLD_INK, 22)
+			_float_at(b3.knight_head(), "{die}{die}", UI.GOLD_INK, 26)
 			await _wait(0.4)
 		"step":
 			var i := _idx(e)
@@ -611,30 +647,30 @@ func _play_one(e: Dictionary) -> void:
 				bar_shake["you"] = 1.0
 				_float_at(b3.knight_head(), "-%d" % e["dmg"], UI.HURT, 50 if land else 36, true)
 			if e["blocked"] > 0:
-				_float_at(b3.knight_head() + Vector3(0, 0.35, 0), "%d blocked" % e["blocked"], UI.BLOCK_INK, 20)
+				_float_at(b3.knight_head() + Vector3(0, 0.35, 0), "-%d{shield}" % e["blocked"], UI.BLOCK_INK, 24)
 			await _wait(0.4 if land else 0.24)
 		"set":
-			var names: Array = e["families"].map(func(f): return SET_NAME[f])
-			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), " + ".join(names) + " set!", UI.GOLD_INK, 26)
+			var names: Array = e["families"].map(func(f): return SET_GLYPH[f])
+			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{set}" + "".join(names), UI.GOLD_INK, 28)
 			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [UI.GOLD, BoardLayout.space_colour(e["families"][0])], 8, 1.3)
 			await _wait(0.2)
 		"heal":
-			_float_at(b3.knight_head(), "+%d HP" % e["n"], UI.GOOD_INK, 26)
+			_float_at(b3.knight_head(), "+%d{heart}" % e["n"], UI.GOOD_INK, 26)
 			await _wait(0.2)
 		"block":
 			if e["n"] > 0:
-				_float_at(b3.knight_head(), "+%d Block" % e["n"], UI.BLOCK_INK, 26)
+				_float_at(b3.knight_head(), "+%d{shield}" % e["n"], UI.BLOCK_INK, 26)
 				await _wait(0.2)
 		"charge":
 			if e.get("why", "") != "attack":
-				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), ("+%d Charge" if e["n"] > 0 else "%d Charge") % e["n"], UI.CHARGE_INK, 22)
+				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), ("+%d{keg}" if e["n"] > 0 else "%d{keg}") % e["n"], UI.CHARGE_INK, 22)
 				await _wait(0.15)
 		"level_banked":
 			b3.wave_flag()
-			_float_at(b3.knight_head() + Vector3(0, 0.3, 0), "+1 level", UI.GOLD_INK, 30)
+			_float_at(b3.knight_head() + Vector3(0, 0.3, 0), "+1{star}", UI.GOLD_INK, 30)
 			await _wait(0.45)
 		"wall_stop":
-			_float_at(b3.hazard_top(e["id"]), "Wall: stop!", UI.TEXT, 24)
+			_float_at(b3.hazard_top(e["id"]), "{stop}", UI.TEXT, 30)
 			b3.shake(4.0)
 			await _wait(0.25)
 		"wall_break":
@@ -642,10 +678,10 @@ func _play_one(e: Dictionary) -> void:
 			b3.shake(6.0)
 			await _wait(0.3)
 		"rot":
-			_float_at(b3.knight_head(), "Rot: Charge lost", UI.CHARGE_INK, 22)
+			_float_at(b3.knight_head(), "{rot}{nokeg}", UI.CHARGE_INK, 26)
 			await _wait(0.3)
 		"ooze":
-			_float_at(b3.knight_head(), "Ooze: no nudge", UI.NUDGE_INK, 22)
+			_float_at(b3.knight_head(), "{ooze}{nonudge}", UI.NUDGE_INK, 26)
 			await _wait(0.3)
 		"enemy":
 			if e.get("frenzy", false):
@@ -654,14 +690,14 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.28)
 		"windup":
 			b3.windup_enemy(true, s)
-			_float_at(b3.enemy_head(), "Wind-up!", UI.TEXT, 26)
+			_float_at(b3.enemy_head(), "{dots}", UI.TEXT, 30)
 			await _wait(0.45)
 		"build":
 			b3.windup_enemy(false, s)
 			b3.fly_cubes(e["id"], s)
 			await _wait(0.42)
 			b3.add_hazard(e["id"], e["hazard"], 0, true, speed)
-			b3.hz[e["id"]]["label"] = Enemies.hazard_label({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
+			b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			b3.shake(3.0)
 			await _wait(0.4)
 		"strengthen":
@@ -670,15 +706,15 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.42)
 			b3.strengthen_hazard(e["id"], b3._level_of({"kind": e["hazard"], "land": e["land"]}), speed)
 			if b3.hz.has(e["id"]):
-				b3.hz[e["id"]]["label"] = Enemies.hazard_label({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
-			_float_at(b3.hazard_top(e["id"]), "Stronger!", UI.HURT_INK, 22)
+				b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
+			_float_at(b3.hazard_top(e["id"]), "{%s}+" % e["hazard"], UI.HURT_INK, 26)
 			await _wait(0.4)
 		"build_fail", "lock_fizzle":
-			_float_at(b3.enemy_head(), "Nothing to do", UI.DIM, 22)
+			_float_at(b3.enemy_head(), "{no}", UI.DIM, 26)
 			await _wait(0.3)
 		"shove":
 			b3.windup_enemy(false, s)
-			_float_at(b3.knight_head(), "Shoved!", UI.HURT_INK, 26)
+			_float_at(b3.knight_head(), "{shove}", UI.HURT_INK, 32)
 			b3.shake(4.0)
 			await _wait(0.2)
 		"lock":
@@ -689,11 +725,11 @@ func _play_one(e: Dictionary) -> void:
 		"jam":
 			b3.windup_enemy(false, s)
 			b3.set_board(run.board, true)
-			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "Jammed!", UI.HURT_INK, 26)
+			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{nobolt}", UI.HURT_INK, 30)
 			await _wait(0.35)
 		"unjam":
 			b3.set_board(run.board, true)
-			_float_at(b3.space_top(run.board.index_of(e["id"])) + Vector3(0, 0.6, 0), "Powered!", UI.GOLD_INK, 22)
+			_float_at(b3.space_top(run.board.index_of(e["id"])) + Vector3(0, 0.6, 0), "{bolt}", UI.GOLD_INK, 28)
 		"event_move":
 			b3.set_banner(e["id"], true, s)
 			await _wait(0.3)
@@ -729,7 +765,7 @@ func _play_pass(e: Dictionary) -> void:
 		"spikes", "big_spikes":
 			b3.jab_hazard(e["id"], speed)
 		"attack_up":
-			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "Attack+", UI.HURT_INK, 20)
+			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{hit}", UI.HURT_INK, 24)
 			_cannon_at = _idx(e)
 		"defend_up":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [UI.COL_D, Color.WHITE], 6, 1.2)
@@ -759,13 +795,13 @@ func _play_land(e: Dictionary) -> void:
 			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [col, Color.WHITE], 8, 1.3)
 			await _wait(0.1)
 		"empty", "P":
-			_float_at(b3.knight_head(), "nothing here", UI.DIM, 20)
+			_float_at(b3.knight_head(), "{plot}", UI.DIM, 24)
 			await _wait(0.2)
 		"locked":
-			_float_at(b3.knight_head(), "Locked!", UI.DIM, 22)
+			_float_at(b3.knight_head(), "{lock}", UI.DIM, 28)
 			await _wait(0.25)
 		"event":
-			_float_at(b3.knight_head() + Vector3(0, 0.2, 0), "Event card!", UI.GOLD_INK, 26)
+			_float_at(b3.knight_head() + Vector3(0, 0.2, 0), "{card}", UI.GOLD_INK, 32)
 			b3.wave_flag()
 			await _wait(0.2)
 		_:
@@ -845,25 +881,17 @@ func _draw() -> void:
 	_draw_hover_name(cam)
 	_draw_floaters(cam)
 	_draw_cards()
-	_draw_hint()
 	_draw_status()
-	_draw_log()
 	_draw_plate()
 	_draw_foe_plate(b3.enemy_colour())
 	_draw_roll_slot()
 	_draw_rolling(cam)
+	_draw_tip()
+	_draw_help()
 	if flash > 0.0:
 		var col := Color(0.85, 0.1, 0.1, 0.45 * flash)
 		for r in [Rect2(0, 0, 1280, 18), Rect2(0, 702, 1280, 18), Rect2(0, 18, 18, 684), Rect2(1262, 18, 18, 684)]:
 			Pnt.rect(self, r, col)
-
-func _hz_numbers(h: Dictionary) -> String:
-	var nums := Enemies.hazard_numbers(h)
-	match h["kind"]:
-		"wall": return "Wall: stop" if nums == "" else "Wall  " + nums
-		"ooze": return "Ooze: no nudge" if nums == "" else "Ooze  " + nums
-		"rot": return "Rot  " + nums if nums != "" else "Rot"
-	return nums
 
 func _draw_board_tags(cam: IsoCam) -> void:
 	# what an Attack / Defend / Charge space does, on a small tag on the courtyard side of the wall:
@@ -882,31 +910,31 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		match e["type"]:
 			"A":
 				var dmg: int = (Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch
-				txt = "%d dmg" % dmg + ("  pass %d" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
+				txt = "%d{hit}" % dmg + ("  {pass}%d" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
 				ink = UI.HURT_INK
 			"D":
-				txt = "+%d Block" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
-					+ ("  pass +%d" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
+				txt = "+%d{shield}" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
+					+ ("  {pass}%d" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
 				ink = UI.BLOCK_INK
 			"C":
-				txt = "+%d Charge" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
-					+ ("  pass +%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
+				txt = "+%d{keg}" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
+					+ ("  {pass}%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
 				ink = UI.CHARGE_INK
 			"R":
-				txt = "pass %d  land %d" % [Balance.ARCHER_PASS_DAMAGE, Balance.ARCHER_LAND_DAMAGE]
+				txt = "%d{hit}  {pass}%d" % [Balance.ARCHER_LAND_DAMAGE, Balance.ARCHER_PASS_DAMAGE]
 				ink = UI.GOOD_INK
 			"K":
-				txt = "%d dmg" % (Balance.CANNON_PER_CHARGE * ch) if ch > 0 else "needs Charge"
+				txt = "%d{hit}" % (Balance.CANNON_PER_CHARGE * ch) if ch > 0 else "{nokeg}"
 				ink = UI.HURT_INK
 			"H":
-				txt = "pass +%d  land +%d" % [Balance.KITCHEN_PASS_HEAL, Balance.KITCHEN_LAND_HEAL]
+				txt = "+%d{heart}  {pass}%d" % [Balance.KITCHEN_LAND_HEAL, Balance.KITCHEN_PASS_HEAL]
 				ink = UI.GOOD_INK
 			"X":
-				txt = "jammed" if run.board.jam.has(e["id"]) else "powers neighbours"
+				txt = "{nobolt}" if run.board.jam.has(e["id"]) else "{plus}{space}{plus}"
 				ink = UI.HURT_INK if run.board.jam.has(e["id"]) else UI.GOLD_INK
-		var bonus := _set_text(i)
+		var bonus := _set_glyphs(i)
 		if bonus != "":
-			txt += "  set " + bonus
+			txt += "  {set}" + bonus
 		if c.lock.has(e["id"]):   # landing there does nothing
 			continue
 		_court_badge(cam, i, land.has(i), txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
@@ -914,7 +942,7 @@ func _draw_board_tags(cam: IsoCam) -> void:
 	for id in b3.locks:
 		var i := run.board.index_of(id)
 		if i >= 0 and c.lock.has(id):
-			_court_badge(cam, i, land.has(i), "Locked %d" % c.lock[id], UI.DIM, UI.PANEL)
+			_court_badge(cam, i, land.has(i), "{lock}%d" % c.lock[id], UI.DIM, UI.PANEL)
 	# hazard numbers (pass / land damage) on a small tag outside the wall. A space the dice can
 	# land on has its own label there, with the HP the whole move costs.
 	for id in b3.hz:
@@ -923,13 +951,13 @@ func _draw_board_tags(cam: IsoCam) -> void:
 			continue
 		var txt := ""
 		if not playing and c.hazards.has(id):
-			txt = _hz_numbers(c.hazards[id])
+			txt = Enemies.hazard_glyphs(c.hazards[id])
 		elif b3.hz[id].has("label"):
 			txt = b3.hz[id]["label"]
 		elif c.hazards.has(id):
-			txt = _hz_numbers(c.hazards[id])
+			txt = Enemies.hazard_glyphs(c.hazards[id])
 		if txt != "":
-			_wall_badge(cam, i, i, true, txt, UI.HURT_INK, UI.PANEL, 14)
+			_wall_badge(cam, i, i, true, txt, UI.HURT_INK, UI.PANEL, 16)
 
 ## The name of the space under the mouse, over everything else on the board.
 func _draw_hover_name(cam: IsoCam) -> void:
@@ -939,7 +967,7 @@ func _draw_hover_name(cam: IsoCam) -> void:
 		if txt != "":
 			UI.badge(self, cam.project(b3.space_top(hover) + Vector3(0, 0.9 if e["corner"] else 0.35, 0)), txt, UI.TEXT, Color("#fffdf6"), 16)
 
-const SET_NAME := {"A": "Attack", "D": "Defend", "C": "Charge"}
+const SET_GLYPH := {"A": "{hit}", "D": "{shield}", "C": "{keg}"}
 
 ## The bonus for landing on space i as part of a set, e.g. "+3 dmg" ("" if it is in none).
 func _set_text(i: int) -> String:
@@ -951,6 +979,13 @@ func _set_text(i: int) -> String:
 			"C": out.append("+%d Charge" % Balance.SET_CHARGE_GAIN)
 	return " ".join(out)
 
+## The same in glyphs, for the tags on the board.
+func _set_glyphs(i: int) -> String:
+	var out := ""
+	for f in run.board.sets_at(i):
+		out += "+%d%s" % [{"A": Balance.SET_ATTACK_DAMAGE, "D": Balance.SET_DEFEND_BLOCK, "C": Balance.SET_CHARGE_GAIN}[f], SET_GLYPH[f]]
+	return out
+
 ## While a card is picked or under the mouse: where it would complete a set, or break one. Places
 ## next to each other that say the same share one tag, outside the wall, so the tags cover neither
 ## the places nor each other.
@@ -960,17 +995,17 @@ func _draw_set_tags(cam: IsoCam) -> void:
 		return
 	for tag in _set_tag_runs(r):
 		_wall_badge(cam, tag["from"], tag["to"], true, tag["txt"], UI.GOLD_INK if tag["gain"] else UI.HURT_INK,
-			Color("#fff1c2") if tag["gain"] else UI.PANEL, 15 if tag["gain"] else 14)
+			Color("#fff1c2") if tag["gain"] else UI.PANEL, 17)
 
 ## A small badge on the courtyard side of space i. With no room there, the space's target label says
 ## it too (see _no_room), or the badge goes outside the wall if the space has no such label.
 func _court_badge(cam: IsoCam, i: int, has_label: bool, txt: String, ink: Color, fill: Color) -> void:
-	if _wall_badge(cam, i, i, false, txt, ink, fill, 13):
+	if _wall_badge(cam, i, i, false, txt, ink, fill, 16):
 		return
 	if has_label:
 		_no_room[i] = txt
 	else:
-		_wall_badge(cam, i, i, true, txt, ink, fill, 13)
+		_wall_badge(cam, i, i, true, txt, ink, fill, 16)
 
 ## A badge beside the wall at spaces from..to (one side), so it does not cover the spaces: outside
 ## the wall, or on the courtyard side. Its near corner touches the edge of the wall. Draws nothing and
@@ -1002,9 +1037,9 @@ func _set_tag_runs(r: String) -> Array:
 		var ch := _card_set_change(r, id)
 		var tags: Array = []
 		for f in ch["gained"]:
-			tags.append([SET_NAME[f] + " set", true])
+			tags.append(["{set}" + SET_GLYPH[f], true])
 		for f in ch["lost"]:
-			tags.append(["breaks %s set" % SET_NAME[f], false])
+			tags.append(["{noset}" + SET_GLYPH[f], false])
 		at[run.board.index_of(id)] = tags
 	var out: Array = []
 	var open := {}   # txt -> its run that ended on the space before
@@ -1064,11 +1099,12 @@ func _plain_name(i: int) -> String:
 		"K": return "Cannon: land = 10 damage per Charge"
 		"H": return "Field Kitchen: pass heal 1, land heal 5"
 		"X": return "Amplifier: neighbours are upgraded (+)" + ("  JAMMED %d" % run.board.jam[e["id"]] if run.board.jam.has(e["id"]) else "")
-		"P": return "Empty plot" if not c.hazards.has(e["id"]) else ""
+		"P": return Enemies.hazard_words(c.hazards[e["id"]]) if c.hazards.has(e["id"]) else "Empty plot"
 	return ""
 
 func _draw_enemy_hud(cam: IsoCam) -> void:
 	var alive: bool = b3.enemy_alive or playing
+	intent_rect = Rect2()
 	if not alive and (c.phase == "won" or _picking()):
 		return
 	var head := cam.project(b3.enemy_head())
@@ -1078,14 +1114,15 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 	var top := head.y - 70
 	if (c.phase in ["won", "lost"] or _picking()) and not playing:
 		return
-	# intent: icon + short words, joined to the pulsing frame on the target plot (the dashed
+	# intent: glyphs and numbers, joined to the pulsing frame on the target plot (the dashed
 	# line goes under the badge)
 	var ic := Vector2(head.x, top + 52)
 	if shown_target >= 0 and run.board.index_of(shown_target) >= 0:
 		var to := cam.project(b3.space_top(run.board.index_of(shown_target)))
 		_dashed(ic, to, col.darkened(0.25), 4.0)
 		Pnt.circle(self, to, 6, col.darkened(0.25))
-	_taken.append(_intent_badge(ic, col))
+	intent_rect = _intent_badge(ic, col)
+	_taken.append(intent_rect)
 
 ## The enemy's plate, top right: HP bar with its numbers, then the name (and BOSS) under it.
 func _draw_foe_plate(col: Color) -> void:
@@ -1098,53 +1135,28 @@ func _draw_foe_plate(col: Color) -> void:
 	Pnt.image(self, UI.enemy_portrait(c.enemy_name, col, 72), FOE_FACE.get_center() - Vector2(36, 34))
 	UI.pill(self, Rect2(FOE_BAR.position + Vector2(sh, 0), FOE_BAR.size), float(hp) / c.enemy_max, col, "", bar_trail["enemy"])
 	var ty := FOE_BAR.get_center().y - UI.bold().get_height(30) / 2.0
-	UI.text(self, "%d/%d" % [hp, c.enemy_max], Vector2(FOE_BAR.end.x + 14, ty), 30, UI.TEXT)
+	var nums := "%d/%d" % [hp, c.enemy_max]
+	var ns := 30
+	while ns > 18 and UI.text_w(nums, ns) > FOE.end.x - FOE_BAR.end.x - 26:
+		ns -= 1
+	UI.text_c(self, nums, Vector2(FOE_BAR.end.x + 14 + UI.text_w(nums, ns) / 2.0, ty + UI.bold().get_height(30) / 2.0), ns, UI.TEXT)
 	var nm := c.enemy_name.to_upper()
 	UI.text(self, nm, Vector2(FOE_BAR.position.x + 6, KEG_Y - 11), 18, col.darkened(0.35))
 	if c.is_boss:
-		UI.badge(self, Vector2(FOE_BAR.position.x + 6 + UI.text_w(nm, 18) + 40, KEG_Y), "BOSS", UI.HURT_INK, Color("#fff0e8"), 15)
+		UI.text(self, "{crown}", Vector2(FOE_BAR.position.x + 14 + UI.text_w(nm, 18), KEG_Y - 14), 22)
 
 func _intent_badge(center: Vector2, col: Color) -> Rect2:
 	var txt := shown_intent
-	var size := 17
-	var w := UI.text_w(txt, size) + 54
+	var size := 19
+	var w := UI.text_w(txt, size) + 32
 	var h := 34.0
 	var r := Rect2(center - Vector2(w, h) / 2.0, Vector2(w, h))
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
 	Pnt.rrect(self, Rect2(r.position + Vector2(0, 4), r.size), h / 2.0, Color(0.1, 0.12, 0.25, 0.22))
 	Pnt.rrect(self, r.grow(2.0 * pulse), h / 2.0 + 2, col.darkened(0.2))
 	Pnt.rrect(self, r.grow(-3), h / 2.0 - 3, Color("#fffdf6"))
-	_intent_icon(Vector2(r.position.x + 22, center.y), col)
-	UI.text(self, txt, Vector2(r.position.x + 40, center.y - UI.bold().get_height(size) / 2.0), size, UI.TEXT)
+	UI.text_c(self, txt, center, size, UI.TEXT)
 	return r
-
-func _intent_icon(c0: Vector2, col: Color) -> void:
-	var mv := c.intent()
-	var kind: String = mv[0] if mv[0] != "build" else mv[1]
-	if c.target_id >= 0 and c.hazards.has(c.target_id):
-		kind = c.hazards[c.target_id]["kind"]
-	match kind:
-		"spikes", "big_spikes":
-			for k in 3:
-				var x := c0.x - 9 + k * 9
-				Pnt.poly(self, PackedVector2Array([Vector2(x - 4, c0.y + 8), Vector2(x, c0.y - 9), Vector2(x + 4, c0.y + 8)]), Color("#6e7584") if kind == "spikes" else Color("#b23a30"))
-		"rot":
-			Pnt.circle(self, c0 + Vector2(0, 3), 9, Color("#5f8a2c"))
-			Pnt.circle(self, c0 + Vector2(-3, -4), 5, Color("#d64a3a"))
-		"ooze":
-			Pnt.circle(self, c0 + Vector2(0, 2), 10, Color("#7a2fb0"))
-			Pnt.circle(self, c0 + Vector2(3, -2), 4, Color("#e0b8ff"))
-		"wall":
-			Pnt.rect(self, Rect2(c0 - Vector2(9, 10), Vector2(18, 20)), Color("#9a6a36"))
-			Pnt.rect(self, Rect2(c0 - Vector2(9, 2), Vector2(18, 4)), Color("#5e3f22"))
-		"shove":
-			Pnt.poly(self, PackedVector2Array([c0 + Vector2(-10, 0), c0 + Vector2(0, -9), c0 + Vector2(0, -4), c0 + Vector2(9, -4), c0 + Vector2(9, 4), c0 + Vector2(0, 4), c0 + Vector2(0, 9)]), col.darkened(0.3))
-		"lock":
-			Pnt.arc(self, c0 + Vector2(0, -4), 6, PI, TAU, 12, Color("#7d8391"), 3.0)
-			Pnt.rect(self, Rect2(c0 + Vector2(-8, -3), Vector2(16, 13)), Color("#e5b42c"))
-		_:
-			Pnt.circle(self, c0, 10, col.darkened(0.2))
-			UI.text_c(self, "!", c0, 16, Color.WHITE)
 
 func _dashed(a: Vector2, b: Vector2, col: Color, w: float) -> void:
 	var n := int(a.distance_to(b) / 14.0)
@@ -1160,15 +1172,15 @@ func _draw_target_labels(cam: IsoCam) -> void:
 		var o: Dictionary = t[i]
 		var pv := c.preview(o["steps"])
 		# one line per target, outside the wall
-		var txt := ("-%d HP" % pv["total"]) if pv["total"] > 0 else "safe"
+		var txt := ("-%d{heart}" % pv["total"]) if pv["total"] > 0 else "{ok}"
 		if pv["wall"]:
-			txt = "Wall: stop, " + txt
+			txt = "{stop} " + txt
 		if o["cost"] > 0:
-			txt += " · -1 Charge"
+			txt = "-1{keg}" if txt == "{ok}" else txt + "  -1{keg}"
 		if _no_room.has(i):
-			txt = _no_room[i] + " · " + txt
+			txt = _no_room[i] + "  " + txt
 		var ink: Color = UI.HURT_INK if pv["total"] > 0 else UI.GOOD_INK
-		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 15)
+		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 17)
 
 ## The number on each die, under it. The board's badges keep clear of the dice and these.
 func _draw_die_labels(cam: IsoCam) -> void:
@@ -1177,7 +1189,7 @@ func _draw_die_labels(cam: IsoCam) -> void:
 	if c.phase == "pick":
 		for k in c.dice.size():
 			if k < b3.dice.size() and b3.dice[k].visible:
-				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("move %d" if k == 0 else "or %d") % c.dice[k]
+				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("%d" if k == 0 else "or %d") % c.dice[k]
 				var dx := 0.0 if c.dice.size() == 1 else (-34.0 if k == 0 else 26.0)   # keep the two apart
 				var r := 0.5 * cam.scale() * Board3D.DIE_SCALE
 				_taken.append(Rect2(b3.die_screen(k) - Vector2(r, r), Vector2(r, r) * 2.0))
@@ -1310,17 +1322,17 @@ func _draw_plate() -> void:
 	# row 1: the HP bar with the Block layer
 	_draw_hp_bar(g, blink)
 	# row 2: level, kegs, next shot, flags
-	UI.badge(self, Vector2(BAR.position.x + 30, KEG_Y), "Lv %d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 17)
+	UI.badge(self, Vector2(BAR.position.x + 30, KEG_Y), "{level}%d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 17)
 	_draw_kegs(g, blink)
 	var flags := ""
 	if c.no_nudge and c.phase == "pick":
-		flags = "Ooze: no nudge this turn"
+		flags = "{ooze}{nonudge}"
 	elif c.ooze_next:
-		flags = "Ooze: no nudge next turn"
+		flags = "{turn}{ooze}{nonudge}"
 	elif c.double_next:
-		flags = "Double Step next turn"
+		flags = "{turn}{die}{die}"
 	if flags != "":
-		UI.text(self, flags, Vector2(HERO.end.x - 18 - UI.text_w(flags, 16), KEG_Y - 11), 16, UI.NUDGE_INK)
+		UI.text(self, flags, Vector2(HERO.end.x - 18 - UI.text_w(flags, 22), KEG_Y - 14), 22, UI.NUDGE_INK)
 
 func _draw_hp_bar(g: Dictionary, blink: float) -> void:
 	var hp: int = shown.get("hp", run.hp)
@@ -1410,7 +1422,7 @@ func _draw_kegs(g: Dictionary, blink: float) -> void:
 		if k == 0 and keg_kept < 0.8:   # a primed Attack kept this one
 			var a := 1.0 - keg_kept / 0.8
 			Pnt.arc(self, p, 22 + 10 * keg_kept, 0, TAU, 24, Color(UI.GOLD, a), 3.0)
-			UI.text_c(self, "kept!", p + Vector2(0, -34 - 20 * keg_kept), 15, Color(UI.GOLD_INK, a), 2, Color(1, 1, 1, a))
+			UI.text_c(self, "{ok}", p + Vector2(0, -34 - 20 * keg_kept), 15, Color(UI.GOLD_INK, a), 2, Color(1, 1, 1, a))
 	for pf in puffs:
 		var t: float = pf["t"] / 0.5
 		for k in 5:
@@ -1419,7 +1431,7 @@ func _draw_kegs(g: Dictionary, blink: float) -> void:
 	var nx := _keg_pos(Balance.CHARGE_CAP - 1).x + 32
 	var n := maxi(want if not g.is_empty() else have, 0)
 	if n > 0:
-		var s := "next shot +%d" % (Balance.ATTACK_PER_CHARGE * n)
+		var s := "+%d{hit}" % (Balance.ATTACK_PER_CHARGE * n)
 		UI.text(self, s, Vector2(nx, KEG_Y - 12), 19, UI.HURT_INK if n == have else UI.CHARGE_INK)
 
 ## Kegs rolling from the plate into the cannon that fires.
@@ -1448,10 +1460,28 @@ func _draw_roll_slot() -> void:
 
 ## Turn, fights won and seed: a thin line at the top right, just under the plate.
 func _draw_status() -> void:
-	var s := "Turn %d  ·  Fights won %d  ·  Seed %d" % [c.turns + 1, run.fights_won, run.seed_value]
-	UI.text(self, s, Vector2(PLATE.end.x - UI.text_w(s, 15), LOG_TOP + 4), 15, UI.DIM, 3, Color("#fffdf6"))
-	var hint := "View: right-drag to move  ·  wheel to zoom  ·  R to reset"
-	UI.text(self, hint, Vector2(1264 - UI.text_w(hint, 13), 692), 13, UI.DIM, 2, Color("#fffdf6"))
+	var s := _status()
+	UI.text(self, s, Vector2(PLATE.end.x - UI.text_w(s, 16), LOG_TOP + 4), 16, UI.DIM, 3, Color("#fffdf6"))
+
+func _status() -> String:
+	return "{turn}%d  {wins}%d  {seed}%d" % [c.turns + 1, run.fights_won, run.seed_value]
+
+## The words for a part of the HUD under the mouse, just below it.
+func _draw_tip() -> void:
+	var sw := UI.text_w(_status(), 16)
+	var tips := [
+		[intent_rect, "Next: " + shown_intent_words],
+		[Rect2(FACE.end.x - 24, FACE.position.y - 14, 44, 44), "Levels to spend after this fight" if shown.get("banked", 0) > 0 else ""],
+		[BAR, "HP" + (", with %d Block" % shown["block"] if shown.get("block", 0) > 0 else "")],
+		[Rect2(BAR.position.x, KEG_Y - 16, 62, 32), "Level"],
+		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * Balance.CHARGE_CAP + 100, 36), "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE],
+		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn, fights won, seed"],
+	]
+	for t in tips:
+		if t[1] != "" and t[0].has_point(mouse):
+			var half := UI.text_w(t[1], 16) / 2.0 + 24
+			UI.badge(self, Vector2(clampf(t[0].get_center().x, half, 1280 - half), t[0].end.y + 22), t[1], UI.TEXT, Color("#fffdf6"), 16)
+			return
 
 # ------------------------------------------------------------------ cards
 
@@ -1478,10 +1508,10 @@ func _draw_reward_cards() -> void:
 		var dim := clampf(reward_t / 0.25, 0.0, 1.0)
 		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
 		var win := c.phase == "win_pick"
-		var head := "LEVEL UP!  Pick a reward" + ("  (%d left)" % c.banked if c.banked > 1 else "")
-		if win:
-			head = "FIGHT WON!  Add a space to your wall"
-		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
+		var head := "FIGHT WON!" if win else "LEVEL UP!" + ("  {star}%d" % c.banked if c.banked > 1 else "")
+		if hover_card != "":   # the words of the card under the mouse
+			head = _card_text(hover_card)
+		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30 if hover_card == "" else 24, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
 		for i in c.offer.size():
 			var r: String = c.offer[i]
 			var pop := clampf((reward_t - 0.1 * i) / 0.32, 0.0, 1.0)
@@ -1508,9 +1538,12 @@ func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float =
 	UI.panel(self, rc, Color(fill, alpha), 20)
 	var col := _reward_colour(r)
 	var icon_at := Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.27)
-	_reward_icon(icon_at, r, 2.0 * k)
+	_reward_icon(icon_at, r, k)
 	UI.text_c(self, _card_title(r), Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.58), maxi(int(26 * k), 8), UI.TEXT)
-	if k > 0.8:
+	var gl := _card_glyphs(r)
+	if gl != "":
+		UI.text_c(self, gl, Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.81), maxi(int(24 * k), 8), UI.TEXT)
+	elif k > 0.8:
 		UI.wrapped(self, _card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
 	Pnt.rect(self, Rect2(rc.position.x + 24, rc.position.y + rc.size.y * 0.47, rc.size.x - 48, 4), col)
 
@@ -1531,7 +1564,7 @@ func _draw_cards() -> void:
 		UI.text_c(self, "%d" % cards_shown.size(), Vector2(tab.position.x + 24, tab.position.y + 78), 18, UI.GOLD_INK)
 		return
 	UI.panel(self, r, Color("#fff1c2"))
-	UI.text(self, "EVENT CARD" + ("S" if cards_shown.size() > 1 else ""), r.position + Vector2(18, 10), 17, UI.GOLD_INK)
+	UI.text(self, "{card}" + ("%d" % cards_shown.size() if cards_shown.size() > 1 else ""), r.position + Vector2(16, 6), 21, UI.GOLD_INK)
 	for k in cards_shown.size():
 		var card: String = cards_shown[k]
 		var cr := Rect2(r.position + Vector2(12, 38 + 76 * k), Vector2(r.size.x - 24, 68))
@@ -1544,7 +1577,10 @@ func _draw_cards() -> void:
 		Pnt.rrect(self, fr.grow(-2), 10, Color("#fffdf6") if flip > 0.5 else UI.GOLD)
 		if flip > 0.5:
 			UI.text(self, EventCards.title(card), cr.position + Vector2(12, 6), 18, UI.TEXT)
-			UI.wrapped(self, EventCards.text(card), Rect2(cr.position + Vector2(12, 32), Vector2(cr.size.x - 20, 34)), 14, UI.DIM)
+			if cr.has_point(mouse):   # the words
+				UI.wrapped(self, EventCards.text(card), Rect2(cr.position + Vector2(12, 32), Vector2(cr.size.x - 20, 34)), 14, UI.DIM)
+			else:
+				UI.text(self, EventCards.glyphs(card), cr.position + Vector2(12, 33), 21, UI.TEXT)
 
 func _reward_colour(r: String) -> Color:
 	var col := UI.GOOD
@@ -1565,15 +1601,19 @@ func _reward_colour(r: String) -> Color:
 		"corner_forge": col = Color("#ff8a2a")
 	return col
 
-## A small isometric block in the card's colour, k times its base size.
+const CARD_MODEL := {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal", "R": "icon_archer", "X": "icon_amp",
+	"K": "mortar_siege", "H": "icon_pot", "corner_shrine": "tower_shrine", "corner_forge": "tower_forge"}
+const CARD_GLYPH := {"upgrade": "plus", "expand": "plot", "demolish": "no", "swap": "swap"}
+
+## The picture on a card: the piece as it stands on the board, or a glyph. k = the card's scale.
 func _reward_icon(c0: Vector2, r: String, k: float = 1.0) -> void:
-	var col := _reward_colour(r)
-	var v := func(x: float, y: float) -> Vector2: return c0 + Vector2(x, y) * k
-	Pnt.poly(self, PackedVector2Array([v.call(-18, -4), v.call(0, 6), v.call(0, 16), v.call(-18, 6)]), col.darkened(0.25))
-	Pnt.poly(self, PackedVector2Array([v.call(0, 6), v.call(18, -4), v.call(18, 6), v.call(0, 16)]), col.darkened(0.45))
-	Pnt.poly(self, PackedVector2Array([v.call(0, -14), v.call(18, -4), v.call(0, 6), v.call(-18, -4)]), col)
-	if r == "upgrade" or r.ends_with("+"):
-		UI.text_c(self, "+", v.call(0, -5), int(18 * k), UI.TEXT)
+	var key := r.trim_prefix("fill_").trim_suffix("+")
+	if CARD_MODEL.has(key):
+		var m: String = CARD_MODEL[key] + ("_up" if r.ends_with("+") else "")
+		var px := Vector2(84, 84) * k
+		Pnt.icon(self, UI.model_image(m, 168), Rect2(c0 - px / 2.0, px))
+	elif CARD_GLYPH.has(key):
+		Glyph.draw(self, CARD_GLYPH[key], c0, maxi(int(64 * k), 8))
 
 func _hint() -> String:
 	if playing:
@@ -1610,31 +1650,12 @@ func _place_hint_base() -> String:
 		"corner_shrine", "corner_forge": return "Click a green empty corner to build it."
 	return "Click a green plot to fill it."
 
-func _draw_hint() -> void:
-	var s := _hint()
-	if s == "" or (_picking() and chosen == "" and not playing):
-		return
-	var size := 17
-	while size > 12 and UI.text_w(s, size) + 34 > 560:
-		size -= 1
-	var r := Rect2(16, HINT_Y, UI.text_w(s, size) + 34, 40)
-	UI.panel(self, r, Color("#fffdf6"), 20)
-	UI.text(self, s, Vector2(r.position.x + 16, r.get_center().y - UI.bold().get_height(size) / 2.0), size, UI.TEXT)
-
-## The log: a slim speech-bubble strip just under the plate, as wide as its text. It never says
-## what was rolled (the dice show that).
-func _draw_log() -> void:
-	var txt: String = c.log
-	if txt == "Roll the die.":   # the fight's opening line: the hint already says it
-		txt = ""
-	if txt == "":
-		return
-	var size := 17
-	var f := UI.font()
-	while size > 13 and UI.text_w(txt, size, f) > LOG_W - 40:
-		size -= 1
-	var w := minf(UI.text_w(txt, size, f) + 40, LOG_W)
-	var th := f.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, w - 36, size).y
-	var r := Rect2(PLATE.position.x, LOG_TOP, w, th + 12)
-	UI.panel(self, r, Color("#fffdf6"), 16)   # a plain strip: the knight doesn't speak
-	UI.wrapped(self, txt, Rect2(r.position + Vector2(18, 6), Vector2(w - 36, th)), size, UI.TEXT)
+## The words live behind the "?": what to do now, what just happened, and how to move the view.
+func _draw_help() -> void:
+	var lines: Array = []
+	if _hint() != "":
+		lines.append(_hint())
+	if c.log != "" and c.log != "Roll the die.":
+		lines.append("Last: " + c.log)
+	lines.append("View: right-drag to move, wheel to zoom, R to reset. Point at anything to see its name.")
+	UI.help(self, mouse, lines)
