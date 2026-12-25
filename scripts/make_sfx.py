@@ -142,11 +142,44 @@ def step(k):
                (0.012, 0.12, clang(2300 + 200 * k, 0.05, 0.01)))
 
 
-def dice():
-    """Two wooden dice tumbling: matches the 0.8 s throw in board3d.gd."""
-    parts = []
-    for at, g in [(0.05, .5), (0.12, .4), (0.21, 1), (0.27, .8), (0.36, .7), (0.42, .5), (0.50, .55), (0.57, .4), (0.65, .35), (0.72, .3)]:
-        parts.append((at, g, knock(rng.uniform(650, 1150), 0.016, 0.07)))
+def die_hit(hard, pitch, stone):
+    """One corner of a big wooden die on the ground. A soft hit is duller, not only quieter; no two are alike."""
+    d = 0.11
+    t = t_of(d)
+    f = pitch * rng.uniform(0.82, 1.22)      # another corner or face each time
+    s = sum(g * hard ** (0.5 * k) * np.sin(2 * np.pi * f * r * t + rng.uniform(0, 6)) * np.exp(-t / tau)
+            for k, (r, g, tau) in enumerate([(1, 1, 0.020), (1.83, 0.7, 0.012), (2.91, 0.55, 0.008), (4.6, 0.35, 0.005)]))
+    s = s * np.minimum(t / 0.0006, 1)
+    snap = band(noise(d), 1800, 3500 + 7000 * hard) * decay(len(t), 0.0025, 0.0003)
+    ground = thud(210 if stone else 165, 85, d, 0.022 if stone else 0.032)
+    return hard * (0.8 * s + (0.7 if stone else 0.35) * hard * snap + 0.9 * hard * ground)
+
+
+# How each roll goes: (seconds, how hard) for every hit, then when the die rocks to rest and how many times.
+# The first hard hit is near 0.23 s, where the die in board3d.gd first touches the ground, and all is still by 0.85 s.
+ROLLS = [
+    # pitch, stone, hits, (rocks from, times, first gap)
+    (620, True, [(0.21, 1), (0.40, .6), (0.53, .38), (0.61, .22)], None),                             # clean bounces
+    (540, False, [(0.19, .9), (0.25, .5), (0.44, .75), (0.50, .35)], (0.60, 5, 0.052)),               # tumbles, then rocks
+    (700, True, [(0.23, 1), (0.29, .35), (0.35, .5), (0.42, .3), (0.47, .4), (0.55, .22)], None),     # skitters
+    (500, False, [(0.24, 1), (0.52, .7), (0.68, .3), (0.75, .16)], None),                             # one high bounce
+    (650, True, [(0.17, .55), (0.24, .95), (0.38, .45)], (0.47, 8, 0.062)),                           # lands on an edge and spins down
+    (580, True, [(0.20, .8), (0.33, .85), (0.39, .3), (0.57, .5), (0.63, .25), (0.71, .14)], None),   # uneven
+]
+
+
+def dice(k):
+    pitch, stone, hits, rock = ROLLS[k]
+    parts = [(at + rng.uniform(-0.006, 0.006), 1, die_hit(hard, pitch, stone)) for at, hard in hits]
+    if rock:
+        at, times, gap = rock
+        for n in range(times):
+            parts.append((at, 1, die_hit(0.34 * 0.84 ** n, pitch * 1.12, stone)))
+            at += gap
+            gap *= 0.80
+    # the die turning in the air and brushing the ground, very quiet
+    parts.append((0.03, 0.10, band(noise(0.17), 500, 2200) * hump(int(0.17 * SR), 0.7)))
+    parts.append((0.30, 0.05, band(noise(0.35), 700, 3000) * hump(int(0.35 * SR), 0.3)))
     return mix(*parts)
 
 
@@ -375,7 +408,7 @@ def rest():
 
 SOUNDS = {
     "click": (0.30, click), "undo": (0.32, undo), "card": (0.32, card), "place": (0.55, place),
-    "dice": (0.50, dice),
+    **{"dice_%d" % (k + 1): (0.55, lambda k=k: dice(k)) for k in range(len(ROLLS))},
     "step_1": (0.28, lambda: step(0)), "step_2": (0.28, lambda: step(1)), "step_3": (0.28, lambda: step(2)),
     "slide": (0.30, slide), "poof": (0.45, poof),
     "cannon": (0.62, lambda: cannon(False)), "cannon_big": (0.90, lambda: cannon(True)),

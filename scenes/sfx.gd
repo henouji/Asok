@@ -7,7 +7,7 @@ extends Node
 const DIR := "res://art/sfx/"
 const VOICES := 16              # sounds at once; past that the oldest one stops
 const GAP_MS := 45              # the same sound again sooner than this is dropped (playback at 4x speed)
-const TAKES := {"step": 3, "growl": 2}   # sounds with more than one recording: step_1, step_2...
+const TAKES := {"dice": 6, "step": 3, "growl": 2}   # sounds with more than one recording: step_1, step_2...
 ## How much the pitch varies, so that a sound heard often doesn't get dull. Tunes keep their pitch.
 const VARY := {"step": 0.08, "growl": 0.1, "click": 0.05, "dice": 0.06, "cannon": 0.08, "cannon_big": 0.04, "impact": 0.1,
 	"impact_big": 0.05, "arrow": 0.08, "hurt": 0.08, "hurt_big": 0.05, "blocked": 0.05, "shield": 0.05, "keg": 0.08,
@@ -19,6 +19,7 @@ var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _streams := {}
 var _last := {}                 # sound -> when it last played (ms)
+var _take := {}                 # sound -> the file it last played
 
 static func start(parent: Node) -> void:
 	_it = Sfx.new()
@@ -52,7 +53,11 @@ func _play(sound: String) -> void:
 		return
 	_last[sound] = now
 	# the global random functions, never the run's: sounds must not change a seed
-	var file: String = files(sound).pick_random()
+	var takes := files(sound)
+	if takes.size() > 1:
+		takes.erase(_take.get(sound, ""))   # never the same take twice in a row
+	var file: String = takes.pick_random()
+	_take[sound] = file
 	if not _streams.has(file):
 		_streams[file] = load(file)
 	var p := _voices[_next]

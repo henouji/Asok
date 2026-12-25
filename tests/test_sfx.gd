@@ -43,3 +43,20 @@ func test_volume_sets_the_master_bus() -> bool:
 func test_silent_until_started() -> bool:
 	Sfx.play("click")   # tests and tools never start it
 	return true
+
+func test_no_take_twice_in_a_row() -> bool:
+	var parent := Node.new()
+	t.root.add_child(parent)
+	Sfx.start(parent)
+	var it := Sfx._it
+	var last := ""
+	var seen := {}
+	for k in 60:
+		it._last.clear()   # as if some time went by
+		it._play("dice")
+		t.check(it._take["dice"] != last, "%s came twice" % last)
+		last = it._take["dice"]
+		seen[last] = true
+	t.check(seen.size() == Sfx.TAKES["dice"], "all the rolls come up: %d" % seen.size())
+	parent.free()
+	return true
