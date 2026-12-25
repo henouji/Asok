@@ -172,13 +172,10 @@ static func icon_of(board: Board, i: int) -> String:
 	var e: Dictionary = board.entries[i]
 	if e["corner"] or not e["type"] in Board.FILLABLE:
 		return ""
-	match e["type"]:
-		"R": return "icon_archer"
-		"X": return "icon_amp_off" if board.jam.has(e["id"]) else "icon_amp"
-		"K": return "mortar_siege"
-		"H": return "icon_pot"
-		"L": return "icon_ballista"
-	return {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal"}[e["type"]] + ("_up" if board.up_at(i) else "")
+	if e["type"] == "X":
+		return "icon_amp_off" if board.jam.has(e["id"]) else "icon_amp"
+	return {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal", "R": "icon_archer", "K": "mortar_siege",
+		"H": "icon_pot", "L": "icon_ballista"}[e["type"]] + ("_up" if board.up_at(i) else "")
 
 ## Game colours of the space types (Attack red, Defend blue, Charge purple). They also differ in
 ## lightness: Defend is darkest, Charge lightest.

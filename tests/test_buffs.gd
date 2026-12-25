@@ -114,5 +114,91 @@ func test_buff_fills() -> bool:
 	var b := Board.new()
 	t.check(b.fill(b.id_at(2), "X"), "fill Amplifier")
 	t.check(b.entries[2]["type"] == "X", "now an Amplifier")
-	t.check(not b.can_upgrade(b.id_at(2)), "buff spaces are not upgradable")
+	t.check(not b.can_upgrade(b.id_at(2)), "the Amplifier has no + tier")
+	return true
+
+# ---- upgraded (+) buff spaces
+
+func _up(type: String, charge: int = 0) -> Combat:
+	var c := _fresh(type, 2)
+	c.run.board.entries[2]["up"] = true
+	c.run.charge = charge
+	c.enemy_hp = 100
+	return c
+
+func test_archer_up() -> bool:
+	var c := _up("R")
+	H.at(c, 1)
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - Balance.ARCHER_UP_LAND_DAMAGE, "land, enemy at %d" % c.enemy_hp)
+	c = _up("R")
+	H.at(c, 1)
+	H.go(t, c, 4)
+	t.check(c.enemy_hp == 100 - Balance.ARCHER_UP_PASS_DAMAGE, "pass, enemy at %d" % c.enemy_hp)
+	return true
+
+func test_cannon_up_fires_without_charge() -> bool:
+	for ch in [0, 2]:
+		var c := _up("K", ch)
+		H.at(c, 1)
+		c.banner_ready = false
+		H.go(t, c, 1)
+		t.check(c.enemy_hp == 100 - Balance.CANNON_UP_BASE - ch * Balance.CANNON_PER_CHARGE, "%d Charge, enemy at %d" % [ch, c.enemy_hp])
+		t.check(c.run.charge == 0, "the Charge is spent")
+	var c := _up("K")
+	c.banner_ready = true
+	H.at(c, 1)
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - 2 * Balance.CANNON_UP_BASE and not c.banner_ready, "a Banner doubles it without Charge")
+	return true
+
+func test_kitchen_and_ballista_up() -> bool:
+	var c := _up("H")
+	c.run.hp = 5
+	H.at(c, 1)
+	H.go(t, c, 1)
+	t.check(c.run.hp == 5 + Balance.KITCHEN_UP_LAND_HEAL, "Kitchen+ land")
+	c = _up("H")
+	c.run.hp = 5
+	H.at(c, 1)
+	H.go(t, c, 4)
+	t.check(c.run.hp == 5 + Balance.KITCHEN_UP_PASS_HEAL, "Kitchen+ pass")
+	c = _up("L")
+	H.at(c, 0)
+	H.go(t, c, 2)
+	t.check(c.enemy_hp == 100 - 2 * Balance.BALLISTA_UP_PER_SPACE, "Ballista+")
+	return true
+
+func test_amplifier_upgrades_guns() -> bool:
+	var b := Board.new()
+	b.fill(b.id_at(2), "X")
+	b.set_space(b.id_at(1), "K")
+	t.check(b.up_at(1) and not b.entry(1)["up"], "a Cannon next to it works as a Cannon+")
+	return true
+
+## The forecast shown before a move matches what an upgraded space then does.
+func test_forecast_of_upgraded_buffs() -> bool:
+	for type in ["R", "K", "H", "L"]:
+		for steps in [1, 4]:
+			for ch in [0, 2]:
+				var c := _up(type, ch)
+				c.run.hp = 5
+				H.at(c, 1)
+				c.dice = [steps]
+				c.phase = "pick"
+				var f: Dictionary = c.forecast(c.options()[0])
+				H.go(t, c, steps)
+				t.check(100 - c.enemy_hp == f["dealt"] and c.run.hp == f["hp"] and c.run.charge == f["charge"],
+					"%s+ %d steps, %d Charge: dealt %d, said %d" % [type, steps, ch, 100 - c.enemy_hp, f["dealt"]])
+	return true
+
+func test_upgraded_spaces_have_their_own_model() -> bool:
+	var b := Board.new()
+	for type in Board.UPGRADABLE:
+		b.set_space(b.id_at(1), type)
+		var plain := BoardLayout.icon_of(b, 1)
+		b.upgrade(b.id_at(1))
+		var up := BoardLayout.icon_of(b, 1)
+		t.check(up != plain and Vox.has(up), "%s+ looks different (%s)" % [type, up])
+		t.check(Board3D.GUNS.has(up) == Board3D.GUNS.has(plain), "%s+ turns like the plain one" % type)
 	return true

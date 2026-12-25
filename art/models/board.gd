@@ -442,4 +442,9 @@ const MODELS := {
 			[".......", "..t.t..", "...d...", "...d...", "...d...", "...d...", "...d...", "...d...", "...d...", "..nnn..", "...n..."],
 		],
 	},
+	# upgraded (+) buff spaces: the same piece with gold parts
+	"icon_archer_up": {"like": "icon_archer", "palette": {"w": "#d99a1e", "W": "#f3c13a", "r": "#3fb35a"}},
+	"mortar_siege_up": {"like": "mortar_siege", "palette": {"e": "#f3c13a", "c": "#d99a1e"}},
+	"icon_pot_up": {"like": "icon_pot", "palette": {"N": "#f3c13a", "n": "#d99a1e"}},
+	"icon_ballista_up": {"like": "icon_ballista", "palette": {"W": "#f3c13a", "d": "#d99a1e", "n": "#fff1a8"}},
 }

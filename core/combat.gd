@@ -286,9 +286,9 @@ func forecast(o: Dictionary) -> Dictionary:
 				"zap": dealt += wizard_damage(ch, false)
 				"splash": dealt += Balance.CAULDRON_PASS_DAMAGE
 		elif e["type"] == "H":
-			hp = mini(mx, hp + Balance.KITCHEN_PASS_HEAL)
+			hp = mini(mx, hp + kitchen_heal(b.up_at(i), false))
 		elif e["type"] == "R":
-			dealt += Balance.ARCHER_PASS_DAMAGE
+			dealt += archer_damage(b.up_at(i), false)
 		elif b.up_at(i):
 			match e["type"]:
 				"A": dealt += Balance.ATTACK_UP_PASS_DAMAGE
@@ -341,12 +341,12 @@ func forecast(o: Dictionary) -> Dictionary:
 					ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
 				"D": block += times * (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK)
 				"C": ch = mini(cap, ch + times * (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN))
-				"R": dealt += times * Balance.ARCHER_LAND_DAMAGE
+				"R": dealt += times * archer_damage(up, true)
 				"K":
-					dealt += times * Balance.CANNON_PER_CHARGE * ch
+					dealt += times * cannon_damage(ch, up)
 					ch = 0
-				"L": dealt += times * Balance.BALLISTA_PER_SPACE * spaces
-				"H": hp = mini(mx, hp + times * Balance.KITCHEN_LAND_HEAL)
+				"L": dealt += times * ballista_damage(spaces, up)
+				"H": hp = mini(mx, hp + times * kitchen_heal(up, true))
 			var sets := b.sets_at(li)
 			if "A" in sets: dealt += Balance.SET_ATTACK_DAMAGE
 			if "D" in sets: block += Balance.SET_DEFEND_BLOCK
@@ -442,12 +442,14 @@ func _pass(i: int) -> void:
 		_corner_effect(b.corner_data(i)["pass"], false, i)
 	elif e["type"] == "R":
 		_ev({"t": "pass", "at": i, "id": e["id"], "what": "archer"})
-		_hit(Balance.ARCHER_PASS_DAMAGE, "archer")
-		_say("Archer pass: %d damage." % Balance.ARCHER_PASS_DAMAGE)
+		var ad := archer_damage(b.up_at(i), false)
+		_hit(ad, "archer")
+		_say("Archer pass: %d damage." % ad)
 	elif e["type"] == "H":
 		_ev({"t": "pass", "at": i, "id": e["id"], "what": "kitchen"})
-		_heal(Balance.KITCHEN_PASS_HEAL)
-		_say("Field Kitchen pass: heal %d." % Balance.KITCHEN_PASS_HEAL)
+		var kh := kitchen_heal(b.up_at(i), false)
+		_heal(kh)
+		_say("Field Kitchen pass: heal %d." % kh)
 	elif b.up_at(i):
 		match e["type"]:
 			"A":
@@ -567,24 +569,26 @@ func _land(i: int, allow_event: bool) -> bool:
 					_add_charge(g)
 					_say("Charge: +%d (now %d)." % [g, run.charge])
 			"R":
-				_hit(Balance.ARCHER_LAND_DAMAGE, "archer")
-				_say("Archer: %d damage." % Balance.ARCHER_LAND_DAMAGE)
+				var ad := archer_damage(up, true)
+				_hit(ad, "archer")
+				_say("Archer: %d damage." % ad)
 				if again:
-					_hit_again(Balance.ARCHER_LAND_DAMAGE, "archer", i)
+					_hit_again(ad, "archer", i)
 			"K":
 				var kc := run.charge
-				if kc <= 0:
+				var kd := cannon_damage(kc, up)
+				if kd <= 0:
 					_say("Cannon: no Charge to fire.")
 				else:
-					var kd := Balance.CANNON_PER_CHARGE * kc
 					run.charge = 0
 					_hit(kd, "cannon", {"charge_used": kc})
-					_ev({"t": "charge", "n": -kc, "total": 0, "why": "cannon"})
+					if kc > 0:
+						_ev({"t": "charge", "n": -kc, "total": 0, "why": "cannon"})
 					_say("Cannon: %d damage (%d Charge)." % [kd, kc])
 					if again:
 						_hit_again(kd, "cannon", i)
 			"L":
-				var ld := Balance.BALLISTA_PER_SPACE * moved
+				var ld := ballista_damage(moved, up)
 				if ld <= 0:
 					_say("Ballista: you didn't move, so it can't shoot.")
 				else:
@@ -594,8 +598,8 @@ func _land(i: int, allow_event: bool) -> bool:
 						_hit_again(ld, "ballista", i)
 			"H":
 				for k in (2 if again else 1):
-					_heal(Balance.KITCHEN_LAND_HEAL)
-					_say("Field Kitchen: heal %d." % Balance.KITCHEN_LAND_HEAL)
+					_heal(kitchen_heal(up, true))
+					_say("Field Kitchen: heal %d." % kitchen_heal(up, true))
 			"X":
 				_say("Amplifier: nothing here, it powers its neighbours.")
 			"P":
@@ -703,6 +707,24 @@ func _fire_battery(guns: Array, dmg: int) -> void:
 		shots += 1
 	_say("Battery: %d x %d damage." % [shots, dmg] if shots > 0 else "Battery: no guns to fire.")
 
+# What the buff spaces do, plain or upgraded (+), for the rules, the forecast and the screen.
+
+static func archer_damage(up: bool, landed: bool) -> int:
+	if landed:
+		return Balance.ARCHER_UP_LAND_DAMAGE if up else Balance.ARCHER_LAND_DAMAGE
+	return Balance.ARCHER_UP_PASS_DAMAGE if up else Balance.ARCHER_PASS_DAMAGE
+
+static func cannon_damage(charge: int, up: bool) -> int:
+	return Balance.CANNON_PER_CHARGE * charge + (Balance.CANNON_UP_BASE if up else 0)
+
+static func ballista_damage(spaces: int, up: bool) -> int:
+	return spaces * (Balance.BALLISTA_UP_PER_SPACE if up else Balance.BALLISTA_PER_SPACE)
+
+static func kitchen_heal(up: bool, landed: bool) -> int:
+	if landed:
+		return Balance.KITCHEN_UP_LAND_HEAL if up else Balance.KITCHEN_LAND_HEAL
+	return Balance.KITCHEN_UP_PASS_HEAL if up else Balance.KITCHEN_PASS_HEAL
+
 ## A Wizard Tower's damage while holding `charge`: once, and once more per Charge.
 static func wizard_damage(charge: int, landed: bool) -> int:
 	return (1 + charge) * (Balance.WIZARD_LAND_DAMAGE if landed else Balance.WIZARD_PASS_DAMAGE)
@@ -728,7 +750,7 @@ func battery_shots(i: int, landed: bool) -> int:
 
 ## True if landing on this space after a move of `spaces` does something, so that a Banner's effect is spent on it.
 func _does_something(e: Dictionary, spaces: int) -> bool:
-	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and run.charge <= 0) \
+	return e["type"] in Board.FILLABLE and e["type"] != "X" and not (e["type"] == "K" and cannon_damage(run.charge, run.board.up_at(run.board.index_of(e["id"]))) <= 0) \
 		and not (e["type"] == "L" and spaces <= 0)
 
 ## Passing or landing on Start: reroll tokens now; the reward itself is banked until the fight is won.

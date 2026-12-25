@@ -23,12 +23,12 @@ func test_one_card_per_kind() -> bool:
 	var seen := {}
 	for i in 100:
 		var o := LevelUp.offer(b, rng, b.player_id)
-		t.check(o.size() == 3 and o[0] == "upgrade" and o[1] in LevelUp.REARRANGE and LevelUp.TOWERS.has(o[2]),
+		t.check(o.size() == 3 and (o[0] == "upgrade" or LevelUp.RECRUITS.has(o[0])) and o[1] in LevelUp.REARRANGE and LevelUp.TOWERS.has(o[2]),
 			"one per kind: %s" % str(o))
 		for r in o:
 			t.check(LevelUp.usable(r, b, b.player_id), "usable")
 			seen[r] = true
-	t.check(seen.size() == 4 + LevelUp.TOWERS.size(), "every card turns up: %s" % str(seen.keys()))
+	t.check(seen.size() == 4 + LevelUp.RECRUITS.size() + LevelUp.TOWERS.size(), "every card turns up: %s" % str(seen.keys()))
 	return true
 
 func test_rearrange_weights() -> bool:
@@ -43,6 +43,8 @@ func test_rearrange_weights() -> bool:
 
 func test_nothing_to_upgrade_gives_a_second_rearrange() -> bool:
 	var b := _all_upgraded()
+	for e in b.entries:   # no Attack left to recruit from either
+		if e["type"] == "A": e["type"] = "D"
 	var rng := _rng(3)
 	for i in 50:
 		var o := LevelUp.offer(b, rng)
@@ -181,4 +183,42 @@ func test_swap_as_a_banked_reward() -> bool:
 	t.check(c.phase == "reward" and c.banked == 1, "the level is still there")
 	t.check(c.choose_reward("swap", b.id_at(1), b.id_at(3)), "swapped")
 	t.check(c.phase == "won" and c.banked == 0, "used up")
+	return true
+
+# ---- Recruit
+
+func test_recruit_turns_an_attack_into_a_gun() -> bool:
+	for r in LevelUp.RECRUITS:
+		var b := Board.new()
+		var size := b.size()
+		t.check(LevelUp.targets(r, b).size() == b.counts()["A"], "%s: any Attack, nothing else" % r)
+		t.check(not LevelUp.apply(r, b, b.id_at(3)), "%s: not a Defend" % r)
+		t.check(LevelUp.apply(r, b, b.id_at(1)), r)
+		t.check(b.entry(1)["type"] == LevelUp.RECRUITS[r] and not b.entry(1)["up"], "%s: the Attack is gone" % r)
+		t.check(b.size() == size and b.counts()["P"] == Board.new().counts()["P"], "%s: no new space" % r)
+	return true
+
+func test_recruit_keeps_the_upgrade_and_the_set() -> bool:
+	var b := Board.new()
+	b.fill(b.id_at(9), "A")
+	b.upgrade(b.id_at(9))
+	LevelUp.apply("recruit_archer", b, b.id_at(9))
+	t.check(b.up_at(9), "an Archer+")
+	t.check(b.sets_at(9) == ["A"], "still an Attack set")
+	return true
+
+func test_first_card_is_a_recruit_about_half_the_time() -> bool:
+	var b := Board.new()
+	var rng := _rng(6)
+	var n := 0
+	for i in 2000:
+		n += 1 if LevelUp.RECRUITS.has(LevelUp.offer(b, rng)[0]) else 0
+	t.check(absf(n / 20.0 - Balance.RECRUIT_PCT) < 4.0, "%d of 2000" % n)
+	var all := _all_upgraded()
+	for i in 20:
+		t.check(LevelUp.RECRUITS.has(LevelUp.offer(all, rng)[0]), "always, with nothing to upgrade")
+	for e in b.entries:
+		if e["type"] == "A": e["type"] = "D"
+	for i in 20:
+		t.check(LevelUp.offer(b, rng)[0] == "upgrade", "never without an Attack")
 	return true
