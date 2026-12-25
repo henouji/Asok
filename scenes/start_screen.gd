@@ -1,136 +1,173 @@
 extends Control
-## Start: title, a small spinning voxel knight, the seed field, Start, and Reduce shake.
+## The main menu, over a siege that plays by itself: the knight walks the wall, the cannons fire, and
+## a new monster comes in when one falls. Continue and the saved run's numbers show only when there is
+## a run to go on with. The seed for the next run is typed at the bottom right (empty = random).
 var main
 var field: LineEdit
-var shake_box: CheckBox
-var knight_pivot: Node3D
+var vp: SubViewport
+var b3: Board3D
+var saved: RunState = null   # the run Continue goes on with, or null
 
-const KNIGHT_RECT := Rect2(110, 250, 220, 300)
+const COL_X := 72.0
+const COL_W := 300.0
+const SCENE_RECT := Rect2(440, 60, 820, 600)   # where the ring goes
+const SEED_AT := Vector2(1062, 660)
+const FOES := ["Warden", "Slime", "Shover", "Hexer", "Brute"]
+const VOLLEYS := 3            # that a monster stands before it falls
+## The ring in the scene: what each index holds (the rest stays as in a new run).
+const SPACES := {2: "A", 4: "C", 8: "A", 10: "L", 14: "A", 16: "D", 20: "A", 22: "R"}
+const TOWERS := ["wizard", "battery", "roost"]
+const STEP := 0.45            # seconds between the knight's steps
+const VOLLEY_EVERY := 5       # steps
+
+var _wait := 1.0
+var _steps := 0
+var _volleys := 0
+var _foe := 0
+var _hit_in := -1.0           # until the cannonballs land
 
 func _ready() -> void:
-	_make_knight_view()
-	field = LineEdit.new()
-	field.placeholder_text = "blank = random"
-	field.text = main.last_seed_text
-	field.position = Vector2(540, 430)
-	field.size = Vector2(200, 48)
-	field.add_theme_font_size_override("font_size", 22)
-	field.text_submitted.connect(func(_t): _go())
-	add_child(field)
-	if SaveFile.exists():
-		UI.button(self, "Continue", Rect2(410, 500, 220, 66), main.continue_run, "Go on with your last run")
-		UI.button(self, "New run", Rect2(650, 500, 220, 66), _go, "Your last run will be lost")
+	saved = SaveFile.read()
+	_make_scene()
+	var y := 236.0
+	var first: Button
+	if saved != null:
+		first = UI.button(self, "Continue", Rect2(COL_X, y, COL_W, 68), main.continue_run)
+		first.add_theme_font_size_override("font_size", 28)
+		y += 118
+		ToyTheme.plain(UI.button(self, "New run", Rect2(COL_X, y, COL_W, 58), _confirm_new))
 	else:
-		UI.button(self, "Start", Rect2(530, 500, 220, 66), _go)
-	shake_box = CheckBox.new()
-	shake_box.text = "Reduce shake"
-	shake_box.button_pressed = Settings.reduce_shake
-	shake_box.position = Vector2(545, 590)
-	shake_box.size = Vector2(190, 44)
-	shake_box.add_theme_font_size_override("font_size", 18)
-	shake_box.toggled.connect(func(on):
-		Settings.reduce_shake = on
-		Settings.save())
-	add_child(shake_box)
-	var bl := Label.new()
-	bl.text = "Brightness"
-	bl.position = Vector2(440, 640)
-	bl.add_theme_font_size_override("font_size", 18)
-	add_child(bl)
-	var sl := HSlider.new()
-	sl.min_value = 0.5
-	sl.max_value = 1.0
-	sl.step = 0.05
-	sl.value = Settings.brightness
-	sl.position = Vector2(560, 646)
-	sl.size = Vector2(240, 24)
-	sl.value_changed.connect(func(v):
-		Settings.brightness = v
-		main.apply_brightness()
-		Settings.save())
-	add_child(sl)
+		first = UI.button(self, "New run", Rect2(COL_X, y, COL_W, 68), _go)
+		first.add_theme_font_size_override("font_size", 28)
+		y += 12
+	y += 72
+	ToyTheme.plain(UI.button(self, "How to play", Rect2(COL_X, y, COL_W, 58), func(): add_child(HowToPlay.new())))
+	y += 72
+	ToyTheme.plain(UI.button(self, "Options", Rect2(COL_X, y, COL_W, 58), main.open_options.bind(self)))
+	y += 72
+	if not OS.has_feature("web"):   # a browser tab has no way out of its own
+		ToyTheme.plain(UI.button(self, "Quit", Rect2(COL_X, y, COL_W, 58), func(): get_tree().quit()))
+	field = LineEdit.new()
+	field.placeholder_text = "random"
+	field.tooltip_text = "Seed for a new run: the same number gives the same run"
+	field.text = main.launch_seed
+	field.position = SEED_AT
+	field.size = Vector2(196, 44)
+	field.max_length = 18
+	field.add_theme_font_size_override("font_size", 20)
+	field.text_submitted.connect(func(_t): _new_run())
+	add_child(field)
 
-## A small 3D view: the knight on a walkway block, turning slowly.
-func _make_knight_view() -> void:
+# ---------------------------------------------------------------- the siege behind the menu
+
+func _make_scene() -> void:
 	var vpc := SubViewportContainer.new()
 	vpc.stretch = true
-	vpc.position = KNIGHT_RECT.position
-	vpc.size = KNIGHT_RECT.size
+	vpc.size = Vector2(1280, 720)
 	vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vpc.show_behind_parent = true   # the title is drawn over it
 	add_child(vpc)
-	var vp := SubViewport.new()
-	vp.size = Vector2i(KNIGHT_RECT.size)
+	vp = SubViewport.new()
+	vp.size = Vector2i(1280, 720)
 	vp.own_world_3d = true
-	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_2X
 	vpc.add_child(vp)
-	var root := Node3D.new()
-	vp.add_child(root)
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_CLEAR_COLOR
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#d6e6ff")
-	e.ambient_light_energy = 0.62
-	env.environment = e
-	root.add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("#fff0d4")
-	sun.rotation_degrees = Vector3(-52, 18, 0)
-	sun.shadow_enabled = true
-	root.add_child(sun)
-	var block := MeshInstance3D.new()
-	block.mesh = VoxelMesh.model("walkway", Color.WHITE, 2)
-	root.add_child(block)
-	knight_pivot = Node3D.new()
-	knight_pivot.position = Vector3(0, BoardLayout.TOP, 0)
-	var k := MeshInstance3D.new()
-	k.mesh = VoxelMesh.model("knight")
-	knight_pivot.add_child(k)
-	root.add_child(knight_pivot)
-	var cam := Camera3D.new()
-	var ic := _iso()
-	ic.apply(cam)
-	cam.current = true
-	root.add_child(cam)
-
-func _iso() -> IsoCam:
-	var ic := IsoCam.new()
-	ic.view = KNIGHT_RECT.size
-	ic.fit([Vector3(-0.6, 0, -0.6), Vector3(0.6, 0, 0.6), Vector3(-0.6, 0, 0.6), Vector3(0.6, 0, -0.6),
-		Vector3(0, 2.3, 0)], Rect2(Vector2(10, 10), KNIGHT_RECT.size - Vector2(20, 20)))
-	return ic
+	b3 = Board3D.new()
+	b3.auto_turn = false
+	b3.cam_overview = true
+	b3.fit_rect = SCENE_RECT
+	vp.add_child(b3)
+	var b := Board.new()
+	for i in SPACES:
+		if not b.entry(i)["corner"]:
+			b.set_space(b.id_at(i), SPACES[i])
+	var corners := range(1, b.size()).filter(func(i): return b.entries[i]["corner"])
+	for k in corners.size():
+		b.build_tower(b.id_at(corners[k]), TOWERS[k % TOWERS.size()])
+	b3.set_enemy(FOES[0])
+	b3.set_board(b)
+	b3.place_knight(0)
+	var kinds := ["spikes", "rot", "big_spikes", "ooze"]
+	var plots := b.plot_ids()
+	for k in mini(plots.size(), kinds.size()):
+		b3.add_hazard(plots[k], kinds[k], 0, false)
 
 func _process(dt: float) -> void:
-	if knight_pivot != null:
-		knight_pivot.rotation.y += dt * 1.1
+	if _hit_in > 0.0:
+		_hit_in -= dt
+		if _hit_in <= 0.0:
+			_land_volley()
+	_wait -= dt
+	if _wait > 0.0:
+		return
+	_wait = STEP
+	if not b3.enemy_alive:
+		_next_foe()
+		return
+	_steps += 1
+	if _steps % VOLLEY_EVERY == 0:
+		b3.idle()
+		_volley()
+		_wait = 1.1
+	else:
+		b3.hop_knight((b3.knight_i + 1) % b3.board.size(), 0.26)
+
+func _volley() -> void:
+	for i in b3.board.size():
+		_hit_in = maxf(_hit_in, b3.fire_cannon(i, true))
+	_volleys += 1
+
+func _land_volley() -> void:
+	if _volleys % VOLLEYS == 0:
+		b3.break_enemy()
+		_wait = 1.6
+	else:
+		b3.flinch_enemy(true)
+
+func _next_foe() -> void:
+	_foe = (_foe + 1) % FOES.size()
+	b3.set_enemy(FOES[_foe])
+	b3.enemy_mesh.scale = Vector3.ONE * 0.01
+	b3.create_tween().tween_property(b3.enemy_mesh, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	b3.dust(b3.enemy.position)
+	_wait = 0.8
+
+# ---------------------------------------------------------------- the menu
 
 func _go() -> void:
 	main.start_run(field.text)
+
+func _new_run() -> void:
+	if saved != null:
+		_confirm_new()
+	else:
+		_go()
+
+## A new run ends the saved one, so ask first.
+func _confirm_new() -> void:
+	var o := Overlay.new()
+	o.title = "New run?"
+	o.box = Rect2(400, 230, 480, 250)
+	add_child(o)
+	var lb := Label.new()
+	lb.text = "The run you have going will be lost."
+	lb.position = Vector2(400, 318)
+	lb.size = Vector2(480, 40)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	o.add_child(lb)
+	ToyTheme.plain(UI.button(o, "New run", Rect2(430, 390, 200, 60), _go))
+	UI.button(o, "Keep it", Rect2(650, 390, 200, 60), o.close)
+
+func _unhandled_input(ev: InputEvent) -> void:
+	Overlay.start_keys(self, ev)
 
 func refresh() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	UI.sky(self)
-	UI.text_c(self, "ASOK", Vector2(640, 100), 104, UI.GOLD, 6, UI.EDGE)
-	UI.text_c(self, "your board is your deck", Vector2(640, 182), 26, UI.TEXT, 3, Color("#fffdf6"))
-	var pr := Rect2(390, 222, 560, 168)
-	UI.panel(self, pr)
-	UI.wrapped(self, "Walk the walls of a besieged keep. Roll a die (or spend a token to reroll and use either) and march around the rampart: the space you land on is your action. Enemies build traps on the broken plots: passing one hurts a little, landing on it hurts a lot. Every lap past Start banks a level and earns a token. Beat the Warden.",
-		Rect2(pr.position + Vector2(22, 16), pr.size - Vector2(44, 24)), 17, UI.TEXT)
-	UI.text_c(self, "Seed (number)", Vector2(640, 412), 17, UI.DIM)
-	# the knight stands on a little shadow
-	Pnt.rrect(self, Rect2(KNIGHT_RECT.position.x + 40, KNIGHT_RECT.end.y - 26, KNIGHT_RECT.size.x - 80, 22), 11, Color(0.1, 0.2, 0.35, 0.18))
-
-## For shots: paint the knight the way the 3D view shows it.
-func paint_knight(img: Image) -> void:
-	var tmp := Image.create(int(KNIGHT_RECT.size.x), int(KNIGHT_RECT.size.y), false, Image.FORMAT_RGBA8)
-	tmp.fill(Color(0, 0, 0, 0))
-	var ic := _iso()
-	var kx := Transform3D(Basis(Vector3.UP, 0.0), Vector3(0, BoardLayout.TOP, 0))
-	VoxPaint.paint(tmp, ic, [
-		{"grid": Vox.grid("walkway", Color.WHITE, 2), "xform": Transform3D.IDENTITY, "origin": Vector3(4, 0, 4)},
-		{"grid": Vox.grid("knight"), "xform": kx, "origin": Vector3(3, 0, 2)},
-	])
-	img.blend_rect(tmp, Rect2i(Vector2i.ZERO, tmp.get_size()), Vector2i(KNIGHT_RECT.position))
+	UI.text(self, "ASOK", Vector2(COL_X - 6, 28), 124, UI.GOLD, 7, UI.EDGE)
+	UI.text(self, "your board is your deck", Vector2(COL_X, 172), 25, UI.TEXT, 4, Color("#fffdf6"))
+	if saved != null:
+		UI.badge(self, Vector2(COL_X + COL_W / 2.0, 326), "{heart}%d/%d   {level}%d   {wins}%d" % [
+			saved.hp, saved.max_hp, saved.level, saved.fights_won], UI.TEXT, UI.PANEL, 18)
+	Glyph.draw(self, "seed", SEED_AT + Vector2(-24, 22), 32)

@@ -599,13 +599,14 @@ func _play_events() -> void:
 
 var _cannon_at := -1   # the Attack space whose cannon fires at the next hit on the enemy
 
+## The timers stop while the game is paused.
 func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec / speed).timeout
+	await get_tree().create_timer(sec / speed, false).timeout
 
 ## Hit freeze: a short stop on impact (off with Reduce shake).
 func _freeze() -> void:
 	if not Settings.reduce_shake:
-		await get_tree().create_timer(0.06).timeout
+		await get_tree().create_timer(0.06, false).timeout
 
 func _idx(e: Dictionary) -> int:
 	if e.has("id") and run.board.index_of(e["id"]) >= 0:

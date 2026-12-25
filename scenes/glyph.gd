@@ -36,6 +36,7 @@ const ART := {
 	"ok": "<path d='M5 17l7 8L27 7' stroke='#3a3550' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M5 17l7 8L27 7' stroke='#3fb35a' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/>",
 	"no": "<path d='M7 7l18 18M25 7L7 25' stroke='#3a3550' stroke-width='9' stroke-linecap='round'/><path d='M7 7l18 18M25 7L7 25' stroke='#d63a2f' stroke-width='5' stroke-linecap='round'/>",
 	"stop": "<path d='M10 3h12l7 7v12l-7 7H10l-7-7V10z' fill='#d63a2f'" + O + "/><path d='M9 16h14' stroke='#fff' stroke-width='5'/>",
+	"menu": "<path d='M5 8h22M5 16h22M5 24h22' stroke='#3a3550' stroke-width='5' stroke-linecap='round'/>",
 	# the board and the enemy's moves
 	"spikes": "<path d='M2 27L7 8l5 19zM20 27l5-19 5 19zM10 27l6-23 6 23z' fill='#8b93a3'" + O + "/>",
 	"big_spikes": "<path d='M2 28L7 6l5 22zM20 28l5-22 5 22zM10 28l6-26 6 26z' fill='#d1483a'" + O + "/>",
