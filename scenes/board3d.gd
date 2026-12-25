@@ -917,7 +917,6 @@ func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
 		knight_mesh.scale = Vector3(1, 1.0 + 0.08 * sin(t * PI), 1), 0.0, 1.0, dur)
 	tw.tween_callback(func():
 		knight_mesh.scale = Vector3.ONE
-		Sfx.play("step")
 		dust(end))
 
 ## A shove: slide backwards, no hop.

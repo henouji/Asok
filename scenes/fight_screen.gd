@@ -645,6 +645,7 @@ func _play_one(e: Dictionary) -> void:
 			else:
 				b3.hop_knight(i, 0.25, s)
 				await _wait(0.26)
+				Sfx.play("step")
 		"teleport":
 			Sfx.play("poof")
 			b3.poof_knight(_idx(e), s)
