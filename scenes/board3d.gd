@@ -21,6 +21,8 @@ const GUNS := {
 	"cannon_siege": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 5.5, 13)},
 	"cannon_siege_up": {"pivot": Vector3(3.5, 0, 5.5), "muzzle": Vector3(3.5, 6.5, 13)},
 	"mortar_siege": {"pivot": Vector3(3.5, 0, 4.5)},
+	"mortar_siege_up": {"pivot": Vector3(3.5, 0, 4.5)},
+	"icon_ballista_up": {"pivot": Vector3(3.5, 0, 4.5), "muzzle": Vector3(3.5, 5.5, 11)},
 	"icon_ballista": {"pivot": Vector3(3.5, 0, 4.5), "muzzle": Vector3(3.5, 5.5, 11)},
 }
 ## Where the ring goes on the 1280 x 720 screen: the full width, from under the log strip (the

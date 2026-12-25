@@ -108,14 +108,15 @@ func _score(c: Combat, o: Dictionary) -> float:
 				s += (4.0 + (2.0 if b.up_at(li) else 0.0)) if r.charge < 2 else 1.0
 				if twice == 2: s += 3.0 if r.charge == 0 else -5.0
 			"R":
-				s += Balance.ARCHER_LAND_DAMAGE * twice
-				if Balance.ARCHER_LAND_DAMAGE * twice + extra >= c.enemy_hp: s += 100.0
+				var ad := Combat.archer_damage(b.up_at(li), true)
+				s += ad * twice
+				if ad * twice + extra >= c.enemy_hp: s += 100.0
 			"K":
-				var kd: int = Balance.CANNON_PER_CHARGE * ch
-				s += kd * twice if ch > 0 else -3.0
+				var kd: int = Combat.cannon_damage(ch, b.up_at(li))
+				s += kd * twice if kd > 0 else -3.0
 				if kd * twice + extra >= c.enemy_hp: s += 100.0
 			"L":
-				var ld: int = Balance.BALLISTA_PER_SPACE * c.spaces_to(li)
+				var ld: int = Combat.ballista_damage(c.spaces_to(li), b.up_at(li))
 				s += ld * twice
 				if ld * twice + extra >= c.enemy_hp: s += 100.0
 			"H":
@@ -213,7 +214,10 @@ func _level_value(b: Board, r: String, id: int, second: int) -> float:
 	var e: Dictionary = b.entries[b.index_of(id)]
 	match r:
 		"upgrade":
-			return 3.0 if e["type"] == "A" else 2.0
+			return UPGRADE_WORTH[e["type"]]
+		"recruit_archer", "recruit_cannon":   # what the new gun is worth more, and the Primed place it loses
+			return likes[LevelUp.RECRUITS[r]] - likes["A"] + (1.0 if e["up"] else 0.0) * (UPGRADE_WORTH[LevelUp.RECRUITS[r]] - UPGRADE_WORTH["A"]) \
+				- (1.0 if b.primed(b.index_of(id)) else 0.0)
 		"swap":
 			var before := _ring_value(b)
 			b.swap(id, second)
@@ -230,6 +234,9 @@ func _level_value(b: Board, r: String, id: int, second: int) -> float:
 	for f in ch["gained"]: gain += SET_WORTH[f]
 	for f in ch["lost"]: gain -= SET_WORTH[f]
 	return _tower_value(b, i, LevelUp.TOWERS[r]) - _tower_value(b, i, e["type"]) + gain
+
+## How much an upgrade of each kind is worth to this bot.
+const UPGRADE_WORTH := {"A": 3.0, "R": 3.0, "K": 3.0, "L": 2.5, "D": 2.0, "C": 2.0, "H": 2.0}
 
 ## What the places of the spaces are worth: sets, primed Attacks and spaces next to an Amplifier.
 func _ring_value(b: Board) -> float:
@@ -324,7 +331,7 @@ func _liked_plot(b: Board, type: String) -> int:
 			"A":   # right after a Charge: primed
 				if not a["corner"] and a["type"] == "C": return id
 			"X":   # between two ordinary spaces: upgrades both
-				if not a["corner"] and a["type"] in Board.SPACE_TYPES and not z["corner"] and z["type"] in Board.SPACE_TYPES:
+				if not a["corner"] and a["type"] in Board.UPGRADABLE and not z["corner"] and z["type"] in Board.UPGRADABLE:
 					return id
 			"C":   # right before an Attack
 				if not z["corner"] and z["type"] == "A": return id
@@ -563,7 +570,7 @@ func _init() -> void:
 	print("new spaces after wins: %d taken (%d upgraded, %d replaced a space), %d skipped; by kind %s" % [taken, picks_up,
 		picks_replaced, picks_skipped, str(picks)])
 	var lt := ""
-	for k in ["upgrade"] + LevelUp.REARRANGE + LevelUp.TOWERS.keys():
+	for k in ["upgrade"] + LevelUp.RECRUITS.keys() + LevelUp.REARRANGE + LevelUp.TOWERS.keys():
 		lt += "  %s %d of %d" % [k, leveled.get(k, 0), offered.get(k, 0)]
 	print("level-up cards, taken of offered:" + lt)
 	print("sets: %.0f%% of runs end with one (%.0f%% of the won runs); %.2f per run %s; landed on %.2f times per fight" % [

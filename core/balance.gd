@@ -33,11 +33,18 @@ const CHARGE_UP_PASS_GAIN := 1
 ## Buff spaces (won after fights). The Cannon and the Ballista have no pass effect.
 const ARCHER_PASS_DAMAGE := 3
 const ARCHER_LAND_DAMAGE := 8
+const ARCHER_UP_PASS_DAMAGE := 5
+const ARCHER_UP_LAND_DAMAGE := 12
 const CANNON_PER_CHARGE := 10
+## A Cannon+ adds this, so it fires without Charge too.
+const CANNON_UP_BASE := 8
 ## Ballista: damage for each space of the move that landed on it.
 const BALLISTA_PER_SPACE := 2
+const BALLISTA_UP_PER_SPACE := 3
 const KITCHEN_PASS_HEAL := 1
 const KITCHEN_LAND_HEAL := 5
+const KITCHEN_UP_PASS_HEAL := 2
+const KITCHEN_UP_LAND_HEAL := 8
 ## Jam (enemy move): an Amplifier stops working for this many enemy turns.
 const JAM_TURNS := 2
 ## A Primed Attack (an Attack right after a Charge space) keeps this much Charge.
@@ -111,6 +118,8 @@ const ROOST_LAND_DAMAGE := 25
 
 ## Level-ups (see LevelUp): how likely each Rearrange card is.
 const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
+## How often the first card is a Recruit (an Attack becomes an Archer or a Cannon) instead of an Upgrade.
+const RECRUIT_PCT := 50
 
 ## The pick after a won normal fight (see WinPick).
 const WIN_CARDS := 3

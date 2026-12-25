@@ -1,10 +1,12 @@
 class_name LevelUp
 extends RefCounted
 ## Level-up rewards, picked after a won fight (one per banked level). They shape the ring you have;
-## new spaces come only from wins (see WinPick). Each offer has one card of each kind: Upgrade, one
-## Rearrange card (Swap, Demolish or Expand) and one Tower.
+## new spaces come only from wins (see WinPick). Each offer has one card of each kind: an Upgrade or a
+## Recruit, one Rearrange card (Swap, Demolish or Expand) and one Tower.
 
 const REARRANGE := ["swap", "demolish", "expand"]
+## Recruit cards, and the gun an Attack becomes.
+const RECRUITS := {"recruit_archer": "R", "recruit_cannon": "K"}
 ## Tower cards, and the corner piece each one builds.
 const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge", "corner_battery": "battery",
 	"corner_banner": "banner", "corner_wizard": "wizard", "corner_cauldron": "cauldron",
@@ -16,6 +18,8 @@ static func label(r: String) -> String:
 		"swap": return "Swap two spaces"
 		"expand": return "Expand (new plot)"
 		"demolish": return "Demolish a space"
+		"recruit_archer": return "Recruit: Archer"
+		"recruit_cannon": return "Recruit: Cannon"
 		"corner_shrine": return "Tower: Shrine"
 		"corner_forge": return "Tower: Forge"
 		"corner_battery": return "Tower: Battery"
@@ -36,6 +40,7 @@ static func targets(r: String, board: Board, protected_id: int = -1) -> Array:
 			"swap": ok = not swap_partners(board, e["id"]).is_empty()
 			"demolish": ok = board.can_remove(e["id"], protected_id) \
 				and (e["type"] != "P" or board.can_lose_plot())
+			_ when RECRUITS.has(r): ok = board.can_recruit(e["id"])
 			_ when TOWERS.has(r): ok = board.can_build_tower(e["id"], TOWERS[r])
 			"expand": ok = true  # a new plot after any entry
 		if ok:
@@ -53,13 +58,16 @@ static func swap_partners(board: Board, first: int) -> Array:
 static func usable(r: String, board: Board, protected_id: int = -1) -> bool:
 	return targets(r, board, protected_id).size() > 0
 
-## One card per kind: Upgrade, Rearrange, Tower. A kind with nothing to do gives its place to a
+## One card per kind: Upgrade or Recruit, Rearrange, Tower. A kind with nothing to do gives its place to a
 ## second, different Rearrange card.
 static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = -1) -> Array:
 	var moves: Array = REARRANGE.filter(func(r): return usable(r, board, protected_id))
 	var towers: Array = TOWERS.keys().filter(func(r): return usable(r, board, protected_id))
 	var out: Array = []
-	out.append("upgrade" if usable("upgrade", board, protected_id) else _take_rearrange(moves, rng))
+	var first := "upgrade" if usable("upgrade", board, protected_id) else ""
+	if usable("recruit_archer", board, protected_id) and (first == "" or rng.randi_range(1, 100) <= Balance.RECRUIT_PCT):
+		first = RECRUITS.keys()[rng.randi_range(0, RECRUITS.size() - 1)]
+	out.append(first if first != "" else _take_rearrange(moves, rng))
 	out.append(_take_rearrange(moves, rng))
 	out.append(_take_rearrange(moves, rng) if towers.is_empty() else towers[rng.randi_range(0, towers.size() - 1)])
 	return out.filter(func(r): return r != "")
@@ -96,5 +104,6 @@ static func apply(r: String, board: Board, target_id: int, protected_id: int = -
 		"swap": return board.swap(target_id, second)
 		"expand": return board.insert_after(target_id, "P") >= 0
 		"demolish": return board.remove(target_id, protected_id)
+		_ when RECRUITS.has(r): return board.recruit(target_id, RECRUITS[r])
 		_ when TOWERS.has(r): return board.build_tower(target_id, TOWERS[r])
 	return false

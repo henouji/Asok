@@ -126,10 +126,14 @@ A level-up offers **one card of each kind; take one**:
 
 | Card | What it does |
 |---|---|
-| **Upgrade** | An Attack, Defend or Charge space gets its + tier |
+| **Upgrade** | Any space but an Amplifier gets its + tier |
+| or **Recruit** | An Attack becomes an Archer or a Cannon (the card says which) |
 | **Rearrange** | One of: **Swap** two spaces or plots (50%), **Demolish** one (25%), **Expand** by an empty plot (25%) |
 | **Tower** | Build a random tower on a corner: Shrine, Forge, Battery, Banner, Wizard Tower, Oil Cauldron or Dragon Roost, equally likely |
 
+- **Recruit** (chosen by the user 2026-12-24, built 2026-12-25) takes the Upgrade card's place half the
+  time. It adds no space, so new spaces still come only from wins. An Attack+ becomes an Archer+ or
+  Cannon+.* Attack, Archer and Cannon are one family, so sets stay whole. (* = not yet confirmed by the user.)
 - **Swap** moves the whole space, upgrade included. Corners can't be swapped, and neither can two
   spaces that are the same, since nothing would change. The knight stays at the same place on the ring.
 - **Demolish** keeps at least 8 ordinary spaces and two empty plots, and can't take the space you
@@ -154,6 +158,16 @@ level-up rewards at first; since 2026-12-23 they come only from wins:
   space placed next to it later is upgraded too. **Enemies can disable it** for a while.
 - **Cannon:** pass: nothing. Land: spends all Charge for 10 damage per Charge.
 - **Field Kitchen** (the healer, in theme): pass: heal 1. Land: heal 5.
+
+**Upgraded buff spaces** (chosen by the user 2026-12-24, built 2026-12-25). The Upgrade card, the Forge and
+Amplifiers work on them too. They never come upgraded from a win.
+
+| Space | Pass | Land |
+|---|---|---|
+| **Cannon+** | — | 8 damage, +10 per Charge, so it fires without Charge too |
+| **Archer+** | 5 damage | 12 damage |
+| **Field Kitchen+** | heal 2 | heal 8 |
+| **Ballista+*** | — | 3 damage per space moved |
 
 **Jam:** a new enemy move that disables the Amplifier for 2 turns. While it is jammed its neighbours
 do not keep their upgrade (they play as plain spaces); when the jam ends they are upgraded again.

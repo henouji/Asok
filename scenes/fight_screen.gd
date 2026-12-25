@@ -255,10 +255,13 @@ func _card_text(r: String) -> String:
 	if _is_win_card(r):
 		return _win_card_text(r)
 	match r:
-		"upgrade": return "A space gets its + tier."
+		"upgrade": return "A space gets stronger. Any but an Amplifier."
 		"swap": return "Two spaces trade places."
 		"expand": return "Add a new empty plot."
 		"demolish": return "Remove a space or plot."
+		"recruit_archer": return "An Attack becomes an Archer. Pass: %d damage. Land: %d." % [
+			Balance.ARCHER_PASS_DAMAGE, Balance.ARCHER_LAND_DAMAGE]
+		"recruit_cannon": return "An Attack becomes a Cannon. Land: all Charge, %d each." % Balance.CANNON_PER_CHARGE
 		"corner_shrine": return "Pass: heal %d. Land: heal %d%%." % [Balance.SHRINE_PASS_HEAL, Balance.SHRINE_LAND_HEAL_PCT]
 		"corner_forge": return "Pass: +%d Charge. Land: +%d Charge and an upgrade." % [Balance.FORGE_PASS_CHARGE, Balance.FORGE_LAND_CHARGE]
 		"corner_battery": return "Pass: guns before hit for %d. Land: both sides hit for %d." % [
@@ -670,7 +673,9 @@ func _play_one(e: Dictionary) -> void:
 			bar_shake["enemy"] = 1.0
 			var txt := ("{fire}-%d" if e["src"] == "burn" else "-%d") % e["dmg"]
 			if used > 0:   # the damage as its parts: the cannon + the kegs
-				txt = "%d + %d" % [e["dmg"] - Balance.ATTACK_PER_CHARGE * used, Balance.ATTACK_PER_CHARGE * used]
+				var kegs: int = used * (Balance.CANNON_PER_CHARGE if e["src"] == "cannon" else Balance.ATTACK_PER_CHARGE)
+				if kegs < e["dmg"]:
+					txt = "%d + %d" % [e["dmg"] - kegs, kegs]
 			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), txt, UI.HURT, (54 if big else 36) + 4 * used, true)
 			await _wait((0.38 if big else 0.22) * speed / s)
 		"hit_player":
@@ -997,17 +1002,17 @@ func _draw_board_tags(cam: IsoCam) -> void:
 					+ ("  {pass}%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
 				ink = UI.CHARGE_INK
 			"R":
-				txt = "%d{hit}%s  {pass}%d" % [Balance.ARCHER_LAND_DAMAGE, twice, Balance.ARCHER_PASS_DAMAGE]
+				txt = "%d{hit}%s  {pass}%d" % [Combat.archer_damage(up, true), twice, Combat.archer_damage(up, false)]
 				ink = UI.GOOD_INK
 			"K":
-				txt = "%d{hit}" % (Balance.CANNON_PER_CHARGE * ch) + twice if ch > 0 else "{nokeg}"
+				txt = "%d{hit}" % Combat.cannon_damage(ch, up) + twice if ch > 0 or up else "{nokeg}"
 				ink = UI.HURT_INK
 			"L":   # the damage from here, or per space where the dice don't reach
-				txt = "%d{hit}" % (Balance.BALLISTA_PER_SPACE * c.spaces_to(i)) + twice if land.has(i) \
-					else "%d{hit}/{space}" % Balance.BALLISTA_PER_SPACE
+				txt = "%d{hit}" % Combat.ballista_damage(c.spaces_to(i), up) + twice if land.has(i) \
+					else "%d{hit}/{space}" % Combat.ballista_damage(1, up)
 				ink = UI.HURT_INK
 			"H":
-				txt = "+%d{heart}%s  {pass}%d" % [Balance.KITCHEN_LAND_HEAL, twice, Balance.KITCHEN_PASS_HEAL]
+				txt = "+%d{heart}%s  {pass}%d" % [Combat.kitchen_heal(up, true), twice, Combat.kitchen_heal(up, false)]
 				ink = UI.GOOD_INK
 			"X":
 				txt = "{nobolt}" if run.board.jam.has(e["id"]) else "{plus}{space}{plus}"
@@ -1184,14 +1189,16 @@ func _space_name(i: int) -> String:
 
 func _plain_name(i: int) -> String:
 	var e: Dictionary = run.board.entries[i]
+	var up := run.board.up_at(i)
+	var plus := "+" if up else ""
 	match e["type"]:
 		"A": return "Attack" + ("+  (pass: 2 damage)" if run.board.up_at(i) else "") + ("  primed" if run.board.primed(i) else "")
 		"D": return "Defend" + ("+  (pass: +2 Block)" if run.board.up_at(i) else "")
 		"C": return "Charge" + ("+  (pass: +1 Charge)" if run.board.up_at(i) else "")
-		"R": return "Archer: pass 3 damage, land 8"
-		"K": return "Cannon: land = 10 damage per Charge"
-		"L": return "Ballista: land = %d damage per space moved" % Balance.BALLISTA_PER_SPACE
-		"H": return "Field Kitchen: pass heal 1, land heal 5"
+		"R": return "Archer%s: pass %d damage, land %d" % [plus, Combat.archer_damage(up, false), Combat.archer_damage(up, true)]
+		"K": return "Cannon%s: land = %s%d damage per Charge" % [plus, "%d damage, +" % Balance.CANNON_UP_BASE if up else "", Balance.CANNON_PER_CHARGE]
+		"L": return "Ballista%s: land = %d damage per space moved" % [plus, Combat.ballista_damage(1, up)]
+		"H": return "Field Kitchen%s: pass heal %d, land heal %d" % [plus, Combat.kitchen_heal(up, false), Combat.kitchen_heal(up, true)]
 		"X": return "Amplifier: neighbours are upgraded (+)" + ("  JAMMED %d" % run.board.jam[e["id"]] if run.board.jam.has(e["id"]) else "")
 		"P": return Enemies.hazard_words(c.hazards[e["id"]]) if c.hazards.has(e["id"]) else "Empty plot"
 	return ""
@@ -1643,13 +1650,15 @@ func _reward_colour(r: String) -> Color:
 		"expand": col = Color("#c8c0ae")
 		"corner_shrine": col = Color("#8ff0d0")
 		"corner_forge": col = Color("#ff8a2a")
+		_ when LevelUp.RECRUITS.has(r): col = BoardLayout.space_colour(LevelUp.RECRUITS[r])
 		_ when TOWER_COL.has(LevelUp.TOWERS.get(r, "")): col = TOWER_COL[LevelUp.TOWERS[r]]
 	return col
 
 const CARD_MODEL := {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal", "R": "icon_archer", "X": "icon_amp",
 	"K": "mortar_siege", "H": "icon_pot", "corner_shrine": "tower_shrine", "corner_forge": "tower_forge",
 	"corner_battery": "tower_battery", "corner_banner": "tower_banner", "corner_wizard": "tower_wizard",
-	"corner_cauldron": "tower_cauldron", "corner_roost": "tower_roost", "L": "icon_ballista"}
+	"corner_cauldron": "tower_cauldron", "corner_roost": "tower_roost", "L": "icon_ballista",
+	"recruit_archer": "icon_archer", "recruit_cannon": "mortar_siege"}
 const CARD_GLYPH := {"upgrade": "plus", "expand": "plot", "demolish": "no", "swap": "swap"}
 
 ## The picture on a card: the piece as it stands on the board, or a glyph. k = the card's scale.
@@ -1695,6 +1704,7 @@ func _place_hint_base() -> String:
 	match chosen:
 		"demolish": return "Click a green space or plot to demolish it."
 		"upgrade": return "Click a green space to upgrade it (+)."
+		_ when LevelUp.RECRUITS.has(chosen): return "Click a green Attack to turn it into %s." % ("an Archer" if chosen == "recruit_archer" else "a Cannon")
 		"expand": return "Click a green space: a new plot goes right after it."
 		"swap":
 			if swap_first < 0:

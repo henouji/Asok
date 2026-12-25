@@ -17,8 +17,10 @@ const CORNERS := {
 }
 const SPACE_TYPES := ["A", "D", "C"]
 ## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen,
-## L Ballista. They are never upgraded.
+## L Ballista. They never come upgraded, but level-ups, the Forge and Amplifiers upgrade them.
 const BUFF_TYPES := ["R", "X", "K", "H", "L"]
+## Spaces with a + tier: all but the Amplifier.
+const UPGRADABLE := ["A", "D", "C", "R", "K", "H", "L"]
 const FILLABLE := ["A", "D", "C", "R", "X", "K", "H", "L"]
 ## Families, for sets of three. The Amplifier ("X") counts as every family.
 const FAMILY := {"A": "A", "R": "A", "K": "A", "L": "A", "D": "D", "H": "D", "C": "C"}
@@ -257,7 +259,7 @@ func set_space(id: int, type: String, up: bool = false) -> bool:
 	if i < 0 or entries[i]["corner"] or not (type in FILLABLE):
 		return false
 	entries[i]["type"] = type
-	entries[i]["up"] = up and type in SPACE_TYPES
+	entries[i]["up"] = up and type in UPGRADABLE
 	return true
 
 func can_remove(id: int, protected_id: int = -1) -> bool:
@@ -276,14 +278,14 @@ func remove(id: int, protected_id: int = -1) -> bool:
 
 func can_upgrade(id: int) -> bool:
 	var i := index_of(id)
-	return i >= 0 and not entries[i]["corner"] and entries[i]["type"] in SPACE_TYPES \
+	return i >= 0 and not entries[i]["corner"] and entries[i]["type"] in UPGRADABLE \
 		and not entries[i]["up"]
 
 ## True if the space is upgraded (+): by an upgrade, or because an active (not jammed) Amplifier
 ## stands right next to it on the ring.
 func up_at(i: int) -> bool:
 	var e := entry(i)
-	if e["corner"] or not e["type"] in SPACE_TYPES:
+	if e["corner"] or not e["type"] in UPGRADABLE:
 		return false
 	if e["up"]:
 		return true
@@ -326,6 +328,14 @@ func upgrade(id: int) -> bool:
 		return false
 	entries[index_of(id)]["up"] = true
 	return true
+
+## Turn an Attack into another gun. An upgrade stays.
+func can_recruit(id: int) -> bool:
+	var i := index_of(id)
+	return i >= 0 and not entries[i]["corner"] and entries[i]["type"] == "A"
+
+func recruit(id: int, type: String) -> bool:
+	return can_recruit(id) and set_space(id, type, entries[index_of(id)]["up"])
 
 ## A tower goes on an empty corner. Once none is left it replaces a different tower, never Start.
 func can_build_tower(id: int, piece: String) -> bool:

@@ -22,6 +22,12 @@ static func defs() -> Dictionary:
 	if _defs.is_empty():
 		for src in SOURCES:
 			_defs.merge(src.MODELS)
+		for nm in _defs.keys():   # {"like": other, "palette": {...}}: that model with some colours changed
+			var d: Dictionary = _defs[nm]
+			if d.has("like"):
+				var m: Dictionary = _defs[d["like"]].duplicate()
+				m["palette"] = m["palette"].merged(d["palette"], true)
+				_defs[nm] = m
 	return _defs
 
 static func has(name: String) -> bool:
