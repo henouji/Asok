@@ -7,6 +7,7 @@ var kind := ""
 var launch_seed := ""   # from the web address or the command line, for the first run
 var dimmer: ColorRect
 var menu_button: Button
+var tutorial: Tutorial
 
 const MENU := Rect2(70, 660, 44, 44)   # beside the "?"
 const IN_RUN := ["map", "fight", "rest"]
@@ -28,6 +29,9 @@ func _ready() -> void:
 	layer.add_child(dimmer)
 	apply_brightness()
 	launch_seed = _seed_from_launch()
+	tutorial = Tutorial.new()
+	tutorial.main = self
+	add_child(tutorial)
 	menu_button = UI.button(self, "{menu}", MENU, open_pause, "Menu (Esc)")
 	ToyTheme.plain(menu_button)
 	menu_button.focus_mode = Control.FOCUS_NONE   # Space speeds up a fight, it must not open this
@@ -54,6 +58,7 @@ func _swap(new_screen: Control, k: String) -> void:
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(screen)
 	menu_button.visible = k in IN_RUN
+	tutorial.move_to_front()
 	menu_button.move_to_front()
 
 func open_pause() -> void:
@@ -84,9 +89,12 @@ func show_start() -> void:
 
 ## seed_text blank or invalid = random.
 func start_run(seed_text: String) -> void:
-	var sd := int(seed_text) if seed_text.strip_edges().is_valid_int() else RunState.random_seed()
+	var typed := seed_text.strip_edges().is_valid_int()
+	var sd := int(seed_text) if typed else RunState.random_seed()
 	launch_seed = ""
 	run = RunState.new(sd)
+	if Settings.tutorial:
+		run.begin_tutorial(not typed)
 	refresh()
 
 ## Goes on with the saved run. If it can't be read, it is dropped.

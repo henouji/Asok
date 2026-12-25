@@ -154,9 +154,13 @@ func intent_glyphs() -> String:
 		"jam": return "{nobolt}%d" % Balance.JAM_TURNS
 	return "?"
 
+func _throw() -> int:
+	var n := run.rng.randi_range(1, 6)
+	return n if run.loaded_dice.is_empty() else run.loaded_dice.pop_front()
+
 func roll() -> Array:
 	assert(phase == "roll")
-	dice = [run.rng.randi_range(1, 6)]
+	dice = [_throw()]
 	rerolled = false
 	nudged = false
 	no_nudge = ooze_next
@@ -175,7 +179,7 @@ func can_reroll() -> bool:
 ## Roll a second die for a reroll token, once per roll. Then either die can be used.
 func reroll() -> Array:
 	assert(can_reroll())
-	dice = [dice[0], run.rng.randi_range(1, 6)]
+	dice = [dice[0], _throw()]
 	rerolled = true
 	run.tokens -= 1
 	_ev({"t": "tokens", "n": -1, "total": run.tokens})
@@ -1002,6 +1006,8 @@ func event_spots() -> Array:
 	return out
 
 func _jump_event() -> void:
+	if not run.loaded_dice.is_empty():   # the first turns of a tutorial
+		return
 	var spots := event_spots()
 	if spots.size() > 1:
 		spots.erase(event_id)   # it always visibly moves when it can
