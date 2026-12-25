@@ -12,6 +12,8 @@ const ATTACK_BASE := 7
 const ATTACK_PER_CHARGE := 5
 const ATTACK_UP_BASE := 10
 const DEFEND_BLOCK := 6
+## Share of your Block that is still there after a landing.
+const BLOCK_KEEP_PCT := 50
 const DEFEND_UP_BLOCK := 10
 const CHARGE_GAIN := 1
 const CHARGE_UP_GAIN := 2
@@ -49,14 +51,21 @@ const HAZARDS := {
 	"ooze": {"name": "Ooze", "pass": 0, "land": 0},
 	"wall": {"name": "Wall", "pass": 0, "land": 0},
 }
+## Traps get stronger with each row of the map, like monster HP.
+const TRAP_PER_ROW_PCT := 8
 ## When every plot is taken the enemy strengthens a hazard instead.
 const STRENGTHEN_PASS := 1
 const STRENGTHEN_LAND := 3
 
 const LOCK_LANDINGS := 2
 const SHOVE_STEPS := 2
+## The Hexer curses the space you stand on: it does nothing for this many landings, about one lap.
+const CURSE_LANDINGS := 8
+## This much damage between a Brute's wind-up and its next move cancels that move; more with each map row.
+const STAGGER_DAMAGE := 12
+const STAGGER_PER_ROW := 2
 ## Monster HP grows with each row of the map, whatever you stopped at on the way.
-const ENEMY_HP_PER_ROW_PCT := 20
+const ENEMY_HP_PER_ROW_PCT := 15
 
 ## Event cards
 const CARD_SURGE_CHARGE := 2
@@ -74,17 +83,24 @@ const SET_SIZE := 3
 const SET_ATTACK_DAMAGE := 3
 const SET_DEFEND_BLOCK := 3
 const SET_CHARGE_GAIN := 1
+## A set also works while it stands: with a Defend set, damage your Block stops hits the monster as
+## well, and with a Charge set you can hold this much more Charge.
+const SET_CHARGE_CAP := 1
 
 ## Towers (corner pieces built by level-ups).
+const SHRINE_PASS_HEAL := 1
+const SHRINE_LAND_HEAL_PCT := 15
+const FORGE_PASS_CHARGE := 1
+const FORGE_LAND_CHARGE := 1
 ## Battery: damage per gun, on the side before it when passed, on both sides when landed on.
 const BATTERY_PASS_DAMAGE := 2
-const BATTERY_LAND_DAMAGE := 5
+const BATTERY_LAND_DAMAGE := 4
 ## Banner: Block when passed, and this many spaces make a set on the sides next to it.
 const BANNER_PASS_BLOCK := 4
 const BANNER_SET_SIZE := 2
 ## Wizard: damage, and as much again for each Charge you hold; none of it is spent.
-const WIZARD_PASS_DAMAGE := 2
-const WIZARD_LAND_DAMAGE := 6
+const WIZARD_PASS_DAMAGE := 3
+const WIZARD_LAND_DAMAGE := 7
 ## Cauldron: damage when passed. Landing sets the enemy on fire: BURN_DAMAGE before each of its next
 ## BURN_TURNS moves.
 const CAULDRON_PASS_DAMAGE := 2
@@ -98,6 +114,8 @@ const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}
 
 ## The pick after a won normal fight (see WinPick).
 const WIN_CARDS := 3
+## Reroll tokens for skipping it.
+const SKIP_TOKENS := 1
 ## Chance that an Attack, Defend or Charge card comes upgraded (+).
 const WIN_UPGRADED_PCT := 25
 ## The kind of space a Fight on the map promises: A Attack, D Defend, C Charge, B a buff. Sums to 100.
@@ -116,7 +134,7 @@ const MAP_REST_CHANCE_PCT := 45
 ## it on, each row has this chance of one. There is always at least one, and always a way around them.
 const MAP_ELITE_FROM_ROW := 3
 const MAP_ELITE_CHANCE_PCT := 45
-const ELITE_HP_PCT := 125
+const ELITE_HP_PCT := 150
 ## Traps an Elite has already built when the fight starts, and towers to choose from for beating it.
 const ELITE_TRAPS := 1
 const ELITE_TOWER_CARDS := 2

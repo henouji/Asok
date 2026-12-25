@@ -7,8 +7,8 @@ extends RefCounted
 const CORNERS := {
 	"start": {"name": "Start", "pass": "level_up", "land": "level_up_heal"},
 	"empty": {"name": "Empty", "pass": "", "land": ""},
-	"shrine": {"name": "Shrine", "pass": "heal_2", "land": "heal_25pct"},
-	"forge": {"name": "Forge", "pass": "charge_1", "land": "upgrade_pick"},
+	"shrine": {"name": "Shrine", "pass": "shrine_pass", "land": "shrine_land"},
+	"forge": {"name": "Forge", "pass": "forge_pass", "land": "upgrade_pick"},
 	"battery": {"name": "Battery", "pass": "fire_before", "land": "fire_both"},
 	"banner": {"name": "Banner", "pass": "banner_block", "land": "next_twice"},
 	"wizard": {"name": "Wizard Tower", "pass": "zap", "land": "zap_big"},
@@ -158,6 +158,17 @@ func side_sets(i: int) -> Array:
 		if n[f] > 0 and n[f] + wild >= need:
 			out.append(f)
 	return out
+
+## True if some side has a set of this family.
+func has_set(family: String) -> bool:
+	for i in entries.size():
+		if entries[i]["corner"] and family in side_sets(i + 1):
+			return true
+	return false
+
+## The most Charge you can hold.
+func charge_cap() -> int:
+	return Balance.CHARGE_CAP + (Balance.SET_CHARGE_CAP if has_set("C") else 0)
 
 ## Families of the sets that entry i is part of: one at most, but an Amplifier can be in several.
 func sets_at(i: int) -> Array:

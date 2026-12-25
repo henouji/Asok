@@ -1,7 +1,7 @@
 class_name Enemies
 extends RefCounted
 ## The five enemies. Moves repeat in order. They never attack directly; they build on the board.
-## Move types: ["build", hazard_kind]  ["windup"]  ["shove"]  ["lock"]  ["jam"]
+## Move types: ["build", hazard_kind]  ["windup"]  ["shove"]  ["lock"]  ["jam"]  ["spread"] (Ooze)  ["curse"]
 
 const NORMAL := ["Slime", "Brute", "Hexer", "Shover"]
 const BOSS := "Warden"
@@ -9,11 +9,11 @@ const BOSS := "Warden"
 const NOT_FIRST := ["Brute"]
 
 const DATA := {
-	"Slime": {"hp": 14, "moves": [["build", "spikes"], ["build", "spikes"], ["build", "ooze"]]},
+	"Slime": {"hp": 16, "moves": [["build", "spikes"], ["build", "ooze"], ["spread"]]},
 	"Brute": {"hp": 20, "moves": [["windup"], ["build", "big_spikes"]]},
-	"Hexer": {"hp": 16, "moves": [["build", "spikes"], ["build", "rot"], ["jam"]]},
-	"Shover": {"hp": 18, "moves": [["build", "spikes"], ["shove"]]},
-	"Warden": {"hp": 48, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
+	"Hexer": {"hp": 16, "moves": [["build", "spikes"], ["build", "rot"], ["jam"], ["curse"]]},
+	"Shover": {"hp": 16, "moves": [["build", "spikes"], ["shove"]]},
+	"Warden": {"hp": 44, "moves": [["build", "spikes"], ["build", "wall"], ["build", "big_spikes"], ["lock"]]},
 }
 
 ## depth: rows of the map behind you (0 in the first row).
@@ -59,16 +59,18 @@ static func hazard_glyphs(h: Dictionary) -> String:
 static func hazard_words(h: Dictionary) -> String:
 	var out: Array[String] = []
 	if h["kind"] == "wall":
-		out.append("stops you, then breaks")
+		out.append("stops you")
 	if h["pass"] > 0:
 		out.append("pass %d damage" % h["pass"])
 	if h["land"] > 0:
 		out.append("land %d damage" % h["land"])
 	match h["kind"]:
 		"rot": out.append("landing loses all Charge")
-		"ooze": out.append("landing stops nudges next turn")
-	return "%s: %s" % [Balance.HAZARDS[h["kind"]]["name"], ", ".join(out)]
+		"ooze": out.append("no nudge next turn, and a space under it does nothing")
+	return "%s: %s. Landing breaks it" % [Balance.HAZARDS[h["kind"]]["name"], ", ".join(out)]
 
-static func new_hazard(kind: String) -> Dictionary:
+## level: how many times it was strengthened. depth: rows of the map behind you.
+static func new_hazard(kind: String, depth: int = 0) -> Dictionary:
 	var d: Dictionary = Balance.HAZARDS[kind]
-	return {"kind": kind, "pass": d["pass"], "land": d["land"]}
+	var k := 1.0 + depth * Balance.TRAP_PER_ROW_PCT / 100.0
+	return {"kind": kind, "pass": roundi(d["pass"] * k), "land": roundi(d["land"] * k), "level": 0}

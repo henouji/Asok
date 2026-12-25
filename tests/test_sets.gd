@@ -134,3 +134,36 @@ func test_set_change_only_looks() -> bool:
 	t.check(b.set_change(b.id_at(7), "P") == {"gained": [], "lost": ["A"]}, "taking one away breaks it")
 	t.check(b.set_change(b.id_at(6), "A") == {"gained": [], "lost": []}, "corners have no sets")
 	return true
+
+func test_defend_set_hits_back() -> bool:
+	var c := H.fight()
+	_put(c.run.board, 9, "D")
+	_put(c.run.board, 10, "D")
+	c.enemy_hp = 100
+	H.put(c, 5, "spikes")
+	c.run.block = 3
+	H.at(c, 4)
+	t.check(c.preview(2)["blocked"] == 3, "the preview counts it")
+	H.go(t, c, 2)   # over the spikes, onto the corner
+	t.check(c.enemy_hp == 97, "the 3 blocked damage hits the monster, wherever the set is; at %d" % c.enemy_hp)
+	c = H.fight()
+	c.enemy_hp = 100
+	H.put(c, 5, "spikes")
+	c.run.block = 3
+	H.at(c, 4)
+	H.go(t, c, 2)
+	t.check(c.enemy_hp == 100, "not without a set")
+	return true
+
+func test_charge_set_raises_the_limit() -> bool:
+	var c := H.fight()
+	c.run.add_charge(9)
+	t.check(c.run.charge == Balance.CHARGE_CAP, "the usual limit")
+	for i in [9, 10, 11]:
+		_put(c.run.board, i, "C")
+	c.run.add_charge(9)
+	t.check(c.run.charge == Balance.CHARGE_CAP + Balance.SET_CHARGE_CAP, "one more, got %d" % c.run.charge)
+	_put(c.run.board, 9, "A")
+	c.run.add_charge(1)
+	t.check(c.run.charge == Balance.CHARGE_CAP + Balance.SET_CHARGE_CAP, "a broken set takes none away")
+	return true

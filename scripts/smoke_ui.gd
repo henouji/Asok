@@ -6,6 +6,8 @@ var ghost_bad := 0
 var wins := 0
 var swaps := 0
 var swap_bad := 0
+var resumed := 0
+var resume_bad := 0
 
 ## A left click, the way the mouse would.
 func _click_at(p: Vector2) -> InputEventMouseButton:
@@ -17,6 +19,7 @@ func _click_at(p: Vector2) -> InputEventMouseButton:
 
 func _init() -> void:
 	preload("res://scenes/fight_screen.gd").instant = true
+	SaveFile.on = true
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	_run.call_deferred()
@@ -34,6 +37,16 @@ func _run() -> void:
 		var guard := 0
 		while main.run.phase != "victory" and main.run.phase != "defeat" and guard < 3000:
 			guard += 1
+			if guard % 11 == 0:   # close the game and go on with the saved run
+				var was: String = main.run.phase
+				var hp: int = main.run.hp
+				main.show_start()
+				main.continue_run()
+				resumed += 1
+				if main.run == null or main.run.phase != was or main.run.hp != hp:
+					resume_bad += 1
+					printerr("continue went wrong in %s" % was)
+					break
 			var r: RunState = main.run
 			var s = main.screen
 			match r.phase:
@@ -51,16 +64,18 @@ func _run() -> void:
 							if r.board.entry(o["target"])["type"] == "A": pick = o
 						# the ghost preview must match what the move really does (cards aside)
 						var g: Dictionary = s._ghost(pick)
+						var foe := c.enemy_hp
 						c.play(pick)
 						var drew := false
 						for e in c.events:
 							if e["t"] == "card": drew = true
+							if e["t"] == "hit_enemy" and e["src"] == "burn": foe -= e["dmg"]
 						if not drew and c.phase not in ["won", "lost", "forge"]:
 							ghost_checks += 1
-							# the enemy acts after the move but never changes HP or Charge
-							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens:
+							# the enemy acts after the move: a shove onto a trap counts too
+							if g["hp"] != r.hp or g["charge"] != r.charge or g["max_hp"] != r.max_hp or g["tokens"] != r.tokens or g["block"] != r.block or g["dealt"] != foe - c.enemy_hp:
 								ghost_bad += 1
-								printerr("ghost %s, real hp %d/%d charge %d tokens %d" % [g, r.hp, r.max_hp, r.charge, r.tokens])
+								printerr("ghost %s, real hp %d/%d charge %d tokens %d block %d dealt %d" % [g, r.hp, r.max_hp, r.charge, r.tokens, r.block, foe - c.enemy_hp])
 						main.refresh()
 					elif c.phase == "win_pick":
 						wins += 1
@@ -98,4 +113,6 @@ func _run() -> void:
 	print("ghost preview: %d moves checked, %d wrong" % [ghost_checks, ghost_bad])
 	print("new spaces after wins: %d offered" % wins)
 	print("swaps: %d picked with an undo first, %d wrong" % [swaps, swap_bad])
-	quit(0 if finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
+	print("continue: %d times, %d wrong" % [resumed, resume_bad])
+	SaveFile.clear()
+	quit(0 if resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)

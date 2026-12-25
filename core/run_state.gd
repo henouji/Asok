@@ -21,6 +21,8 @@ var message: String = ""
 var last_enemy: String = ""
 var death_enemy: String = ""
 var death_fight: int = 0
+var death_by: String = ""    # the trap that did it, e.g. "Spikes"
+var death_landed: bool = false   # landed on it, or passed it
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
 func _init(seed_in: int = 0) -> void:
@@ -40,7 +42,7 @@ func heal(n: int) -> int:
 	return hp - before
 
 func add_charge(n: int) -> void:
-	charge = mini(Balance.CHARGE_CAP, charge + n)
+	charge = maxi(charge, mini(board.charge_cap(), charge + n))   # a lost Charge set takes none away
 
 func add_tokens(n: int) -> void:
 	tokens = mini(Balance.TOKEN_CAP, tokens + n)

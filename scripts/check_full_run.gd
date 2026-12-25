@@ -7,9 +7,10 @@ extends SceneTree
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
-## --map random (see map_policy).
+## --map random (see map_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
+var likes := {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}
 
 ## --towers: the offer's Tower card becomes one of `only` that can be built, or goes if there is none.
 func _replace_towers(c: Combat, only: Array) -> void:
@@ -58,21 +59,24 @@ func _score(c: Combat, o: Dictionary) -> float:
 	var s := 0.0
 	# damage this move would take: weigh it more when HP is low
 	s -= p["total"] * (1.5 if hp_frac > 0.5 else 3.0)
+	if p["blocked"] > 0 and b.has_set("D"):   # it hits back
+		s += p["blocked"]
 	if p["total"] >= r.hp:
 		s -= 1000.0
 	var h = c.hazards.get(id)
 	if h != null:
 		if h["kind"] == "rot": s -= 2.0 * ch
 		if h["kind"] == "ooze": s -= 2.0
+		s += 1.0   # it breaks
 	if id == c.event_id:
 		s += 6.0 if hp_frac >= 0.5 else -2.0
-	elif c.lock.has(id):
+	elif c.lock.has(id) or (h != null and h["kind"] == "ooze" and e["type"] != "P"):
 		s -= 3.0
 	elif e["corner"]:
 		match e["type"]:
 			"start": s += 12.0 if hp_frac < 0.6 else 7.0
 			"shrine": s += 10.0 if hp_frac < 0.7 else 2.0
-			"forge": s += 6.0
+			"forge": s += 6.0 + 2.0 * (mini(b.charge_cap(), ch + Balance.FORGE_LAND_CHARGE) - ch)
 			"empty": s -= 1.0
 			"battery":
 				var bd := _battery_damage(c, li, true)
@@ -120,9 +124,16 @@ func _score(c: Combat, o: Dictionary) -> float:
 				s += 0.5
 	if e["type"] in ["A", "K", "C"] and _wizard_ahead(b, li):   # keep the Charge for the Wizard Tower
 		if e["type"] == "C":
-			s += WIZARD_HOLD * (mini(Balance.CHARGE_CAP, ch + 1) - ch)
+			s += WIZARD_HOLD * (mini(b.charge_cap(), ch + 1) - ch)
 		elif s < 100.0:
 			s -= WIZARD_HOLD * ch
+	if c.brace > 0 or c.intent()[0] == "shove":
+		var f := c.forecast(o)
+		if c.brace > 0 and f["dealt"] >= c.brace: s += STAGGER_WORTH
+		s -= f["shove"] * (1.5 if hp_frac > 0.5 else 3.0)
+		if p["total"] + f["shove"] >= r.hp: s -= 1000.0
+	if c.intent()[0] == "curse" and not e["corner"] and e["type"] in ["A", "R", "K", "L"]:
+		s -= CURSE_COST
 	for i in p["passed"]:
 		if b.entry(i)["type"] == "battery":
 			var pd := _battery_damage(c, i, false)
@@ -142,6 +153,10 @@ func _score(c: Combat, o: Dictionary) -> float:
 	if o["cost"] > 0 and not (not e["corner"] and e["type"] == "A") and not (e["corner"] and e["type"] == "start"):
 		s -= 3.0
 	return s
+
+## What cancelling Big Spikes is worth, and having a gun cursed.
+const STAGGER_WORTH := 6.0
+const CURSE_COST := 2.0
 
 ## What a reroll token is worth to this bot.
 const TOKEN_WORTH := 2.0
@@ -231,7 +246,7 @@ func _ring_value(b: Board) -> float:
 
 ## How much a space type is worth to this bot.
 func _space_value(t: String, up: bool) -> float:
-	var v: float = {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}[t]
+	var v: float = likes[t]
 	return v + (2.0 if up else 0.0)
 
 ## How much the bot likes completing (or losing) a set of each family.
@@ -332,7 +347,7 @@ func _stop_score(e: Dictionary, hp: float) -> float:
 	return s
 
 ## The bot takes an Elite with at least this share of its HP.
-var elite_hp := 0.7
+var elite_hp := 0.9
 
 ## This stop and the best way on from it. A fight is taken to cost some HP, a Rest gives some back.
 func _way_score(m: MapBoard, id: int, hp: float) -> float:
@@ -377,6 +392,9 @@ func _init() -> void:
 			reroll_min[k + 1] = float(m[k])
 	if "--map" in args:
 		map_policy = args[args.find("--map") + 1]
+	if "--likes" in args:
+		for kv in args[args.find("--likes") + 1].split(","):
+			likes[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
 	if "--worth" in args:   # e.g. --worth shrine=0,forge=8
 		for kv in args[args.find("--worth") + 1].split(","):
 			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
@@ -566,4 +584,9 @@ func _init() -> void:
 	for k in per_enemy:
 		pe_s += "%s %.1f  " % [k, float(per_enemy[k][1]) / per_enemy[k][0]]
 	print("turns per fight by enemy: ", pe_s)
+	var lost_s := ""
+	for k in Enemies.DATA:
+		if per_enemy.has(k):
+			lost_s += "%s %d/%d  " % [k, deaths_enemy.get(k, 0), per_enemy[k][0]]
+	print("fights lost by enemy: ", lost_s)
 	quit(0)

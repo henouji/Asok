@@ -5,7 +5,7 @@ extends RefCounted
 ## a new space or skip), then with banked levels to "reward" until every one has been picked. Each
 ## goes back to "won" when done.
 ##
-## Enemies never attack: each move builds a hazard on a plot (or shoves / locks). The plot the
+## Enemies never attack: each move builds a hazard on a plot (or shoves, locks, curses ...). The plot the
 ## next build goes on is chosen when the intent is shown (target_id).
 ##
 ## The rules are instant: the state is final the moment an action returns. Each action also
@@ -33,7 +33,10 @@ var roosts_used: Dictionary = {} # ids of the Dragon Roosts whose dragon has flo
 var moved: int = 0              # spaces of the current move, up to where it stopped (Ballista)
 var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
-var hazards: Dictionary = {}    # plot id -> {kind, pass, land}
+var hazards: Dictionary = {}    # id -> {kind, pass, land, level}; on plots, but Ooze spreads to spaces
+var depth: int = 0              # rows of the map behind you: the traps get stronger with it
+var brace: int = 0              # damage that still cancels a wound-up Brute's next move (0 = nothing to cancel)
+var staggered: bool = false     # ... and it was dealt
 var lock: Dictionary = {}       # id -> landings left
 var target_id: int = -1         # plot the shown intent builds on (-1 = none)
 var event_id: int = -1          # entry the event space sits on (-1 = none)
@@ -57,8 +60,9 @@ var hazards_at_end: int = 0
 
 var _card_depth: int = 0
 
-func _init(r: RunState, name: String, depth: int, elite: bool = false) -> void:
+func _init(r: RunState, name: String, depth_in: int, elite: bool = false) -> void:
 	run = r
+	depth = depth_in
 	enemy_name = name
 	is_boss = name == Enemies.BOSS
 	is_elite = elite
@@ -69,16 +73,33 @@ func _init(r: RunState, name: String, depth: int, elite: bool = false) -> void:
 		for k in Balance.ELITE_TRAPS:
 			var id := _choose_plot()
 			if id >= 0 and not hazards.has(id):
-				hazards[id] = Enemies.new_hazard("spikes")
+				hazards[id] = Enemies.new_hazard("spikes", depth)
 	_jump_event()
 	_pick_target()
 	events = []   # the screen builds the fight from the state
 
 func intent() -> Array:
 	var mv := Enemies.move(enemy_name, move_index)
+	if staggered:
+		return ["staggered"]
 	if mv[0] == "jam" and _jam_targets().is_empty():
 		return ["build", "spikes"]   # no working Amplifier to jam: build instead
+	if mv[0] == "spread" and _spread_targets().is_empty():
+		return ["build", "ooze"]
 	return mv
+
+## Ordinary entries next to an Ooze that it can spread to.
+func _spread_targets() -> Array:
+	var b := run.board
+	var r: Array = []
+	for i in b.size():
+		var id := b.id_at(i)
+		if b.entries[i]["corner"] or id == b.player_id or hazards.has(id):
+			continue
+		for d in [-1, 1]:
+			if hazards.get(b.id_at(i + d), {}).get("kind", "") == "ooze" and not id in r:
+				r.append(id)
+	return r
 
 func _jam_targets() -> Array:
 	var r: Array = []
@@ -99,9 +120,13 @@ func intent_text() -> String:
 				h["pass"] += Balance.STRENGTHEN_PASS
 				h["land"] += Balance.STRENGTHEN_LAND
 				return "Strengthen -> " + Enemies.hazard_label(h)
-			return Enemies.hazard_label(Enemies.new_hazard(mv[1]))
-		"windup": return "Wind-up (builds nothing)"
-		"shove": return "Shove you back %d" % Balance.SHOVE_STEPS
+			return Enemies.hazard_label(Enemies.new_hazard(mv[1], depth)) \
+				+ (". %d damage now cancels it" % brace if brace > 0 else "")
+		"windup": return "Wind-up. Then %d damage cancels its next move" % _stagger_damage()
+		"staggered": return "Staggered: does nothing"
+		"spread": return "Ooze spreads to a space beside it"
+		"curse": return "Curse the space you end on: it does nothing for %d landings" % Balance.CURSE_LANDINGS
+		"shove": return "Shove you back %d, and set off a trap there" % Balance.SHOVE_STEPS
 		"lock": return "Lock a space (%d landings)" % Balance.LOCK_LANDINGS
 		"jam": return "Jam an Amplifier (%d turns)" % Balance.JAM_TURNS
 	return "?"
@@ -118,7 +143,11 @@ func intent_glyphs() -> String:
 				h["pass"] += Balance.STRENGTHEN_PASS
 				h["land"] += Balance.STRENGTHEN_LAND
 				return "{%s}+ %s" % [h["kind"], Enemies.hazard_glyphs(h)]
-			return "{%s} %s" % [mv[1], Enemies.hazard_glyphs(Enemies.new_hazard(mv[1]))]
+			return "{%s} %s" % [mv[1], Enemies.hazard_glyphs(Enemies.new_hazard(mv[1], depth))] \
+				+ ("  %d{hit}{no}" % brace if brace > 0 else "")
+		"staggered": return "{no}"
+		"spread": return "{ooze}{go}"
+		"curse": return "{lock}{land}"
 		"windup": return "{dots}"
 		"shove": return "{shove}%d" % Balance.SHOVE_STEPS
 		"lock": return "{lock}%d" % Balance.LOCK_LANDINGS
@@ -182,6 +211,9 @@ func route_to(target: int) -> Dictionary:
 			best = o
 	return best
 
+func _stagger_damage() -> int:
+	return Balance.STAGGER_DAMAGE + depth * Balance.STAGGER_PER_ROW
+
 ## The path of a forward move, stopping at a Wall. {passed:[idx], landed:idx, wall:bool}
 func path_of(from: int, steps: int) -> Dictionary:
 	var b := run.board
@@ -195,13 +227,14 @@ func path_of(from: int, steps: int) -> Dictionary:
 		passed.append(i)
 	return {"passed": passed, "landed": (from + steps) % n, "wall": false}
 
-## HP the player would lose on this move (through Block): {pass, land, total, landed, wall}.
+## HP the player would lose on this move (through Block): {pass, land, total, blocked, landed, wall}.
 ## Does not change anything. Event cards are not predicted.
 func preview(steps: int) -> Dictionary:
 	var b := run.board
 	var p := path_of(b.player_index(), steps)
 	var block := run.block
 	var lost_pass := 0
+	var blocked := 0
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
 		if e["corner"] and b.corner_data(i)["pass"] == "banner_block":
@@ -212,13 +245,128 @@ func preview(steps: int) -> Dictionary:
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
+			blocked += s
 			lost_pass += h["pass"] - s
 	var lost_land := 0
 	var hl = hazards.get(b.id_at(p["landed"]))
 	if hl != null and hl["land"] > 0:
 		lost_land = hl["land"] - mini(block, hl["land"])
-	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land,
+		blocked += hl["land"] - lost_land
+	return {"pass": lost_pass, "land": lost_land, "total": lost_pass + lost_land, "blocked": blocked,
 		"landed": p["landed"], "wall": p["wall"], "passed": p["passed"]}
+
+## What a move would leave you with once the enemy has moved too: {hp, max_hp, soaked (Block used up by
+## hits), block, charge, tokens, card, dealt (damage to the enemy), shove (HP lost to a trap you are
+## shoved onto)}. It follows the same steps as _move (passes, then the landing); it changes nothing.
+## Event cards are not predicted (card = true when the move lands on the event space).
+func forecast(o: Dictionary) -> Dictionary:
+	var b := run.board
+	var p := path_of(b.player_index(), o["steps"])
+	var hp := run.hp
+	var mx := run.max_hp
+	var block := run.block
+	var soaked := 0
+	var dealt := 0
+	var ch := run.charge - int(o["cost"])
+	var cap := maxi(run.charge, b.charge_cap())
+	var tk := run.tokens
+	var bites := b.has_set("D")
+	for i in p["passed"]:
+		var e: Dictionary = b.entry(i)
+		if e["corner"]:
+			match b.corner_data(i)["pass"]:
+				"level_up", "level_up_heal":
+					mx += Balance.LEVEL_MAX_HP
+					hp = mini(mx, hp + Balance.LEVEL_HEAL)
+					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_PASS_TOKENS)
+				"shrine_pass": hp = mini(mx, hp + Balance.SHRINE_PASS_HEAL)
+				"forge_pass": ch = mini(cap, ch + Balance.FORGE_PASS_CHARGE)
+				"banner_block": block += Balance.BANNER_PASS_BLOCK
+				"fire_before": dealt += battery_shots(i, false) * Balance.BATTERY_PASS_DAMAGE
+				"zap": dealt += wizard_damage(ch, false)
+				"splash": dealt += Balance.CAULDRON_PASS_DAMAGE
+		elif e["type"] == "H":
+			hp = mini(mx, hp + Balance.KITCHEN_PASS_HEAL)
+		elif e["type"] == "R":
+			dealt += Balance.ARCHER_PASS_DAMAGE
+		elif b.up_at(i):
+			match e["type"]:
+				"A": dealt += Balance.ATTACK_UP_PASS_DAMAGE
+				"D": block += Balance.DEFEND_UP_PASS_BLOCK
+				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
+		var h = hazards.get(e["id"])
+		if h != null and h["pass"] > 0:
+			var s := mini(block, h["pass"])
+			block -= s
+			soaked += s
+			hp -= h["pass"] - s
+			if bites: dealt += s
+	var li: int = p["landed"]
+	var le: Dictionary = b.entry(li)
+	var hl = hazards.get(le["id"])
+	if hl != null:
+		if hl["kind"] == "rot":
+			ch = 0
+		if hl["land"] > 0:
+			var s := mini(block, hl["land"])
+			block -= s
+			soaked += s
+			hp -= hl["land"] - s
+			if bites: dealt += s
+	block = block * Balance.BLOCK_KEEP_PCT / 100
+	var card: bool = le["id"] == event_id
+	var fire := burn
+	var oozed: bool = hl != null and hl["kind"] == "ooze" and le["type"] != "P"
+	if hp > 0 and not card and not lock.has(le["id"]) and not oozed:
+		if le["corner"]:
+			match b.corner_data(li)["land"]:
+				"level_up", "level_up_heal":
+					mx += Balance.LEVEL_MAX_HP
+					hp = mini(mx, hp + Balance.LEVEL_HEAL)
+					hp = mini(mx, hp + mx * Balance.START_LAND_HEAL_PCT / 100)
+					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_LAND_TOKENS)
+				"shrine_land": hp = mini(mx, hp + mx * Balance.SHRINE_LAND_HEAL_PCT / 100)
+				"upgrade_pick": ch = mini(cap, ch + Balance.FORGE_LAND_CHARGE)
+				"fire_both": dealt += battery_shots(li, true) * Balance.BATTERY_LAND_DAMAGE
+				"zap_big": dealt += wizard_damage(ch, true)
+				"ignite": fire = Balance.BURN_TURNS
+				"dragon": dealt += 0 if roosts_used.has(le["id"]) else Balance.ROOST_LAND_DAMAGE
+		else:
+			var spaces: int = p["passed"].size() + 1
+			var times := 2 if banner_ready and _does_something(le, spaces) else 1
+			var up := b.up_at(li)
+			match le["type"]:
+				"A":
+					dealt += times * ((Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch)
+					ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
+				"D": block += times * (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK)
+				"C": ch = mini(cap, ch + times * (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN))
+				"R": dealt += times * Balance.ARCHER_LAND_DAMAGE
+				"K":
+					dealt += times * Balance.CANNON_PER_CHARGE * ch
+					ch = 0
+				"L": dealt += times * Balance.BALLISTA_PER_SPACE * spaces
+				"H": hp = mini(mx, hp + times * Balance.KITCHEN_LAND_HEAL)
+			var sets := b.sets_at(li)
+			if "A" in sets: dealt += Balance.SET_ATTACK_DAMAGE
+			if "D" in sets: block += Balance.SET_DEFEND_BLOCK
+			if "C" in sets: ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
+	# then the enemy: a shove onto a trap, if it is still standing
+	var shove := 0
+	if intent()[0] == "shove" and legs_left == 0 and not card and hp > 0:
+		var to := b.back_target(li, Balance.SHOVE_STEPS)
+		var ht = hazards.get(b.id_at(to)) if to != li else null
+		if ht != null and dealt + (Balance.BURN_DAMAGE if fire > 0 else 0) < enemy_hp:
+			if ht["kind"] == "rot":
+				ch = 0
+			var s := mini(block, ht["land"])
+			block -= s
+			soaked += s
+			shove = ht["land"] - s
+			hp -= shove
+			if bites: dealt += s
+	return {"hp": hp, "max_hp": mx, "soaked": soaked, "block": block, "charge": ch, "tokens": tk, "card": card,
+		"dealt": dealt, "shove": shove}
 
 func play(o: Dictionary) -> void:
 	assert(phase == "pick")
@@ -324,7 +472,33 @@ func _pass(i: int) -> void:
 func _blocked(lost: Array) -> String:
 	return "" if lost[1] == 0 else " (%d blocked)" % lost[1]
 
-## Land on index i: hazard first (through the move's Block), Block is lost, then the space's
+## The hazard on index i goes off as if landed on, through your Block, and breaks.
+func _spring(i: int) -> void:
+	var id := run.board.id_at(i)
+	var h: Dictionary = hazards[id]
+	var nm: String = Balance.HAZARDS[h["kind"]]["name"]
+	_ev({"t": "land", "at": i, "id": id, "what": h["kind"], "dmg": h["land"]})
+	match h["kind"]:
+		"rot":
+			var had := run.charge
+			run.charge = 0
+			_say("Rot: lose all Charge.")
+			_ev({"t": "rot", "at": i, "id": id})
+			if had > 0:
+				_ev({"t": "charge", "n": -had, "total": 0, "why": "rot"})
+		"ooze":
+			ooze_next = true
+			_say("Ooze: no nudge next turn.")
+			_ev({"t": "ooze", "at": i, "id": id})
+	if h["land"] > 0:
+		var lost := _hurt(h["land"], i, h["kind"], true)
+		dmg_land += lost[0]
+		_say("%s: %d damage%s." % [nm, lost[0], _blocked(lost)])
+	hazards.erase(id)
+	_say("The %s breaks." % nm)
+	_ev({"t": "trap_break", "at": i, "id": id, "hazard": h["kind"]})
+
+## Land on index i: hazard first (through the move's Block), half the Block is lost, then the space's
 ## own effect (or the event card). Returns true if it paused for a choice.
 func _land(i: int, allow_event: bool) -> bool:
 	var b := run.board
@@ -332,30 +506,11 @@ func _land(i: int, allow_event: bool) -> bool:
 	var id: int = e["id"]
 	var h = hazards.get(id)
 	if h != null:
-		_ev({"t": "land", "at": i, "id": id, "what": h["kind"], "dmg": h["land"]})
-		match h["kind"]:
-			"wall":
-				hazards.erase(id)
-				_say("The Wall breaks.")
-				_ev({"t": "wall_break", "at": i, "id": id})
-			"rot":
-				var had := run.charge
-				run.charge = 0
-				_say("Rot: lose all Charge.")
-				_ev({"t": "rot", "at": i, "id": id})
-				if had > 0:
-					_ev({"t": "charge", "n": -had, "total": 0, "why": "rot"})
-			"ooze":
-				ooze_next = true
-				_say("Ooze: no nudge next turn.")
-				_ev({"t": "ooze", "at": i, "id": id})
-		if h["land"] > 0:
-			var lost := _hurt(h["land"], i, h["kind"], true)
-			dmg_land += lost[0]
-			_say("%s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
+		_spring(i)
 	if run.block > 0:
-		_ev({"t": "block", "n": -run.block, "total": 0, "why": "landed"})
-	run.block = 0
+		var kept := run.block * Balance.BLOCK_KEEP_PCT / 100
+		_ev({"t": "block", "n": kept - run.block, "total": kept, "why": "landed"})
+		run.block = kept
 	if _check_over():
 		return false
 	var pause := false
@@ -368,6 +523,8 @@ func _land(i: int, allow_event: bool) -> bool:
 	if lock.has(id):
 		_say("Locked space: nothing happens.")
 		_ev({"t": "land", "at": i, "id": id, "what": "locked"})
+	elif h != null and h["kind"] == "ooze" and e["type"] != "P":
+		_say("The space under the Ooze does nothing this time.")
 	elif e["corner"]:
 		var d: Dictionary = b.corner_data(i)
 		_ev({"t": "land", "at": i, "id": id, "what": e["type"]})
@@ -483,15 +640,15 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 	match eff:
 		"level_up", "level_up_heal":
 			_level_up(landed)
-		"heal_2":
-			_heal(2)
-			_say("Shrine: heal 2.")
-		"heal_25pct":
-			_heal(run.max_hp * 25 / 100)
+		"shrine_pass":
+			_heal(Balance.SHRINE_PASS_HEAL)
+			_say("Shrine: heal %d." % Balance.SHRINE_PASS_HEAL)
+		"shrine_land":
+			_heal(run.max_hp * Balance.SHRINE_LAND_HEAL_PCT / 100)
 			_say("Shrine: healed.")
-		"charge_1":
-			_add_charge(1)
-			_say("Forge: +1 Charge.")
+		"forge_pass":
+			_add_charge(Balance.FORGE_PASS_CHARGE)
+			_say("Forge: +%d Charge." % Balance.FORGE_PASS_CHARGE)
 		"fire_before":
 			_fire_battery(run.board.battery_guns(i, false), Balance.BATTERY_PASS_DAMAGE)
 		"fire_both":
@@ -523,6 +680,8 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 				_hit(Balance.ROOST_LAND_DAMAGE, "dragon", {"at": i, "id": rid})
 				_say("Dragon: %d damage." % Balance.ROOST_LAND_DAMAGE)
 		"upgrade_pick":
+			_add_charge(Balance.FORGE_LAND_CHARGE)
+			_say("Forge: +%d Charge." % Balance.FORGE_LAND_CHARGE)
 			if not LevelUp.targets("upgrade", run.board).is_empty():
 				phase = "forge"
 				offer = ["upgrade"]
@@ -666,6 +825,8 @@ func _enemy_act(extra: bool) -> void:
 			return
 	var mv := intent()
 	move_index += 1
+	brace = 0
+	staggered = false
 	_ev({"t": "enemy", "name": enemy_name, "move": mv[0], "frenzy": extra})
 	var t := enemy_name + (" (Frenzy): " if extra else ": ")
 	match mv[0]:
@@ -673,13 +834,25 @@ func _enemy_act(extra: bool) -> void:
 			t += _build(mv[1])
 		"windup":
 			t += "winds up."
+			brace = _stagger_damage()
 			_ev({"t": "windup"})
+		"staggered":
+			t += "is staggered and does nothing."
+			_ev({"t": "stagger"})
+		"spread":
+			t += _spread()
+		"curse":
+			t += _curse()
 		"shove":
 			var from := run.board.player_index()
 			var ni := run.board.back_target(from, Balance.SHOVE_STEPS)
 			_ev({"t": "shove", "from": from, "to": ni})
 			_back_to(ni)
 			t += "shoves you back."
+			if ni != from and hazards.has(run.board.id_at(ni)):
+				_say(t)
+				t = ""
+				_spring(ni)
 		"lock":
 			t += _do_lock()
 		"jam":
@@ -711,7 +884,31 @@ func _choose_plot() -> int:
 	return pool[run.rng.randi_range(0, pool.size() - 1)]
 
 func _pick_target() -> void:
-	target_id = _choose_plot() if intent()[0] == "build" else -1
+	target_id = -1
+	match intent()[0]:
+		"build": target_id = _choose_plot()
+		"spread": target_id = _any(_spread_targets())
+
+func _any(ids: Array) -> int:
+	return -1 if ids.is_empty() else ids[run.rng.randi_range(0, ids.size() - 1)]
+
+func _spread() -> String:
+	var spots := _spread_targets()
+	if not target_id in spots:   # you landed there, or the Ooze beside it is gone
+		target_id = _any(spots)
+	hazards[target_id] = Enemies.new_hazard("ooze", depth)
+	_ev({"t": "build", "at": run.board.index_of(target_id), "id": target_id, "hazard": "ooze", "pass": 0, "land": 0})
+	return "the Ooze spreads."
+
+## The space under the knight stops working for a while. Plots and corners can't be cursed.
+func _curse() -> String:
+	var i := run.board.player_index()
+	if not run.board.entry(i)["type"] in Board.FILLABLE:
+		_ev({"t": "lock_fizzle"})
+		return "finds nothing to curse."
+	lock[run.board.player_id] = Balance.CURSE_LANDINGS
+	_ev({"t": "lock", "id": run.board.player_id, "at": i, "n": Balance.CURSE_LANDINGS})
+	return "curses the space you stand on."
 
 func _build(kind: String) -> String:
 	var t := target_id
@@ -724,10 +921,11 @@ func _build(kind: String) -> String:
 	if hazards.has(t):
 		hazards[t]["pass"] += Balance.STRENGTHEN_PASS
 		hazards[t]["land"] += Balance.STRENGTHEN_LAND
+		hazards[t]["level"] += 1
 		_ev({"t": "strengthen", "at": at, "id": t, "hazard": hazards[t]["kind"],
-			"pass": hazards[t]["pass"], "land": hazards[t]["land"]})
+			"pass": hazards[t]["pass"], "land": hazards[t]["land"], "level": hazards[t]["level"]})
 		return "strengthens it to %s." % Enemies.hazard_label(hazards[t])
-	hazards[t] = Enemies.new_hazard(kind)
+	hazards[t] = Enemies.new_hazard(kind, depth)
 	_ev({"t": "build", "at": at, "id": t, "hazard": kind, "pass": hazards[t]["pass"],
 		"land": hazards[t]["land"]})
 	return "builds %s." % Enemies.hazard_label(hazards[t])
@@ -837,6 +1035,7 @@ func choose_win_card(card: String, target: int) -> bool:
 
 func skip_win_pick() -> void:
 	assert(phase == "win_pick")
+	run.add_tokens(Balance.SKIP_TOKENS)
 	_end_win_pick("Skipped the new space.")
 
 func _end_win_pick(what: String) -> void:
@@ -896,8 +1095,14 @@ func _ev(d: Dictionary) -> void:
 
 func _hurt(n: int, at: int, src: String, landed: bool) -> Array:
 	var lost := run.hurt(n)
+	if run.hp <= 0 and run.death_by == "":
+		run.death_by = Balance.HAZARDS[src]["name"]
+		run.death_landed = landed
 	_ev({"t": "hit_player", "dmg": lost[0], "blocked": lost[1], "hp": run.hp, "block": run.block,
 		"at": at, "src": src, "land": landed})
+	if lost[1] > 0 and run.hp > 0 and enemy_hp > 0 and run.board.has_set("D"):
+		_hit(lost[1], "riposte")
+		_say("Defend set: %d damage back." % lost[1])
 	return lost
 
 func _hit(dmg: int, src: String, more: Dictionary = {}) -> void:
@@ -905,6 +1110,11 @@ func _hit(dmg: int, src: String, more: Dictionary = {}) -> void:
 	var e := {"t": "hit_enemy", "dmg": dmg, "hp": enemy_hp, "src": src}
 	e.merge(more)
 	_ev(e)
+	if brace > 0:
+		brace = maxi(0, brace - dmg)
+		if brace == 0 and enemy_hp > 0:
+			staggered = true
+			_say("The %s staggers!" % enemy_name)
 
 ## The second hit of a space on index i after a Banner: the same damage, no more Charge.
 func _hit_again(dmg: int, src: String, i: int) -> void:

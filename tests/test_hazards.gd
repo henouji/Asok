@@ -17,6 +17,7 @@ func test_spikes_pass_and_land() -> bool:
 	H.go(t, c, 1)   # lands on 2
 	t.check(c.run.hp == P - SP["pass"] - SP["land"], "land, hp %d" % c.run.hp)
 	t.check(c.dmg_land == SP["land"], "counted as land damage")
+	t.check(c.hazards.is_empty(), "landing on them breaks them")
 	return true
 
 func test_big_spikes() -> bool:
@@ -87,14 +88,24 @@ func test_wall_stops_move() -> bool:
 	t.check(pv["wall"] and pv["landed"] == 5, "preview stops at the Wall")
 	return true
 
-func test_backward_never_triggers() -> bool:
+func test_shove_sets_off_the_trap_it_ends_on() -> bool:
 	var c := H.fight(1, "Shover")
 	H.put(c, 2, "spikes")
 	H.at(c, 3)
 	c.move_index = 1
+	c.dice = [1]
+	c.phase = "pick"
+	t.check(c.forecast(c.options()[0])["shove"] == SP["land"], "the forecast knows")
 	H.go(t, c, 1)   # land 4, shoved back to 2 (spikes)
 	t.check(c.run.board.player_index() == 2, "on the spikes plot")
-	t.check(c.run.hp == P, "shove over/onto hazards does nothing")
+	t.check(c.run.hp == P - SP["land"] and c.hazards.is_empty(), "they hit and break, hp %d" % c.run.hp)
+	# spikes on the way back do nothing
+	c = H.fight(1, "Shover")
+	H.put(c, 2, "spikes")
+	H.at(c, 2)
+	c.move_index = 1
+	H.go(t, c, 1)   # land 3, shoved back over 2 to 1
+	t.check(c.run.board.player_index() == 1 and c.run.hp == P, "only the space you end on counts")
 	return true
 
 func test_preview_damage() -> bool:
@@ -141,8 +152,9 @@ func test_hazards_only_on_plots() -> bool:
 				c.play(os[c.run.rng.randi_range(0, os.size() - 1)])
 				if c.phase == "forge": c.choose_forge(LevelUp.targets("upgrade", c.run.board)[0])
 				for id in c.hazards:
-					t.check(c.run.board.is_plot(c.run.board.index_of(id)), "hazard on a plot")
-				if c.target_id >= 0:
+					t.check(c.run.board.is_plot(c.run.board.index_of(id)) or c.hazards[id]["kind"] == "ooze", "only Ooze leaves the plots")
+					t.check(not c.run.board.entry(c.run.board.index_of(id))["corner"], "no hazard on a corner")
+				if c.target_id >= 0 and c.intent()[0] == "build":
 					t.check(c.run.board.is_plot(c.run.board.index_of(c.target_id)), "target is a plot")
 					t.check(c.target_id != c.run.board.player_id, "target is not the player's space")
 	return true
@@ -187,4 +199,68 @@ func test_enemy_moves_table() -> bool:
 	for n in Enemies.DATA:
 		for mv in Enemies.DATA[n]["moves"]:
 			t.check(mv[0] != "attack" and mv[0] != "block", "no direct attacks or block")
+	return true
+
+func test_traps_get_stronger_by_row() -> bool:
+	var h := Enemies.new_hazard("spikes", 4)
+	t.check(h["land"] == roundi(SP["land"] * (1.0 + 4 * Balance.TRAP_PER_ROW_PCT / 100.0)), "row 5: %s" % str(h))
+	t.check(Enemies.new_hazard("spikes")["land"] == SP["land"], "row 1 as listed")
+	return true
+
+func test_ooze_spreads_and_covers_a_space() -> bool:
+	var c := H.fight(1, "Slime")
+	c.enemy_hp = 100
+	H.put(c, 2, "ooze")   # its neighbours are the Attack at 1 and the Defend at 3
+	c.move_index = 2
+	c._pick_target()
+	t.check(c.intent()[0] == "spread" and c.run.board.index_of(c.target_id) in [1, 3], "the shown target is beside it")
+	c.target_id = c.run.board.id_at(1)
+	H.at(c, 4)
+	H.go(t, c, 1)
+	t.check(c.hazards[c.run.board.id_at(1)]["kind"] == "ooze", "it spread to the Attack")
+	H.at(c, 0)
+	c.move_index = 1   # builds, so nothing touches the Attack
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100, "the Attack under it does nothing")
+	t.check(not c.hazards.has(c.run.board.id_at(1)) and c.ooze_next, "but it is clean again, and no nudge")
+	H.at(c, 0)
+	c.move_index = 1
+	H.go(t, c, 1)
+	t.check(c.enemy_hp == 100 - Balance.ATTACK_BASE, "and works the next time")
+	c = H.fight(1, "Slime")
+	c.move_index = 2
+	t.check(c.intent() == ["build", "ooze"], "with no Ooze to spread it builds one")
+	return true
+
+func _wound_up() -> Combat:
+	var c := H.fight()
+	c.enemy_hp = 100
+	H.go(t, c, 2)   # onto a plot; the Brute winds up
+	return c
+
+func test_enough_damage_staggers_the_brute() -> bool:
+	var c := _wound_up()
+	t.check(c.brace == Balance.STAGGER_DAMAGE, "wound up, %d to go" % c.brace)
+	H.at(c, 0)
+	c.run.charge = 1   # 7 + 5 = 12
+	H.go(t, c, 1, 0, false)
+	t.check(c.hazards.is_empty(), "no Big Spikes")
+	t.check(c.intent()[0] == "windup" and c.brace == 0 and not c.staggered, "and it starts over")
+	c = _wound_up()
+	H.at(c, 0)
+	H.go(t, c, 1, 0, false)   # 7 is not enough
+	t.check(c.hazards.size() == 1 and c.brace == 0, "Big Spikes built")
+	return true
+
+func test_curse_hits_the_space_you_end_on() -> bool:
+	var c := H.fight(1, "Hexer")
+	c.enemy_hp = 100
+	c.move_index = 3
+	H.go(t, c, 1)
+	t.check(c.lock.get(c.run.board.id_at(1), 0) == Balance.CURSE_LANDINGS, "the Attack is cursed")
+	c = H.fight(1, "Hexer")
+	c.enemy_hp = 100
+	c.move_index = 3
+	H.go(t, c, 2)
+	t.check(c.lock.is_empty(), "a plot can't be")
 	return true

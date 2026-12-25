@@ -38,7 +38,7 @@ var fly_t := 9.0
 var fly_from := Rect2()
 var mouse := Vector2(-100, -100)
 var blk_anim := 0.0             # the Block layer's size in HP (grows in, shrinks away)
-var keg_drop: Array = [9.0, 9.0, 9.0]   # time since a keg dropped into each slot
+var keg_drop: Array = [9.0, 9.0, 9.0, 9.0]   # time since a keg dropped into each slot
 var keg_kept := 9.0             # time since a primed Attack kept a keg
 var puffs: Array = []           # {p: screen point, t}
 var rolling: Array = []         # kegs rolling into a cannon: {k: slot, i: board index, t, delay}
@@ -174,7 +174,9 @@ func _rebuild_buttons() -> void:
 			dyn.append(cb)
 		"win_pick", "reward":
 			if c.phase == "win_pick" or c.tower_due:
-				dyn.append(UI.button(self, "Skip", SKIP, _on_skip))
+				var pay := c.phase == "win_pick" and run.tokens < Balance.TOKEN_CAP
+				dyn.append(UI.button(self, "Skip  +%d{token}" % Balance.SKIP_TOKENS if pay else "Skip", SKIP, _on_skip,
+					"Take nothing" + (" and get a reroll token" if pay else "")))
 			if swap_first >= 0:
 				dyn.append(UI.button(self, "Undo pick", SKIP, _on_swap_cancel))
 			if chosen == "":
@@ -237,7 +239,7 @@ func _win_card_text(r: String) -> String:
 			var s := "Land: %d damage, +%d per Charge." % [Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE, Balance.ATTACK_PER_CHARGE]
 			return s + (" Pass: %d." % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
 		"D":
-			return "Land: +%d Block." % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
+			return "Land: +%d Block. Half stays after a move." % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) \
 				+ (" Pass: +%d." % Balance.DEFEND_UP_PASS_BLOCK if up else "")
 		"C":
 			return "Land: +%d Charge." % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) \
@@ -257,8 +259,8 @@ func _card_text(r: String) -> String:
 		"swap": return "Two spaces trade places."
 		"expand": return "Add a new empty plot."
 		"demolish": return "Remove a space or plot."
-		"corner_shrine": return "Pass: heal 2. Land: heal 25%."
-		"corner_forge": return "Pass: +1 Charge. Land: upgrade."
+		"corner_shrine": return "Pass: heal %d. Land: heal %d%%." % [Balance.SHRINE_PASS_HEAL, Balance.SHRINE_LAND_HEAL_PCT]
+		"corner_forge": return "Pass: +%d Charge. Land: +%d Charge and an upgrade." % [Balance.FORGE_PASS_CHARGE, Balance.FORGE_LAND_CHARGE]
 		"corner_battery": return "Pass: guns before hit for %d. Land: both sides hit for %d." % [
 			Balance.BATTERY_PASS_DAMAGE, Balance.BATTERY_LAND_DAMAGE]
 		"corner_banner": return "Pass: +%d Block. Land: next space x2. Sets need only %d." % [
@@ -537,7 +539,7 @@ func _apply(e: Dictionary) -> void:
 			var now: int = e["total"]
 			if not instant:
 				if now > old:   # a keg drops into each new slot
-					for k in range(old, mini(now, Balance.CHARGE_CAP)):
+					for k in range(old, mini(now, keg_drop.size())):
 						keg_drop[k] = 0.0
 				elif now < old and e.get("why", "") != "attack":   # spent: the kegs puff away
 					for k in range(now, old):
@@ -721,10 +723,14 @@ func _play_one(e: Dictionary) -> void:
 			_float_at(b3.hazard_top(e["id"]), "{stop}", UI.TEXT, 30)
 			b3.shake(4.0)
 			await _wait(0.25)
-		"wall_break":
+		"trap_break":
 			b3.remove_hazard(e["id"], true)
-			b3.shake(6.0)
+			b3.shake(6.0 if e["hazard"] == "wall" else 3.0)
 			await _wait(0.3)
+		"stagger":
+			b3.flinch_enemy(true, s)
+			_float_at(b3.enemy_head(), "{big_spikes}{no}", UI.GOOD_INK, 32)
+			await _wait(0.45)
 		"rot":
 			_float_at(b3.knight_head(), "{rot}{nokeg}", UI.CHARGE_INK, 26)
 			await _wait(0.3)
@@ -752,7 +758,7 @@ func _play_one(e: Dictionary) -> void:
 			b3.windup_enemy(false, s)
 			b3.fly_cubes(e["id"], s)
 			await _wait(0.42)
-			b3.strengthen_hazard(e["id"], b3._level_of({"kind": e["hazard"], "land": e["land"]}), speed)
+			b3.strengthen_hazard(e["id"], e["level"], speed)
 			if b3.hz.has(e["id"]):
 				b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			_float_at(b3.hazard_top(e["id"]), "{%s}+" % e["hazard"], UI.HURT_INK, 26)
@@ -1009,7 +1015,7 @@ func _draw_board_tags(cam: IsoCam) -> void:
 		var bonus := _set_glyphs(i)
 		if bonus != "":
 			txt += "  {set}" + bonus
-		if c.lock.has(e["id"]):   # landing there does nothing
+		if c.lock.has(e["id"]) or c.hazards.has(e["id"]):   # locked, or under Ooze: landing there does nothing
 			continue
 		_court_badge(cam, i, land.has(i), txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
 	_draw_set_tags(cam)
@@ -1049,8 +1055,8 @@ func _set_text(i: int) -> String:
 	for f in run.board.sets_at(i):
 		match f:
 			"A": out.append("+%d dmg" % Balance.SET_ATTACK_DAMAGE)
-			"D": out.append("+%d Block" % Balance.SET_DEFEND_BLOCK)
-			"C": out.append("+%d Charge" % Balance.SET_CHARGE_GAIN)
+			"D": out.append("+%d Block, and blocked damage hits back" % Balance.SET_DEFEND_BLOCK)
+			"C": out.append("+%d Charge, and you can hold %d" % [Balance.SET_CHARGE_GAIN, run.board.charge_cap()])
 	return " ".join(out)
 
 ## The same in glyphs, for the tags on the board.
@@ -1158,8 +1164,8 @@ func _space_name(i: int) -> String:
 			"start": return "Start: pass = level up +%d reroll token, land = level + heal %d%% +%d tokens" % [
 				Balance.START_PASS_TOKENS, Balance.START_LAND_HEAL_PCT, Balance.START_LAND_TOKENS]
 			"empty": return "Empty corner"
-			"shrine": return "Shrine: pass heal 2, land heal 25%"
-			"forge": return "Forge: pass +1 Charge, land = upgrade"
+			"shrine": return "Shrine: pass heal %d, land heal %d%%" % [Balance.SHRINE_PASS_HEAL, Balance.SHRINE_LAND_HEAL_PCT]
+			"forge": return "Forge: pass +%d Charge, land = +%d Charge and an upgrade" % [Balance.FORGE_PASS_CHARGE, Balance.FORGE_LAND_CHARGE]
 			"battery": return "Battery: guns fire. Pass: side before, %d each. Land: both sides, %d each" % [
 				Balance.BATTERY_PASS_DAMAGE, Balance.BATTERY_LAND_DAMAGE]
 			"banner": return "Banner: pass +%d Block, land = next space works twice. Sets need %d beside it" % [
@@ -1170,6 +1176,8 @@ func _space_name(i: int) -> String:
 				Balance.CAULDRON_PASS_DAMAGE, Balance.BURN_DAMAGE, Balance.BURN_TURNS]
 			"roost": return "Dragon Roost: land %d damage, once per fight" % Balance.ROOST_LAND_DAMAGE \
 				+ ("  USED" if c.roosts_used.has(e["id"]) else "")
+	if c.hazards.has(e["id"]) and e["type"] != "P":
+		return _plain_name(i) + "  ·  " + Enemies.hazard_words(c.hazards[e["id"]])
 	var nm := _plain_name(i)
 	var bonus := _set_text(i)
 	return nm + ("  ·  set: " + bonus if bonus != "" else "")
@@ -1260,15 +1268,16 @@ func _draw_target_labels(cam: IsoCam) -> void:
 	for i in t:
 		var o: Dictionary = t[i]
 		var pv := c.preview(o["steps"])
+		var hurt: int = pv["total"] + c.forecast(o)["shove"]   # with the trap a Shover then pushes you onto
 		# one line per target, outside the wall
-		var txt := ("-%d{heart}" % pv["total"]) if pv["total"] > 0 else "{ok}"
+		var txt := ("-%d{heart}" % hurt) if hurt > 0 else "{ok}"
 		if pv["wall"]:
 			txt = "{stop} " + txt
 		if o["cost"] > 0:
 			txt = "-1{keg}" if txt == "{ok}" else txt + "  -1{keg}"
 		if _no_room.has(i):
 			txt = _no_room[i] + "  " + txt
-		var ink: Color = UI.HURT_INK if pv["total"] > 0 else UI.GOOD_INK
+		var ink: Color = UI.HURT_INK if hurt > 0 else UI.GOOD_INK
 		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 17)
 
 ## The number on each die, under it. The board's badges keep clear of the dice and these.
@@ -1324,76 +1333,8 @@ func _ghost_option() -> Dictionary:
 		return t[hover]
 	return {}
 
-## What a move would leave you with: {hp, max_hp, soaked (Block used up by hits), charge, tokens, card}.
-## It follows the same steps as Combat._move (passes, then the landing); it changes nothing.
-## Event cards are not predicted (card = true when the move lands on the event space).
 func _ghost(o: Dictionary) -> Dictionary:
-	var b := run.board
-	var p := c.path_of(b.player_index(), o["steps"])
-	var hp := run.hp
-	var mx := run.max_hp
-	var block := run.block
-	var soaked := 0
-	var ch := run.charge - int(o["cost"])
-	var cap := Balance.CHARGE_CAP
-	var tk := run.tokens
-	for i in p["passed"]:
-		var e: Dictionary = b.entry(i)
-		if e["corner"]:
-			match b.corner_data(i)["pass"]:
-				"level_up", "level_up_heal":
-					mx += Balance.LEVEL_MAX_HP
-					hp = mini(mx, hp + Balance.LEVEL_HEAL)
-					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_PASS_TOKENS)
-				"heal_2":
-					hp = mini(mx, hp + 2)
-				"charge_1":
-					ch = mini(cap, ch + 1)
-				"banner_block":
-					block += Balance.BANNER_PASS_BLOCK
-		elif e["type"] == "H":
-			hp = mini(mx, hp + Balance.KITCHEN_PASS_HEAL)
-		elif b.up_at(i):
-			match e["type"]:
-				"D": block += Balance.DEFEND_UP_PASS_BLOCK
-				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
-		var h = c.hazards.get(e["id"])
-		if h != null and h["pass"] > 0:
-			var s := mini(block, h["pass"])
-			block -= s
-			soaked += s
-			hp -= h["pass"] - s
-	var li: int = p["landed"]
-	var le: Dictionary = b.entry(li)
-	var hl = c.hazards.get(le["id"])
-	if hl != null:
-		if hl["kind"] == "rot":
-			ch = 0
-		if hl["land"] > 0:
-			var s := mini(block, hl["land"])
-			soaked += s
-			hp -= hl["land"] - s
-	var card: bool = le["id"] == c.event_id
-	if hp > 0 and not card and not c.lock.has(le["id"]):
-		if le["corner"]:
-			match b.corner_data(li)["land"]:
-				"level_up", "level_up_heal":
-					mx += Balance.LEVEL_MAX_HP
-					hp = mini(mx, hp + Balance.LEVEL_HEAL)
-					hp = mini(mx, hp + mx * Balance.START_LAND_HEAL_PCT / 100)
-					tk = mini(Balance.TOKEN_CAP, tk + Balance.START_LAND_TOKENS)
-				"heal_25pct":
-					hp = mini(mx, hp + mx * 25 / 100)
-		else:
-			var times := 2 if c.works_twice(li) else 1
-			match le["type"]:
-				"A": ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
-				"C": ch = mini(cap, ch + times * (Balance.CHARGE_UP_GAIN if b.up_at(li) else Balance.CHARGE_GAIN))
-				"K": ch = 0
-				"H": hp = mini(mx, hp + times * Balance.KITCHEN_LAND_HEAL)
-			if "C" in b.sets_at(li):
-				ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
-	return {"hp": hp, "max_hp": mx, "soaked": soaked, "charge": ch, "tokens": tk, "card": card}
+	return c.forecast(o)
 
 func _draw_plate() -> void:
 	UI.panel(self, HERO, UI.PANEL, 22)
@@ -1472,8 +1413,8 @@ func _draw_hp_bar(g: Dictionary, blink: float) -> void:
 	# the Block amount, on a small shield badge at the bar's right end
 	if blk > 0.0:
 		var lab := "+%d" % shown.get("block", run.block)
-		if soaked > 0:
-			lab = "+%d → +%d" % [shown.get("block", run.block), maxi(shown.get("block", run.block) - soaked, 0)]
+		if g.get("block", run.block) != run.block:
+			lab = "+%d → +%d" % [run.block, g["block"]]
 		var lw := UI.text_w(lab, 18) + 34
 		var br := Rect2(Vector2(r.end.x - lw - 10, r.position.y - 11), Vector2(lw, 26))
 		Pnt.rrect(self, br.grow(2), 13 + 2, UI.EDGE)
@@ -1497,7 +1438,8 @@ func _small_shield(c0: Vector2) -> void:
 func _draw_kegs(g: Dictionary, blink: float) -> void:
 	var have: int = shown.get("charge", run.charge)
 	var want: int = g.get("charge", have)
-	for k in Balance.CHARGE_CAP:
+	var slots := mini(maxi(run.board.charge_cap(), have), keg_drop.size())
+	for k in slots:
 		var p := _keg_pos(k)
 		UI.keg(self, p, 1.0, 0.0, "empty")
 		var flying := false
@@ -1526,7 +1468,7 @@ func _draw_kegs(g: Dictionary, blink: float) -> void:
 		for k in 5:
 			var a := TAU * k / 5.0 + 0.4
 			Pnt.circle(self, pf["p"] + Vector2(cos(a), sin(a) - 0.6) * (8 + 22 * t), 7 * (1.0 - t) + 2, Color(0.85, 0.82, 0.78, 0.8 * (1.0 - t)))
-	var nx := _keg_pos(Balance.CHARGE_CAP - 1).x + 32
+	var nx := _keg_pos(slots - 1).x + 26
 	var n := maxi(want if not g.is_empty() else have, 0)
 	if n > 0:
 		var s := "+%d{hit}" % (Balance.ATTACK_PER_CHARGE * n)
@@ -1584,10 +1526,10 @@ func _draw_tip() -> void:
 	var tips := [
 		[intent_rect, "Next: " + shown_intent_words],
 		[Rect2(FACE.end.x - 24, FACE.position.y - 14, 44, 44), "Levels to spend after this fight" if shown.get("banked", 0) > 0 else ""],
-		[BAR, "HP" + (", with %d Block" % shown["block"] if shown.get("block", 0) > 0 else "")],
+		[BAR, "HP" + (", with %d Block. Half of what is left stays after each move" % shown["block"] if shown.get("block", 0) > 0 else "")],
 		[Rect2(BAR.position.x, KEG_Y - 16, 62, 32), "Level"],
 		[Rect2(TOKEN_X - 16, KEG_Y - 18, TOKEN_STEP * Balance.TOKEN_CAP, 36), "Reroll tokens: spend 1 to roll a second die. Pass Start for %d, land on it for %d" % [Balance.START_PASS_TOKENS, Balance.START_LAND_TOKENS]],
-		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * Balance.CHARGE_CAP + 100, 36), "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE],
+		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * run.board.charge_cap() + 60, 36), "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE],
 		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn, fights won, seed"],
 	]
 	for t in tips:
