@@ -22,13 +22,11 @@ func _shot(name: String) -> void:
 	var img := Image.create(1280, 720, false, Image.FORMAT_RGBA8)
 	img.fill(UI.BG)
 	var scr: Control = main.screen
-	if main.kind in ["fight", "map"]:
+	if main.kind in ["fight", "map", "start"]:
 		scr.b3.paint(img)
 	Pnt.img = img
 	scr._draw()
 	Pnt.img = null
-	if main.kind == "start":
-		scr.paint_knight(img)
 	Pnt.img = img
 	for ch in scr.get_children():
 		if not (ch is Control) or not ch.visible or ch.is_queued_for_deletion() or ch is SubViewportContainer \

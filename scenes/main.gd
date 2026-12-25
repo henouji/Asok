@@ -1,11 +1,15 @@
 extends Control
-## Router: start screen -> run screens chosen by RunState.phase.
+## Router: main menu -> run screens chosen by RunState.phase. Esc or the menu button pauses a run.
 
 var run: RunState = null
 var screen: Control = null
 var kind := ""
-var last_seed_text := ""
+var launch_seed := ""   # from the web address or the command line, for the first run
 var dimmer: ColorRect
+var menu_button: Button
+
+const MENU := Rect2(70, 660, 44, 44)   # beside the "?"
+const IN_RUN := ["map", "fight", "rest"]
 
 ## Black veil over everything; its alpha is the brightness setting.
 func apply_brightness() -> void:
@@ -24,7 +28,10 @@ func _ready() -> void:
 	dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(dimmer)
 	apply_brightness()
-	last_seed_text = _seed_from_launch()
+	launch_seed = _seed_from_launch()
+	menu_button = UI.button(self, "{menu}", MENU, open_pause, "Menu (Esc)")
+	ToyTheme.plain(menu_button)
+	menu_button.focus_mode = Control.FOCUS_NONE   # Space speeds up a fight, it must not open this
 	show_start()
 
 func _seed_from_launch() -> String:
@@ -47,6 +54,28 @@ func _swap(new_screen: Control, k: String) -> void:
 	kind = k
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(screen)
+	menu_button.visible = k in IN_RUN
+	menu_button.move_to_front()
+
+func open_pause() -> void:
+	var p := PauseMenu.new()
+	p.main = self
+	add_child(p)
+
+func open_options(over: Node) -> void:
+	var o := OptionsPanel.new()
+	o.main = self
+	over.add_child(o)
+
+## Reduce shake can change in the middle of a fight.
+func apply_reduce_shake() -> void:
+	if kind == "fight":
+		screen.b3.reduce_shake = Settings.reduce_shake
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if kind in IN_RUN and ev.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		open_pause()
 
 func show_start() -> void:
 	run = null
@@ -57,7 +86,7 @@ func show_start() -> void:
 ## seed_text blank or invalid = random.
 func start_run(seed_text: String) -> void:
 	var sd := int(seed_text) if seed_text.strip_edges().is_valid_int() else RunState.random_seed()
-	last_seed_text = str(sd)
+	launch_seed = ""
 	run = RunState.new(sd)
 	refresh()
 
@@ -68,7 +97,6 @@ func continue_run() -> void:
 		SaveFile.clear()
 		show_start()
 		return
-	last_seed_text = str(run.seed_value)
 	refresh()
 
 func refresh() -> void:
