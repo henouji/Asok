@@ -15,6 +15,7 @@ func apply_brightness() -> void:
 func _ready() -> void:
 	theme = ToyTheme.make()
 	Settings.load_saved()
+	Sfx.start(self)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)

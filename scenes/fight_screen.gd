@@ -334,6 +334,7 @@ func _on_card_hover(r: String) -> void:
 func _on_card(r: String) -> void:
 	if playing:
 		return
+	Sfx.play("card")
 	var i: int = c.offer.find(r)
 	if i >= 0:
 		fly_card = r
@@ -455,6 +456,7 @@ func _gui_input(ev: InputEvent) -> void:
 		if k >= 0 and k < c.dice.size():
 			for o in c.options():
 				if o["die"] == k and o["nudge"] == 0:
+					Sfx.play("click")
 					c.play(o)
 					main.refresh()
 					return
@@ -464,27 +466,32 @@ func _gui_input(ev: InputEvent) -> void:
 	if c.phase == "pick":
 		var t := _targets()
 		if t.has(hit):
+			Sfx.play("click")
 			c.play(t[hit])
 			main.refresh()
 	elif c.phase == "win_pick" and chosen != "":
 		var id := run.board.id_at(hit)
 		if c.choose_win_card(chosen, id):
+			Sfx.play("place")
 			placed_id = id
 			_after_win_pick()
 	elif c.phase == "reward" and chosen != "":
 		var id := run.board.id_at(hit)
 		if chosen == "swap" and swap_first < 0:   # the first of the two
 			if id in _place_targets():
+				Sfx.play("click")
 				swap_first = id
 				_rebuild_buttons()
 				_update_frames()
 				queue_redraw()
 			return
 		if id == swap_first:   # clicked again: take it back
+			Sfx.play("undo")
 			_on_swap_cancel()
 			return
 		var done := c.choose_reward(chosen, swap_first, id) if chosen == "swap" else c.choose_reward(chosen, id)
 		if done:
+			Sfx.play({"upgrade": "hammer", "demolish": "trap_break"}.get(chosen, "place"))
 			placed_id = id if run.board.index_of(id) >= 0 else -1
 			chosen = ""
 			swap_first = -1
@@ -493,6 +500,7 @@ func _gui_input(ev: InputEvent) -> void:
 			main.refresh()
 	elif c.phase == "forge":
 		if c.choose_forge(run.board.id_at(hit)):
+			Sfx.play("hammer")
 			placed_id = run.board.id_at(hit)
 			main.refresh()
 
@@ -616,24 +624,28 @@ func _play_one(e: Dictionary) -> void:
 	var s := speed
 	match e["t"]:
 		"roll":
+			Sfx.play("dice")
 			var d := b3.throw_dice(e["dice"], c.turns, s, 1 if e.get("reroll", false) else 0)
 			b3.set_frames([])
 			await _wait(d)
 		"move":
 			b3.show_dice([])
 		"double_step":
+			Sfx.play("set")
 			b3.show_dice(e["dice"])
 			_float_at(b3.knight_head(), "{die}{die}", UI.GOLD_INK, 26)
 			await _wait(0.4)
 		"step":
 			var i := _idx(e)
 			if e.get("back", false):
+				Sfx.play("slide")
 				b3.slide_knight(i, 0.16, s)
 				await _wait(0.17)
 			else:
 				b3.hop_knight(i, 0.25, s)
 				await _wait(0.26)
 		"teleport":
+			Sfx.play("poof")
 			b3.poof_knight(_idx(e), s)
 			await _wait(0.4)
 		"pass":
@@ -655,18 +667,27 @@ func _play_one(e: Dictionary) -> void:
 					for k in range(kept, used):
 						_puff(_keg_pos(k))
 						rolling.append({"k": k, "i": _cannon_at, "t": 0.0, "delay": 0.07 * (k - kept)})
+					Sfx.play("fuse")
 					await _wait(0.4 + 0.07 * (used - kept - 1))
 				if kept > 0:
 					keg_kept = 0.0
 				var fly := b3.fire_cannon(_cannon_at, big, s, used)
 				_cannon_at = -1
 				if fly > 0.0:
+					Sfx.play("ballista" if e["src"] == "ballista" else ("cannon_big" if big else "cannon"))
 					b3.shake(2.0 + 1.5 * used)
 					await _wait(fly * speed / s)
 			elif TOWER_COL.has(TOWER_SRC.get(e["src"], "")):   # a spell, a splash of oil or a breath of fire
+				Sfx.play({"wizard": "magic", "cauldron": "oil", "dragon": "dragon"}[e["src"]])
 				await _wait(b3.throw_from(b3.space_top(_idx(e)) + Vector3(0, 1.3, 0), TOWER_COL[TOWER_SRC[e["src"]]], big, speed))
 			elif e["src"] == "burn":
+				Sfx.play("fire")
 				b3.burst(b3.enemy_mid(), FIRE, 12, 1.4)
+			elif e["src"] == "archer":
+				Sfx.play("arrow")
+			elif e["src"] == "cannon":
+				Sfx.play("cannon_big")
+			Sfx.play("impact_big" if big else "impact")
 			await _freeze()
 			b3.flinch_enemy(big, speed)
 			b3.shake((9.0 if big else 4.0) + 2.0 * used)
@@ -683,6 +704,7 @@ func _play_one(e: Dictionary) -> void:
 				return
 			var land: bool = e.get("land", false)
 			if e["dmg"] > 0:
+				Sfx.play("hurt_big" if land else "hurt")
 				await _freeze()
 				b3.hurt_knight(land, speed)
 				b3.shake(10.0 if land else 5.0)
@@ -690,64 +712,84 @@ func _play_one(e: Dictionary) -> void:
 				bar_shake["you"] = 1.0
 				_float_at(b3.knight_head(), "-%d" % e["dmg"], UI.HURT, 50 if land else 36, true)
 			if e["blocked"] > 0:
+				Sfx.play("blocked")
 				_float_at(b3.knight_head() + Vector3(0, 0.35, 0), "-%d{shield}" % e["blocked"], UI.BLOCK_INK, 24)
 			await _wait(0.4 if land else 0.24)
 		"set":
+			Sfx.play("set")
 			var names: Array = e["families"].map(func(f): return SET_GLYPH[f])
 			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{set}" + "".join(names), UI.GOLD_INK, 28)
 			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [UI.GOLD, BoardLayout.space_colour(e["families"][0])], 8, 1.3)
 			await _wait(0.2)
 		"banner":
+			Sfx.play("banner")
 			_float_at(b3.knight_head() + Vector3(0, 0.3, 0), "{banner}x2", UI.GOLD_INK, 30)
 			await _wait(0.3)
 		"burn":
+			Sfx.play("oil")
 			await _wait(b3.throw_from(b3.space_top(_idx(e)) + Vector3(0, 1.3, 0), TOWER_COL["cauldron"], true, speed))
+			Sfx.play("fire")
 			b3.burst(b3.enemy_mid(), FIRE, 16, 1.6)
 			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), "{fire}%d" % e["n"], UI.HURT_INK, 34)
 			await _wait(0.3)
 		"heal":
+			Sfx.play("heal")
 			_float_at(b3.knight_head(), "+%d{heart}" % e["n"], UI.GOOD_INK, 26)
 			await _wait(0.2)
 		"block":
 			if e["n"] > 0:
+				Sfx.play("shield")
 				_float_at(b3.knight_head(), "+%d{shield}" % e["n"], UI.BLOCK_INK, 26)
 				await _wait(0.2)
 		"charge":
+			if e["n"] > 0:
+				Sfx.play("keg")
+			elif not e.get("why", "") in ["attack", "cannon"]:   # spent on something other than a shot
+				Sfx.play("fizzle")
 			if e.get("why", "") != "attack":
 				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), ("+%d{keg}" if e["n"] > 0 else "%d{keg}") % e["n"], UI.CHARGE_INK, 22)
 				await _wait(0.15)
 		"tokens":
 			if e["n"] > 0:   # spending one shows on the plate
+				Sfx.play("token")
 				_float_at(b3.knight_head() + Vector3(0, 0.2, 0), "+%d{token}" % e["n"], UI.GOLD_INK, 26)
 				await _wait(0.2)
 		"level_banked":
+			Sfx.play("level_up")
 			b3.wave_flag()
 			_float_at(b3.knight_head() + Vector3(0, 0.3, 0), "+1{star}", UI.GOLD_INK, 30)
 			await _wait(0.45)
 		"wall_stop":
+			Sfx.play("wall_stop")
 			_float_at(b3.hazard_top(e["id"]), "{stop}", UI.TEXT, 30)
 			b3.shake(4.0)
 			await _wait(0.25)
 		"trap_break":
+			Sfx.play("trap_break")
 			b3.remove_hazard(e["id"], true)
 			b3.shake(6.0 if e["hazard"] == "wall" else 3.0)
 			await _wait(0.3)
 		"stagger":
+			Sfx.play("stagger")
 			b3.flinch_enemy(true, s)
 			_float_at(b3.enemy_head(), "{big_spikes}{no}", UI.GOOD_INK, 32)
 			await _wait(0.45)
 		"rot":
+			Sfx.play("curse")
 			_float_at(b3.knight_head(), "{rot}{nokeg}", UI.CHARGE_INK, 26)
 			await _wait(0.3)
 		"ooze":
+			Sfx.play("goo")
 			_float_at(b3.knight_head(), "{ooze}{nonudge}", UI.NUDGE_INK, 26)
 			await _wait(0.3)
 		"enemy":
+			Sfx.play("growl")
 			if e.get("frenzy", false):
 				_float_at(b3.enemy_head(), "Frenzy!", UI.HURT_INK, 26)
 			b3.windup_enemy(false, s)
 			await _wait(0.28)
 		"windup":
+			Sfx.play("windup")
 			b3.windup_enemy(true, s)
 			_float_at(b3.enemy_head(), "{dots}", UI.TEXT, 30)
 			await _wait(0.45)
@@ -755,6 +797,7 @@ func _play_one(e: Dictionary) -> void:
 			b3.windup_enemy(false, s)
 			b3.fly_cubes(e["id"], s)
 			await _wait(0.42)
+			Sfx.play("goo" if e["hazard"] == "ooze" else "trap_build")
 			b3.add_hazard(e["id"], e["hazard"], 0, true, speed)
 			b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			b3.shake(3.0)
@@ -763,30 +806,37 @@ func _play_one(e: Dictionary) -> void:
 			b3.windup_enemy(false, s)
 			b3.fly_cubes(e["id"], s)
 			await _wait(0.42)
+			Sfx.play("trap_build")
 			b3.strengthen_hazard(e["id"], e["level"], speed)
 			if b3.hz.has(e["id"]):
 				b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			_float_at(b3.hazard_top(e["id"]), "{%s}+" % e["hazard"], UI.HURT_INK, 26)
 			await _wait(0.4)
 		"build_fail", "lock_fizzle":
+			Sfx.play("fizzle")
 			_float_at(b3.enemy_head(), "{no}", UI.DIM, 26)
 			await _wait(0.3)
 		"shove":
+			Sfx.play("shove")
 			b3.windup_enemy(false, s)
 			_float_at(b3.knight_head(), "{shove}", UI.HURT_INK, 32)
 			b3.shake(4.0)
 			await _wait(0.2)
 		"lock":
+			Sfx.play("lock")
 			b3.add_lock(e["id"], true, s)
 			await _wait(0.35)
 		"unlock":
+			Sfx.play("unlock")
 			b3.remove_lock(e["id"])
 		"jam":
+			Sfx.play("bolt")
 			b3.windup_enemy(false, s)
 			b3.set_board(run.board, true)
 			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{nobolt}", UI.HURT_INK, 30)
 			await _wait(0.35)
 		"unjam":
+			Sfx.play("unlock")
 			b3.set_board(run.board, true)
 			_float_at(b3.space_top(run.board.index_of(e["id"])) + Vector3(0, 0.6, 0), "{bolt}", UI.GOLD_INK, 28)
 		"event_move":
@@ -795,18 +845,24 @@ func _play_one(e: Dictionary) -> void:
 		"intent":
 			b3.set_intent(e["target"])
 		"card":
+			Sfx.play("card")
 			await _wait(0.75)
 		"sweep":
+			Sfx.play("trap_break")
 			for id in e["ids"]:
 				b3.remove_hazard(id, true)
 			await _wait(0.3)
 		"win":
 			await _freeze()
+			Sfx.play("enemy_fall")
 			b3.break_enemy()
 			b3.shake(12.0)
 			_float_at(b3.enemy_head(), "Victory!", UI.GOLD_INK, 46)
-			await _wait(1.0)
+			await _wait(0.35)
+			Sfx.play("win")
+			await _wait(0.65)
 		"death":
+			Sfx.play("knight_fall")
 			b3.topple_knight(s)
 			_float_at(b3.knight_head(), "You fell...", UI.HURT_INK, 36)
 			await _wait(1.0)
@@ -827,6 +883,7 @@ const FIRE := [Color("#ff8a2a"), Color("#ffd45e"), Color("#e0523f")]
 func _play_pass(e: Dictionary) -> void:
 	match e["what"]:
 		"spikes", "big_spikes":
+			Sfx.play("spikes")
 			b3.jab_hazard(e["id"], speed)
 		"attack_up":
 			_float_at(b3.space_top(_idx(e)) + Vector3(0, 0.6, 0), "{hit}", UI.HURT_INK, 24)
@@ -855,6 +912,8 @@ func _play_land(e: Dictionary) -> void:
 			await _wait(0.12)
 		"D", "C", "R", "X", "K", "H", "L", "start", "shrine", "forge", "battery", "banner", "wizard", "cauldron", "roost":
 			b3.stomp_knight(speed)
+			if w == "forge":
+				Sfx.play("hammer")
 			var col: Color = {"D": UI.COL_D, "C": UI.COL_C, "start": UI.GOLD, "shrine": Color("#8ff0d0"), "forge": Color("#ff8a2a"),
 				"battery": TOWER_COL["battery"], "banner": TOWER_COL["banner"], "wizard": TOWER_COL["wizard"],
 				"cauldron": TOWER_COL["cauldron"], "roost": TOWER_COL["roost"], "L": BoardLayout.space_colour("L"), "R": BoardLayout.space_colour("R"), "X": BoardLayout.space_colour("X"), "K": BoardLayout.space_colour("K"),
@@ -874,6 +933,8 @@ func _play_land(e: Dictionary) -> void:
 		_:
 			b3.stomp_knight(speed)
 			if b3.hz.has(e["id"]):
+				if w in ["spikes", "big_spikes"]:
+					Sfx.play("spikes")
 				b3.jab_hazard(e["id"], speed)
 			await _wait(0.08)
 

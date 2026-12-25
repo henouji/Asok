@@ -8,6 +8,7 @@ const STATS := Rect2(820, 180, 400, 420)
 const TILE_Y := 0.55   # how flat the ring lies
 
 func _ready() -> void:
+	Sfx.play("defeat")
 	UI.button(self, "New run", Rect2(410, 630, 220, 66), func(): main.start_run(""))
 	UI.button(self, "Main menu", Rect2(650, 630, 220, 66), func(): main.show_start())
 
