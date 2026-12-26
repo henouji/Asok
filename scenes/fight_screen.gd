@@ -1588,6 +1588,8 @@ func _draw_status() -> void:
 	UI.text(self, s, Vector2(PLATE.end.x - UI.text_w(s, 16), LOG_TOP + 4), 16, UI.DIM, 3, Color("#fffdf6"))
 
 func _status() -> String:
+	if run.training:
+		return "{turn}%d" % (c.turns + 1)
 	return "{turn}%d  {wins}%d  {seed}%d" % [c.turns + 1, run.fights_won, run.seed_value]
 
 ## The words for a part of the HUD under the mouse, just below it.
@@ -1600,7 +1602,7 @@ func _draw_tip() -> void:
 		[Rect2(BAR.position.x, KEG_Y - 16, 62, 32), "Level"],
 		[Rect2(TOKEN_X - 16, KEG_Y - 18, TOKEN_STEP * Balance.TOKEN_CAP, 36), "Reroll tokens: spend 1 to roll a second die. Pass Start for %d, land on it for %d" % [Balance.START_PASS_TOKENS, Balance.START_LAND_TOKENS]],
 		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * run.board.charge_cap() + 60, 36), "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE],
-		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn, fights won, seed"],
+		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn" if run.training else "Turn, fights won, seed"],
 	]
 	for t in tips:
 		if t[1] != "" and t[0].has_point(mouse):

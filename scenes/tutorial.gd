@@ -1,18 +1,15 @@
 class_name Tutorial
 extends Control
-## The tutorial of a new run: the knight says one short thing at a time, when it first matters, with an
-## arrow at what it is about. It lies over the run screens and changes no rules. (The first dice of a
-## tutorial run are set, see RunState.begin_tutorial, so that the first turns show Charge, a reroll and
-## a big shot.)
+## The voice of the practice game (core/training.gd): the knight says one short thing at a time, when it
+## first matters, with an arrow at what it is about. It lies over the run screens and changes no rules.
 ##
 ## LESSONS, first to last: the first one not learned yet whose time has come is shown. An "info" lesson
-## waits for a click; the others ask for something and go once it is done. What is learned is kept in
-## run.lessons, so it is saved with the run.
+## waits for a click; the others ask for something and go once it is done.
 
 const LESSONS := [
 	["path", ""], ["goal", "info"], ["roll", ""], ["move", ""], ["trap", "info"], ["keg", "info"], ["reroll", ""],
-	["either", ""], ["intent", "info"], ["lap", "info"], ["block", "info"], ["nudge", ""], ["event", ""],
-	["card", ""], ["place", ""], ["level", ""], ["elite", "info"], ["end", "info"]]
+	["either", ""], ["card", ""], ["place", ""], ["next", ""], ["intent", "info"], ["nudge", ""], ["lap", "info"],
+	["block", "info"], ["level", ""], ["camp", ""], ["last", ""], ["alone", "info"], ["stagger", "info"], ["event", ""]]
 
 const FightScreen := preload("res://scenes/fight_screen.gd")
 const W := 384.0
@@ -68,9 +65,9 @@ func _process(dt: float) -> void:
 	_say_now()
 	queue_redraw()
 
-## No run, no tutorial, or something is still moving.
+## No practice game, or something is still moving.
 func _busy() -> bool:
-	if main.run == null or not main.run.tutorial:
+	if main.run == null or not main.run.training:
 		return true
 	match main.kind:
 		"map": return main.screen.marching
@@ -112,21 +109,11 @@ func _next_click() -> void:
 	if _age < DEAF:
 		return
 	_learn(shown)
-	SaveFile.write(main.run)
 	_hide()
 
 func skip() -> void:
-	set_on(main, false)
 	_hide()
-
-## The switch in the options, and Skip. Switched on during a run, it starts over.
-static func set_on(m, on: bool) -> void:
-	Settings.tutorial = on
-	Settings.save()
-	if m.run != null and m.run.phase in m.IN_RUN:
-		m.run.tutorial = on
-		m.run.lessons = []
-		SaveFile.write(m.run)
+	main.skip_training()
 
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -146,22 +133,25 @@ func _is_due(id: String) -> bool:
 	var c := r.combat
 	if main.kind == "map":
 		match id:
-			"path": return r.fights_won == 0 and r.map.pos == 0
-			"elite": return r.fights_won > 0 and _elite() >= 0
-			"end": return r.fights_won > 0
+			"path": return r.map.pos == 0
+			"next": return r.map.pos == 1
+			"camp": return _ahead() == "rest"
+			"last": return _ahead() == "boss"
 		return false
 	if main.kind != "fight" or c == null:
 		return false
 	match c.phase:
 		"roll":
 			match id:
-				"goal": return c.turns == 0
+				"goal": return r.fights_won == 0 and c.turns == 0
 				"roll": return true
 				"trap": return _trap() >= 0
 				"keg": return r.charge > 0
-				"intent": return c.turns >= 2 and c.target_id >= 0
+				"intent": return r.fights_won > 0 and c.target_id >= 0
 				"lap": return c.banked > 0
 				"block": return r.block > 0
+				"alone": return c.is_boss
+				"stagger": return c.brace > 0
 		"pick":
 			match id:
 				"move": return true
@@ -212,11 +202,12 @@ func _trap() -> int:
 			return main.run.board.index_of(id)
 	return -1
 
-func _elite() -> int:
-	for i in main.run.map.nodes.size():
-		if main.run.map.nodes[i]["elite"] and main.run.map.row_of(i) > main.run.map.row_of(main.run.map.pos):
-			return i
-	return -1
+## What waits at the next stop on the map.
+func _ahead() -> String:
+	return main.run.map.nodes[main.run.map_targets()[0]]["type"]
+
+func _next_stop() -> Vector2:
+	return main.screen.b3.cam.project(main.screen.b3.tile_top(main.run.map_targets()[0])) + Vector2(0, -56)
 
 func _on_wall(i: int) -> Vector2:
 	return main.screen.screen_pos_of(i) + Vector2(0, -16)
@@ -238,10 +229,19 @@ func _say_now() -> void:
 	var at := Vector2.ZERO
 	match shown:
 		"path":
-			t = "Click a lit space to fight the monster on it. The picture beside it is what you win."
-			at = s.b3.cam.project(s.b3.tile_top(r.map_targets()[0])) + Vector2(0, -52)
+			t = "Let's practice! Click the lit space to fight the monster there. The picture beside it is what you win."
+			at = _next_stop()
+		"next":
+			t = "Your new space is on the wall now. On to the next fight!"
+			at = _next_stop()
+		"camp":
+			t = "A campfire heals you. March there before the last fight."
+			at = _next_stop()
+		"last":
+			t = "The {crown} waits at the end of every map. Go and beat it!"
+			at = _next_stop()
 		"goal":
-			t = "The %s is inside your castle! March along the wall and fire at it until it falls." % c.enemy_name
+			t = "The %s is inside your castle! March along the wall and fire at it until it falls. You can't lose in practice." % c.enemy_name
 			at = FightScreen.FOE.get_center() + Vector2(-20, FightScreen.FOE.size.y / 2.0)
 		"roll":
 			t = "Your turn: click the {die} to roll."
@@ -269,7 +269,7 @@ func _say_now() -> void:
 			t = "This is the monster's next move. The dashed line shows where."
 			at = Vector2(s.intent_rect.get_center().x, s.intent_rect.position.y)
 		"lap":
-			t = "You passed Start! Each lap gives +%d max {heart} and a {token} now, and a {star} to spend after the fight." % Balance.LEVEL_MAX_HP
+			t = "You passed Start! Every lap gives +%d max {heart} and a {token} now, and a {star} to spend after the fight." % Balance.LEVEL_MAX_HP
 			at = Vector2(FightScreen.FACE.end.x, FightScreen.HERO.end.y)
 		"block":
 			t = "Block {shield} takes trap damage for you. Half of it stays after each move."
@@ -288,12 +288,12 @@ func _say_now() -> void:
 				t = "Click a green or gold space to place it. Gold makes three of a kind {set} with a bonus for landing on any of them."
 		"level":
 			t = "This one is for your lap. A level-up changes the ring you have."
-		"elite":
-			t = "A gold slab is an Elite: harder, but it also pays a tower {tower} for the wall. A campfire heals."
-			at = s.b3.cam.project(s.b3.tile_top(_elite())) + Vector2(0, -62)
-		"end":
-			t = "Those are the basics. Now reach the boss and beat it! For help, point at anything, or at the ? here."
+		"alone":
+			t = "This one is all yours. If you get stuck, point at anything, or at the ? here."
 			at = UI.HELP.get_center() + Vector2(0, -UI.HELP.size.y / 2.0)
+		"stagger":
+			t = "It is winding up for a big trap. Deal %d{hit} before its next move to cancel it!" % c.brace
+			at = Vector2(s.intent_rect.get_center().x, s.intent_rect.position.y)
 	_at = at
 	if t != said:
 		said = t

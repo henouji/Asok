@@ -31,12 +31,12 @@ var player_id: int = 0
 var _next_id: int = 0
 var jam: Dictionary = {}   # Amplifier id -> enemy turns left jammed (set by Combat)
 
-func _init() -> void:
+func _init(sides: Array = Balance.START_SIDES) -> void:
 	_add(true, "start")
 	for side in range(4):
 		if side > 0:
 			_add(true, "empty")
-		for ch in Balance.START_SIDES[side]:
+		for ch in sides[side]:
 			_add(false, "P" if ch == "." else ch)
 	player_id = entries[0]["id"]
 

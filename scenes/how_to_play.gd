@@ -2,6 +2,8 @@ class_name HowToPlay
 extends Overlay
 ## The rules in a few lines, a glyph beside each, and the key to the glyphs.
 
+var main = null   # set on the main menu only: the practice game can be started from there
+
 const LINES := [
 	["die", "Roll, then march that many spaces along the wall."],
 	["land", "The space you land on is your move: fire a cannon, take cover, load powder."],
@@ -16,7 +18,10 @@ const LINE_H := 40.0
 func _ready() -> void:
 	title = "How to play"
 	box = Rect2(210, 30, 860, 660)
-	close_button("Got it")
+	var b := close_button("Got it")
+	if main != null:
+		b.position.x += 120
+		ToyTheme.plain(UI.button(self, "Practice game", Rect2(b.position - Vector2(240, 0), b.size), main.start_training))
 
 func _draw() -> void:
 	super()

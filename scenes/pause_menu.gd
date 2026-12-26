@@ -15,4 +15,4 @@ func _ready() -> void:
 	ToyTheme.plain(UI.button(self, "Options", Rect2(x, 374, 260, 60), main.open_options.bind(self)))
 	ToyTheme.plain(UI.button(self, "Main menu", Rect2(x, 448, 260, 60), func():
 		close()
-		main.show_start(), "Your run is saved"))
+		main.show_start(), "" if main.run.training else "Your run is saved"))

@@ -101,8 +101,9 @@ func _promise(id: int) -> String:
 	return ("an %s space" if k == "Attack" else "a %s space") % k
 
 func _draw() -> void:
-	UI.text(self, "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
-	UI.badge(self, Vector2(1180, 38), "{seed}%d" % run.seed_value, UI.DIM, UI.PANEL, 16)
+	UI.text(self, "PRACTICE" if run.training else "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
+	if not run.training:
+		UI.badge(self, Vector2(1180, 38), "{seed}%d" % run.seed_value, UI.DIM, UI.PANEL, 16)
 	var m := run.map
 	# names under the two ends
 	UI.badge(self, b3.cam.project(b3.tile_top(0)) + Vector2(0, 46), "{start}", UI.GOLD_INK, UI.PANEL, 16)
@@ -110,7 +111,7 @@ func _draw() -> void:
 	if b3.hover >= 0:
 		var t: String = m.nodes[b3.hover]["type"]
 		var e: Dictionary = m.nodes[b3.hover]
-		var tip: String = {"rest": "Rest: heal 30% HP", "boss": "The Warden: %d HP" % _foe_hp(m.boss_id())}.get(t, "")
+		var tip: String = {"rest": "Rest: heal 30% HP", "boss": "The %s: %d HP" % [m.nodes[-1]["enemy"], _foe_hp(m.boss_id())]}.get(t, "")
 		if t == "fight":
 			tip = "%s%s: %d HP  ·  win: %s" % ["Elite " if e["elite"] else "", e["enemy"], _foe_hp(b3.hover), _promise(b3.hover)]
 			if e["elite"]:

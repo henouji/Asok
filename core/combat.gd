@@ -1006,7 +1006,7 @@ func event_spots() -> Array:
 	return out
 
 func _jump_event() -> void:
-	if not run.loaded_dice.is_empty():   # the first turns of a tutorial
+	if not run.loaded_dice.is_empty():   # the set turns of the practice game
 		return
 	var spots := event_spots()
 	if spots.size() > 1:

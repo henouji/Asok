@@ -198,6 +198,11 @@ func _tile(id: int, st: String) -> void:
 				on = _mesh("mcampfire", _campfire_grid(), Vector3(3.5, 0, 3.5))
 				on.scale = Vector3.ONE * 0.9
 		"boss":
+			if map.nodes[id]["enemy"] != Enemies.BOSS:   # the practice game ends with a smaller one
+				on = _monster(map.nodes[id]["enemy"], BOSS_H)
+				on.position = Vector3(0, top, 0)
+				n.add_child(on)
+				return
 			var boss := Board3D.enemy_model(Enemies.BOSS)
 			var bs := Vox.size_of(boss)
 			on = _mesh("mwarden", Vox.grid(boss, WARDEN), Vector3(bs.x / 2.0, 0, bs.z / 2.0))

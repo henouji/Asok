@@ -40,12 +40,6 @@ func _ready() -> void:
 		Settings.save())
 	row("Reduce shake", shake)
 	shake.size.x = 0   # just the box
-	var tut := CheckBox.new()
-	tut.button_pressed = Settings.tutorial
-	tut.tooltip_text = "Tips during the next new run, or from now on in this one"
-	tut.toggled.connect(func(on): Tutorial.set_on(main, on))
-	row("Tutorial", tut)
-	tut.size.x = 0
 	box.size.y = _y - box.position.y + 100
 	close_button("Done")
 
