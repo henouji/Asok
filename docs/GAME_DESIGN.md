@@ -320,6 +320,15 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - The defeat screen shows the trap that ended the run, how much HP the monster had left and the ring you built, with
   a button that starts a new run at once.
 
+## Sound
+
+- Sound effects only, no music yet (2026-12-26*). They fit the wooden toy castle: wood, stone, powder and small bells,
+  with a small brass horn for the big moments.
+- Everything that happens in a fight has its own sound, so a turn can be followed by ear. The knight's biggest hit is the
+  loudest: a Cannon or Attack you land on booms, a gun you pass only pops.
+- **Sound** in Options sets the volume; all the way down is silent.
+- The sounds are made by `scripts/make_sfx.py` (change one there and run it again); `scenes/sfx.gd` plays them.
+
 ## Main menu and pause
 
 - The main menu (2026-12-25*) stands beside a siege that plays by itself. It has Continue, New run, How to play,

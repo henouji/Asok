@@ -1,6 +1,6 @@
 class_name ToyButton
 extends Button
-## A big toy button that squashes a little when pressed.
+## A big toy button that squashes a little and clicks when pressed.
 
 var glyphs := ""   # a label with glyphs in it, drawn here instead of `text`
 
@@ -11,6 +11,7 @@ func _draw() -> void:
 func _ready() -> void:
 	resized.connect(func(): pivot_offset = size / 2.0)
 	pivot_offset = size / 2.0
+	pressed.connect(Sfx.play.bind("click"))
 	button_down.connect(func():
 		var tw := create_tween()
 		tw.tween_property(self, "scale", Vector2(1.06, 0.88), 0.06))

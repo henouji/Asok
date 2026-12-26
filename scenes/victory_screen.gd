@@ -5,6 +5,7 @@ var run: RunState
 var t := 0.0
 
 func _ready() -> void:
+	Sfx.play("victory")
 	UI.button(self, "Play again", Rect2(400, 600, 220, 66), func(): main.start_run(""))
 	UI.button(self, "Main menu", Rect2(660, 600, 220, 66), func(): main.show_start())
 
