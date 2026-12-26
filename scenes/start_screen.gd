@@ -41,7 +41,7 @@ func _ready() -> void:
 		first.add_theme_font_size_override("font_size", 28)
 		y += 12
 	y += 72
-	ToyTheme.plain(UI.button(self, "How to play", Rect2(COL_X, y, COL_W, 58), func(): add_child(HowToPlay.new())))
+	ToyTheme.plain(UI.button(self, "How to play", Rect2(COL_X, y, COL_W, 58), _how_to_play))
 	y += 72
 	ToyTheme.plain(UI.button(self, "Options", Rect2(COL_X, y, COL_W, 58), main.open_options.bind(self)))
 	y += 72
@@ -133,6 +133,11 @@ func _next_foe() -> void:
 	_wait = 0.8
 
 # ---------------------------------------------------------------- the menu
+
+func _how_to_play() -> void:
+	var h := HowToPlay.new()
+	h.main = main
+	add_child(h)
 
 func _go() -> void:
 	main.start_run(field.text)

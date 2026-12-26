@@ -88,15 +88,36 @@ func show_start() -> void:
 	s.main = self
 	_swap(s, "start")
 
-## seed_text blank or invalid = random.
+## seed_text blank or invalid = random. A newcomer gets the practice game first.
 func start_run(seed_text: String) -> void:
 	var typed := seed_text.strip_edges().is_valid_int()
+	if Settings.tutorial and not typed:
+		start_training()
+		return
 	var sd := int(seed_text) if typed else RunState.random_seed()
 	launch_seed = ""
 	run = RunState.new(sd)
-	if Settings.tutorial:
-		run.begin_tutorial(not typed)
+	kind = ""   # a new screen, also when it is of the same kind (Skip on the practice map)
 	refresh()
+
+## The practice game. It leaves a saved run alone.
+func start_training() -> void:
+	run = Training.make()
+	refresh()
+
+## Skip: a newcomer goes on to the run they asked for, anyone else came from the menu.
+func skip_training() -> void:
+	var newcomer := Settings.tutorial
+	_not_new()
+	if newcomer:
+		start_run("")
+	else:
+		show_start()
+
+func _not_new() -> void:
+	if Settings.tutorial:
+		Settings.tutorial = false
+		Settings.save()
 
 ## Goes on with the saved run. If it can't be read, it is dropped.
 func continue_run() -> void:
@@ -110,22 +131,26 @@ func continue_run() -> void:
 func refresh() -> void:
 	if run == null:
 		return
-	if run.tutorial and Settings.tutorial and (run.fights_won > 0 or run.phase == "defeat"):
-		Settings.tutorial = false   # a first fight is over: no newcomer any more
-		Settings.save()
-	if run.phase in ["victory", "defeat"]:
+	if run.phase == "victory" or not run.training and (run.fights_won > 0 or run.phase == "defeat"):
+		_not_new()
+	if run.training:
+		pass   # never saved
+	elif run.phase in ["victory", "defeat"]:
 		SaveFile.clear()
 	else:
 		SaveFile.write(run)
 	var k: String = run.phase
 	if k == "defeat":
 		k = "end"
+	if k == "victory" and run.training:
+		k = "trained"
 	if k != kind:
 		var s
 		match k:
 			"map": s = preload("res://scenes/map_screen.gd").new()
 			"fight": s = preload("res://scenes/fight_screen.gd").new()
 			"rest": s = preload("res://scenes/rest_screen.gd").new()
+			"trained": s = preload("res://scenes/trained_screen.gd").new()
 			"victory": s = preload("res://scenes/victory_screen.gd").new()
 			_: s = preload("res://scenes/end_screen.gd").new()
 		s.main = self

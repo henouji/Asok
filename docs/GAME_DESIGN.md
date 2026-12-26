@@ -335,20 +335,23 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
   Options and Quit (not in the web build). A seed for the next run can be typed at the bottom right.
 - Esc, or the button beside the "?", pauses a run: Resume, How to play, Options, Main menu.
 
-## Tutorial
+## Tutorial: the practice game
 
-Asked for by the user 2026-12-26; the details are marked * as in the other sections.
+The user, 2026-12-26: "The tutorial should be a small game like this that teaches the player how to play", and "for new
+comers only". (Rules marked * are first guesses that the user has not weighed in on yet.)
 
-- **It runs inside the first real run,*** not in a separate level. The knight says one short thing at a time, when it
-  first matters, with an arrow at what it means: rolling, moving, traps, Charge, rerolls, the monster's next move,
-  the new space after a win, the map. Nudges, Block, laps, level-ups and the event space are told when they come up.
-- **The first three dice are set*** (4, 2, then 3 on the reroll): a Charge, an empty corner that is worth a reroll, and
-  a 12-damage shot. The event space stays away until they are used. With a typed seed nothing is set, so
-  the same seed still gives the same run.
-- "Skip tutorial" is on every bubble. 
-- **For newcomers only** (user, 2026-12-26). It is off for good once a first fight is over, won or lost, and never
-  comes up by itself for someone with settings or a run from before. Options can switch it on to see it again.*
-- Lessons and their conditions are in `scenes/tutorial.gd`; one that is learned is saved with the run.
+- **A short run by the usual rules*** on a set ring and a straight map: Slime, Shover, campfire, Brute. The knight says
+  one short thing at a time, with an arrow at what it means.
+  - **Slime:** rolling, moving, traps, Charge, a reroll and a big shot; then a new space that makes a set.
+  - **Shover:** the monster's next move, nudges, a lap, Block; then a level-up.
+  - **Brute:** no set dice and hardly any help. It is the test.
+- The first dice of the first two fights are set, so that each lesson comes up. The knight can't fall. Nothing is saved, and
+  a saved run is left alone.
+- **For newcomers only:** their first New run starts it, and the real run follows. It is off for good once it is played,
+  skipped, or a real fight is over, and never comes up by itself for someone with settings or a run from before.
+  "How to play" on the main menu can start it again.* A typed seed goes straight to the real run.
+- A real run has no bubbles.
+- Ring, map and dice are in `core/training.gd`; the lessons and their conditions in `scenes/tutorial.gd`.
 
 ## Theme and look
 

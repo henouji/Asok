@@ -5,9 +5,8 @@ extends RefCounted
 ## Start screen toggle: no camera shake and no hit freezes.
 static var reduce_shake := false
 
-## The next new run starts with the tutorial: for newcomers only. It is off for good once a first fight
-## is over or the tutorial is skipped; the options can switch it on again.
-## Scripts play without it unless they turn it on.
+## New run starts the practice game first: for newcomers only. It is off for good once that is played or
+## skipped, or a real fight is over. "How to play" can start it at any time. Scripts play without it unless they turn it on.
 static var tutorial := not SaveFile.in_script
 
 const PATH := "user://settings.cfg"
@@ -31,7 +30,7 @@ static func load_saved() -> void:
 		reduce_shake = bool(cf.get_value("display", "reduce_shake", false))
 		sound_volume = clampf(float(cf.get_value("audio", "volume", 0.8)), 0.0, 1.0)
 	if not cf.has_section_key("game", "tutorial"):
-		save()   # so that a newcomer who quits before the first fight is over is still one
+		save()   # so that a newcomer who quits in the middle is still one
 
 ## Someone with settings or a run from before there was a tutorial has played already.
 static func is_newcomer(cf: ConfigFile, has_settings: bool, has_run: bool) -> bool:

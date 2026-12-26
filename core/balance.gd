@@ -26,9 +26,6 @@ const TOKEN_CAP := 3
 const START_PASS_TOKENS := 1
 const START_LAND_TOKENS := 2
 
-## The first dice of a tutorial run (roll, roll, reroll), see RunState.begin_tutorial.
-const TUTORIAL_DICE := [4, 2, 3]
-
 ## Pass effects of upgraded spaces (plain spaces have none).
 const ATTACK_UP_PASS_DAMAGE := 2
 const DEFEND_UP_PASS_BLOCK := 2

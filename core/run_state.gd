@@ -23,8 +23,8 @@ var death_enemy: String = ""
 var death_fight: int = 0
 var death_by: String = ""    # the trap that did it, e.g. "Spikes"
 var death_landed: bool = false   # landed on it, or passed it
-var tutorial: bool = false   # the tutorial talks during this run (scenes/tutorial.gd)
-var lessons: Array = []      # what it has said already
+var training: bool = false   # the practice game (see Training)
+var lessons: Array = []      # what the tutorial has said already
 var loaded_dice: Array = []  # the next dice, set in advance; the event space waits until they are used up
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
@@ -33,13 +33,6 @@ func _init(seed_in: int = 0) -> void:
 	rng.seed = seed_in
 	board = Board.new()
 	map = MapBoard.new(rng)
-
-## The first dice take the knight to a Charge, then to an empty corner, which the reroll turns into a
-## powder shot. With a seed that was typed in the dice stay as they are: the same seed gives the same run.
-func begin_tutorial(set_dice: bool) -> void:
-	tutorial = true
-	if set_dice:
-		loaded_dice = Balance.TUTORIAL_DICE.duplicate()
 
 static func random_seed() -> int:
 	var r := RandomNumberGenerator.new()
@@ -62,6 +55,8 @@ func hurt(n: int) -> Array:
 	var soaked := mini(block, n)
 	block -= soaked
 	hp -= n - soaked
+	if training:   # nobody falls in the practice game
+		hp = maxi(hp, 1)
 	return [n - soaked, soaked]
 
 ## Draw the next event card (no repeats until the deck runs out, then reshuffle).
@@ -89,8 +84,9 @@ func map_move(id: int) -> void:
 		"fight":
 			_start_fight(map.nodes[id]["enemy"], map.nodes[id]["elite"])
 		"boss":
-			message = "The Warden blocks the way!"
-			_start_fight(Enemies.BOSS)
+			_start_fight(map.nodes[id]["enemy"])
+			message = "The %s blocks the way!" % last_enemy
+			combat.is_boss = true
 		"rest":
 			var h := heal(max_hp * Balance.REST_HEAL_PCT / 100)
 			map.clear_here()
@@ -98,6 +94,8 @@ func map_move(id: int) -> void:
 			phase = "rest"
 
 func _start_fight(name: String, elite: bool = false) -> void:
+	if training:
+		loaded_dice = Training.DICE.get(map.row_of(map.pos), []).duplicate()
 	combat = Combat.new(self, name, map.depth(map.pos), elite)
 	if name == Enemies.BOSS:
 		combat.log = "The Warden blocks the way! Roll the die."

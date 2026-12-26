@@ -11,6 +11,7 @@ var pos: int = 0
 var path: Array = [0]   # every space you stopped on, in order
 var trail: Array = [0]  # every space you marched over, stops included, in order
 var clears: int = 0
+var flat: bool = false   # monsters and traps stay as weak as in the first row (Training)
 
 func _init(rng: RandomNumberGenerator) -> void:
 	var widths: Array = [1]
@@ -73,7 +74,7 @@ func way_around(id: int) -> bool:
 
 ## How far along the map a space is, for monster HP: 0 in the first row.
 func depth(id: int) -> int:
-	return maxi(row_of(id) - 1, 0)
+	return 0 if flat else maxi(row_of(id) - 1, 0)
 
 ## Links one row to the next without crossings. 2 -> 3: each space reaches the middle and its own
 ## side. 3 -> 2: the outer spaces go straight on, the middle one can go either way. One of the
