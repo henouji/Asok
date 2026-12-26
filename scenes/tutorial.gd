@@ -112,9 +112,6 @@ func _next_click() -> void:
 	if _age < DEAF:
 		return
 	_learn(shown)
-	if shown == "end":   # the next run starts without it; what comes up later in this one is still told
-		Settings.tutorial = false
-		Settings.save()
 	SaveFile.write(main.run)
 	_hide()
 

@@ -20,6 +20,7 @@ func apply_brightness() -> void:
 func _ready() -> void:
 	theme = ToyTheme.make()
 	Settings.load_saved()
+	Sfx.start(self)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -109,6 +110,9 @@ func continue_run() -> void:
 func refresh() -> void:
 	if run == null:
 		return
+	if run.tutorial and Settings.tutorial and (run.fights_won > 0 or run.phase == "defeat"):
+		Settings.tutorial = false   # a first fight is over: no newcomer any more
+		Settings.save()
 	if run.phase in ["victory", "defeat"]:
 		SaveFile.clear()
 	else:

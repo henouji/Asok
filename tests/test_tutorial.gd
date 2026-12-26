@@ -54,3 +54,14 @@ func test_it_is_saved_with_the_run() -> bool:
 	SaveFile.clear()
 	t.check(back.tutorial and back.lessons == r.lessons and back.loaded_dice == [2, 3], "lessons and dice come back")
 	return true
+
+func test_only_newcomers_get_it() -> bool:
+	var cf := ConfigFile.new()
+	t.check(Settings.is_newcomer(cf, false, false), "nothing on disk: a newcomer")
+	t.check(not Settings.is_newcomer(cf, false, true), "a run from before the tutorial: not one")
+	t.check(not Settings.is_newcomer(cf, true, false), "settings from before the tutorial: not one")
+	cf.set_value("game", "tutorial", true)
+	t.check(Settings.is_newcomer(cf, true, true), "quit before the first fight was over: still one")
+	cf.set_value("game", "tutorial", false)
+	t.check(not Settings.is_newcomer(cf, true, false), "seen or skipped: not one")
+	return true

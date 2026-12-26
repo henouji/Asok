@@ -22,6 +22,16 @@ func _ready() -> void:
 		main.apply_brightness()
 		Settings.save())
 	row("Brightness", sl)
+	var vol := HSlider.new()
+	vol.max_value = 1.0
+	vol.step = 0.05
+	vol.value = Settings.sound_volume
+	vol.value_changed.connect(func(v):
+		Settings.sound_volume = v
+		Sfx.apply_volume()
+		Sfx.play("keg")   # so that you hear how loud it is
+		Settings.save())
+	row("Sound", vol)
 	var shake := CheckBox.new()
 	shake.button_pressed = Settings.reduce_shake
 	shake.toggled.connect(func(on):

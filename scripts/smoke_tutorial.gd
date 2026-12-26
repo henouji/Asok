@@ -48,7 +48,7 @@ func _press(label: String) -> void:
 	_check(false, "there is a button " + label)
 
 func _idle() -> void:
-	for k in 4000:
+	for k in 1500:
 		await process_frame
 		if not main.tutorial._busy() or main.kind not in ["map", "fight"]:
 			break
@@ -145,6 +145,19 @@ func _run() -> void:
 	await _press("New run")
 	await _idle()
 	_check(not main.run.tutorial and not tu.visible and main.run.loaded_dice.is_empty(), "and it has none")
+	# losing the first fight ends it too
+	Settings.tutorial = true
+	main.start_run("")
+	_check(main.run.tutorial, "a newcomer gets it")
+	main.run.map_move(main.run.map_targets()[0])
+	main.run.hp = 0
+	main.run.combat.phase = "lost"
+	main.run.finish_fight()
+	main.refresh()
+	_check(not Settings.tutorial and main.run.phase == "defeat", "a lost first fight ends it")
+	main.start_run("")
+	await _idle()
+	_check(not main.run.tutorial and not tu.visible, "and the run after that has none")
 	# switched on in the options during a run, then skipped
 	main.open_pause()
 	await process_frame

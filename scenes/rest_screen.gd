@@ -3,6 +3,7 @@ var main
 var run: RunState
 
 func _ready() -> void:
+	Sfx.play("rest")
 	UI.button(self, "Continue", Rect2(530, 450, 220, 66), func():
 		run.continue_after_rest()
 		main.refresh())

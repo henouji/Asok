@@ -442,6 +442,7 @@ func march(ids: Array, done: Callable) -> void:
 		var mid := (knight.position + to) / 2.0 + Vector3(0, 0.35, 0)
 		tw.tween_property(knight, "position", mid, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(knight, "position", to, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(Sfx.play.bind("step"))
 		tw.tween_interval(0.05)
 	tw.tween_interval(0.2)
 	tw.tween_callback(done)
