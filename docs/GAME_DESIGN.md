@@ -314,11 +314,17 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 
 ## Saving and defeat
 
-- The run is saved after every action, one run at a time (2026-12-24*). The start screen then offers **Continue** and
-  **New run**. Closing the game in a fight goes on at the same spot with the same dice, so quitting can't undo a roll.
+- The run is saved after every action, one run at a time (2026-12-24*). The main menu then offers **Continue** and
+  **New run** (which asks first). Closing the game in a fight goes on at the same spot with the same dice, so quitting can't undo a roll.
   The save goes when the run ends. A rules change can make older saves unplayable; they are then dropped.
 - The defeat screen shows the trap that ended the run, how much HP the monster had left and the ring you built, with
   a button that starts a new run at once.
+
+## Main menu and pause
+
+- The main menu (2026-12-25*) stands beside a siege that plays by itself. It has Continue, New run, How to play,
+  Options and Quit (not in the web build). A seed for the next run can be typed at the bottom right.
+- Esc, or the button beside the "?", pauses a run: Resume, How to play, Options, Main menu.
 
 ## Theme and look
 

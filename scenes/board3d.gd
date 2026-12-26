@@ -45,7 +45,7 @@ var user_pan := Vector3.ZERO
 ## The camera turns round the board to follow the knight: it stands behind and outside the knight,
 ## so the knight walks up the screen with the courtyard ahead, and the ring stays a diamond (the
 ## turn is always IsoCam.yaw_deg plus quarter turns). cam_yaw eases to cam_yaw_goal.
-const AUTO_TURN := true
+var auto_turn := true
 const TURN_RATE := 3.0
 var cam_yaw := IsoCam.yaw_deg
 var cam_yaw_goal := IsoCam.yaw_deg
@@ -1289,7 +1289,7 @@ func reset_view() -> void:
 ## Turn the view to follow a knight heading along d, standing at p: the camera goes behind and
 ## outside the knight (the courtyard ahead), snapped to the diamond turns.
 func _turn_to(d: Vector3, p: Vector3) -> void:
-	if not AUTO_TURN or lay.is_empty():
+	if not auto_turn or lay.is_empty():
 		return
 	d = d * Vector3(1, 0, 1)
 	if d.length() < 0.001:
