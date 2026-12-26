@@ -23,6 +23,9 @@ var death_enemy: String = ""
 var death_fight: int = 0
 var death_by: String = ""    # the trap that did it, e.g. "Spikes"
 var death_landed: bool = false   # landed on it, or passed it
+var tutorial: bool = false   # the tutorial talks during this run (scenes/tutorial.gd)
+var lessons: Array = []      # what it has said already
+var loaded_dice: Array = []  # the next dice, set in advance; the event space waits until they are used up
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
 func _init(seed_in: int = 0) -> void:
@@ -30,6 +33,13 @@ func _init(seed_in: int = 0) -> void:
 	rng.seed = seed_in
 	board = Board.new()
 	map = MapBoard.new(rng)
+
+## The first dice take the knight to a Charge, then to an empty corner, which the reroll turns into a
+## powder shot. With a seed that was typed in the dice stay as they are: the same seed gives the same run.
+func begin_tutorial(set_dice: bool) -> void:
+	tutorial = true
+	if set_dice:
+		loaded_dice = Balance.TUTORIAL_DICE.duplicate()
 
 static func random_seed() -> int:
 	var r := RandomNumberGenerator.new()

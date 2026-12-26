@@ -335,6 +335,21 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
   Options and Quit (not in the web build). A seed for the next run can be typed at the bottom right.
 - Esc, or the button beside the "?", pauses a run: Resume, How to play, Options, Main menu.
 
+## Tutorial
+
+Asked for by the user 2026-12-26; the details are marked * as in the other sections.
+
+- **It runs inside the first real run,*** not in a separate level. The knight says one short thing at a time, when it
+  first matters, with an arrow at what it means: rolling, moving, traps, Charge, rerolls, the monster's next move,
+  the new space after a win, the map. Nudges, Block, laps, level-ups and the event space are told when they come up.
+- **The first three dice are set*** (4, 2, then 3 on the reroll): a Charge, an empty corner that is worth a reroll, and
+  a 12-damage shot. The event space stays away until they are used. With a typed seed nothing is set, so
+  the same seed still gives the same run.
+- "Skip tutorial" is on every bubble. 
+- **For newcomers only** (user, 2026-12-26). It is off for good once a first fight is over, won or lost, and never
+  comes up by itself for someone with settings or a run from before. Options can switch it on to see it again.*
+- Lessons and their conditions are in `scenes/tutorial.gd`; one that is learned is saved with the run.
+
 ## Theme and look
 
 **Setting: Rampart patrol** (decided 2026-12-21). You walk the walls of a besieged keep. The
