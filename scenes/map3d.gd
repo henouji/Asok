@@ -41,25 +41,7 @@ var _sig := ""
 var _t := 0.0
 
 func _ready() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#a8dcf7")
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#d6e6ff")
-	e.ambient_light_energy = 0.62
-	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.environment = e
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("#fff0d4")
-	sun.light_energy = 1.05
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 60.0
-	sun.rotation_degrees = Vector3(-52, 18, 0)
-	add_child(sun)
+	Daylight.light(self, 60.0)
 	camera = Camera3D.new()
 	camera.current = true
 	add_child(camera)
@@ -415,6 +397,13 @@ func _build_island() -> void:
 		m.position = pos + Vector3(0, -0.04, 0)
 		m.rotation.y = round(rng.randf() * 4.0) * PI / 2.0
 		_ground.add_child(m)
+	var spots: Array = []
+	for i in 130:
+		var u := rng.randf_range(-lh + 0.6, lh - 0.6)
+		var v := (1.0 if i % 2 == 0 else -1.0) * rng.randf_range(0.0, wh - 0.5)
+		if pow(absf(u) / lh, 4.0) + pow(absf(v) / wh, 2.0) < 0.75 and not _on_path(ctr + right * u + toward * v):
+			spots.append(ctr + right * u + toward * v)
+	_ground.add_child(Board3D.meadow(spots, "map%d|%d" % [last, map.nodes.size()]))
 	for i in 6:
 		var cg := Board3D._cloud_grid(i)
 		var cl := _mesh("cloud%d" % i, cg, Vector3(5, 0, 4))
@@ -425,6 +414,16 @@ func _build_island() -> void:
 		cl.position = ctr + right * u + toward * side * (wh + rng.randf_range(1.5, 3.0)) + Vector3(0, rng.randf_range(-4.0, -2.0), 0)
 		cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_ground.add_child(cl)
+
+## Is p on a space, or on the stones between two?
+func _on_path(p: Vector3) -> bool:
+	for id in map.nodes.size():
+		if spot(id).distance_to(p) < _half(id) * 1.5 + 0.2:
+			return true
+		for j in map.nodes[id]["next"]:
+			if Geometry3D.get_closest_point_to_segment(p, spot(id), spot(j)).distance_to(p) < 0.45:
+				return true
+	return false
 
 # ---------------------------------------------------------------- motion
 
