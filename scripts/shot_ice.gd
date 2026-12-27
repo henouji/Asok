@@ -49,4 +49,14 @@ func _run() -> void:
 	main.refresh()
 	await _shot("04-slide", 0.45)
 	await _shot("05-after", 2.5)
+	r._start_fight("Frost Wolf")   # its wind is on the buttons
+	main.kind = ""
+	main.refresh()
+	c = r.combat
+	c.wind = Balance.WIND_STEPS
+	c.dice = [2, 5]
+	c.rerolled = true
+	c.phase = "pick"
+	main.refresh()
+	await _shot("07-wind", 2.5)
 	quit()

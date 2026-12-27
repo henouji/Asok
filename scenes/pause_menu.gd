@@ -6,7 +6,7 @@ var main
 
 func _ready() -> void:
 	title = "Paused"
-	box = Rect2(470, 130, 340, 430)
+	box = Rect2(470, 130, 340, 470)
 	get_tree().paused = true
 	closed.connect(func(): get_tree().paused = false)
 	var x := box.position.x + 40
@@ -16,3 +16,15 @@ func _ready() -> void:
 	ToyTheme.plain(UI.button(self, "Main menu", Rect2(x, 448, 260, 60), func():
 		close()
 		main.show_start(), "" if main.run.training else "Your run is saved"))
+
+## The counters of the run, under the buttons.
+func _draw() -> void:
+	super()
+	var r: RunState = main.run
+	if r.training:
+		return
+	var lines := ["Level %d  ·  %d fight%s won" % [r.level, r.fights_won, "" if r.fights_won == 1 else "s"], "Seed %d" % r.seed_value]
+	if r.combat != null and r.phase == "fight":
+		lines[1] = "Turn %d  ·  " % (r.combat.turns + 1) + lines[1]
+	for k in lines.size():
+		UI.text_c(self, lines[k], Vector2(box.get_center().x, 540 + 26 * k), 18, UI.DIM)

@@ -9,6 +9,8 @@ var swap_bad := 0
 var resumed := 0
 var resume_bad := 0
 var thrown := 0
+var buttons := 0
+var button_bad := 0
 var keg_bad := 0
 
 ## A left click, the way the mouse would.
@@ -83,6 +85,21 @@ func _run() -> void:
 						# the ghost preview must match what the move really does (cards aside)
 						var g: Dictionary = s._ghost(pick)
 						var foe := c.enemy_hp
+						if pick["nudge"] == 0:   # its button must lead where the board says
+							var land: int = c.preview(pick["steps"])["landed"]
+							var btns: Array = s.dyn.filter(func(b): return b is ChoiceButton and b.get_meta("i") == land)
+							if btns.size() != 1 or not s._targets().has(land):
+								button_bad += 1
+								printerr("%d buttons for a %d" % [btns.size(), pick["steps"]])
+							elif guard % 5 == 0:   # by the button (it plays the events too, so no ghost check)
+								var from := r.board.player_index()
+								var dice := c.dice.duplicate()
+								btns[0].pressed.emit()
+								buttons += 1
+								if r.board.player_index() == from and c.phase == "pick" and c.dice == dice:
+									button_bad += 1
+									printerr("the button did nothing")
+								continue
 						c.play(pick)
 						var drew := false
 						for e in c.events:
@@ -133,5 +150,6 @@ func _run() -> void:
 	print("swaps: %d picked with an undo first, %d wrong" % [swaps, swap_bad])
 	print("continue: %d times, %d wrong" % [resumed, resume_bad])
 	print("kegs: %d thrown, %d wrong" % [thrown, keg_bad])
+	print("choice buttons: %d pressed, %d wrong" % [buttons, button_bad])
 	SaveFile.clear()
-	quit(0 if thrown > 0 and keg_bad == 0 and resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
+	quit(0 if buttons > 0 and button_bad == 0 and thrown > 0 and keg_bad == 0 and resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)

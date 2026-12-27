@@ -347,8 +347,8 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - **Curse:*** the space you end your move on does nothing for 8 landings, about a lap. Plots, corners and Start
   can't be cursed, so where you stop matters.
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove stops at Start, so you
-  can't earn a level up twice from one crossing. **A trap you are shoved onto goes off.*** The label on a space you
-  can move to counts that damage.
+  can't earn a level up twice from one crossing. **A trap you are shoved onto goes off.*** The price on a move's
+  button counts that damage.
 - **Lock:** a random space does nothing for 2 landings.
 - **By map row** after the first, monsters get 15% more HP and traps 8% more damage (2026-12-24*). Late fights are sharper,
   not only longer.
@@ -409,7 +409,8 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 
 - The main menu (2026-12-25*) stands beside a siege that plays by itself. It has Continue, New run, How to play,
   Options and Quit (not in the web build). A seed for the next run can be typed at the bottom right.
-- Esc, or the button beside the "?", pauses a run: Resume, How to play, Options, Main menu.
+- Esc, or the button beside the "?", pauses a run: Resume, How to play, Options, Main menu, and the run's
+  level, fights won, turn and seed.
 
 ## Tutorial: the practice game
 
@@ -459,6 +460,11 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
   map strip use small pictures and numbers. The words show when you point at something, and the "?" at
   the bottom left has the current step, the last turn's log and a key. Names, short headings and the
   descriptions on the cards you pick (new spaces and level-ups) stay as words. The set is in `scenes/glyph.gd`; write `{land}10` in any text to use it.
+- **A quiet board** (user, 2026-12-27: "The screen is too cluttered"; the details are first guesses*). After a roll each
+  result is a big button: the number, all the damage the move deals and what the space gives, and under it the HP it
+  costs. The board shows only that number where it lands. A nudge (blue), a trap, a keg or any other space tells what
+  it does when you point at it; on a touch screen the first tap on a blue space shows its price and the second
+  goes. A trap also shows its numbers while it is built. Level, turn, fights won and seed are in the pause menu.
 - **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
   Enemies and the map come later.
 - **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,

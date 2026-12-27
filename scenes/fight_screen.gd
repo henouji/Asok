@@ -11,9 +11,10 @@ var vp: SubViewport
 var b3: Board3D
 var dyn: Array = []
 var chosen := ""                # reward picked, waiting for a space
-var keg_dmg := {}               # id -> what a keg's badge says during playback
 var swap_first := -1            # Swap: the first space picked, waiting for the second (-1 = none)
 var last_key := ""
+var fresh := {}                 # traps the enemy built in this playback: they show their numbers
+var choice_t := 0.0             # time since the choice buttons came up
 var throwing := false           # the witch is choosing where her keg goes
 var playing := false
 var speed := 1.0
@@ -47,32 +48,36 @@ var rolling: Array = []         # kegs rolling into a cannon: {k: slot, i: board
 ## Shots and the smoke test: no animation, events applied at once.
 static var instant := false
 
-## The top strip (PLATE) holds two plates: the hero's on the left and the enemy's on the right.
+## The top strip holds two plates: the hero's on the left and the enemy's on the right.
 
-const PLATE := Rect2(16, 12, 1248, 94)
 const HERO := Rect2(16, 12, 720, 94)
 const FOE := Rect2(752, 12, 512, 94)
 const FOE_FACE := Rect2(764, 22, 80, 74)
 const FOE_BAR := Rect2(860, 22, 290, 38)
 const ROLL := Rect2(553, 626, 174, 82)
 const THROW := Rect2(741, 634, 132, 66)   # the witch's, beside the die
+## After the roll: a big button per result in the middle, Reroll to the left of it, Throw to the right.
+const CHOICE := Vector2(228, 82)
+const CHOICE_GAP := 16.0
+const REROLL := Rect2(404, 634, 106, 66)
+const CHOICE_DEAF := 0.25   # a click meant to speed up the roll must not take the move
 const FACE := Rect2(28, 22, 80, 74)
 const BAR := Rect2(124, 22, 480, 38)
-const KEG_X := 216.0            # centre of the first keg slot (row 2 of the plate)
+const KEG_X := 146.0            # centre of the first keg slot (row 2 of the plate)
 const KEG_Y := 84.0
-const KEG_STEP := 40.0
-const TOKEN_X := 440.0          # centre of the first reroll token (row 2 of the plate)
-const TOKEN_STEP := 32.0
-const LOG_TOP := 116.0
+const KEG_STEP := 42.0
+const TOKEN_X := 346.0          # centre of the first reroll token (row 2 of the plate)
+const TOKEN_STEP := 38.0
 ## The right side stays clear for the board; reward cards and event cards come in over it.
 const CARDS := Rect2(994, 160, 270, 330)
 const EVENTS := Rect2(994, 150, 270, 0)
 const CARD_TAB := 44.0          # how much of a tucked event card stays on screen
-const REWARD_FIT := Rect2(16, 150, 1248, 320)  # the board's open area while reward cards show
+const REWARD_FIT := Rect2(16, 176, 1248, 288)  # the board's open area while reward cards show
 ## Level reward cards: a centred row under the board, big and dimmed-in.
 const RCARD := Vector2(270, 200)
 const RCARD_GAP := 28.0
 const RCARD_Y := 470.0
+const RHEAD_Y := 142.0   # the headline, between the plates and the board
 const SKIP := Rect2(1108, 534, 140, 66)   # right of the cards, after a win only
 
 func _ready() -> void:
@@ -133,13 +138,14 @@ func _snap_shown() -> void:
 	shown_intent = c.intent_glyphs()
 	shown_intent_words = c.intent_text()
 	shown_target = c.target_id
-	keg_dmg = c.kegs.duplicate()
 	cards_shown = c.cards_this_turn.duplicate()
 
 # ------------------------------------------------------------------ buttons
 
 func _rebuild_buttons() -> void:
-	var key := "%s|%s|%s|%d|%d|%s|%s|%s|%s" % [c.phase, str(c.offer), chosen, swap_first, c.banked, playing, c.can_reroll(), c.can_throw(), throwing]
+	var picks := _choices()
+	var key := "%s|%s|%s|%d|%d|%s|%s|%s|%s|%s" % [c.phase, str(c.offer), chosen, swap_first, c.banked, playing, c.can_reroll(), c.can_throw(), throwing,
+		str(picks.map(func(p): return [p["i"], p["number"], _move_gain(p["o"]), _move_cost(p["o"])]))]
 	if key == last_key:
 		return
 	last_key = key
@@ -149,7 +155,10 @@ func _rebuild_buttons() -> void:
 	if playing:
 		return
 	if c.can_throw():
-		var tb := UI.button(self, "{back}" if throwing else "{throw}  -%d{keg}" % Balance.KEG_COST, THROW, _on_throw,
+		var at := THROW
+		if not picks.is_empty():
+			at.position.x = _choice_rect(picks.size() - 1, picks.size()).end.x + CHOICE_GAP
+		var tb := UI.button(self, "{back}" if throwing else "{throw}  -%d{keg}" % Balance.KEG_COST, at, _on_throw,
 			"Keep it (T)" if throwing else "Throw a keg onto the wall for %d Charge (T). It blows up when you walk over it" % Balance.KEG_COST)
 		tb.add_theme_font_size_override("font_size", 26)
 		ToyTheme.plain(tb)
@@ -160,9 +169,13 @@ func _rebuild_buttons() -> void:
 			rb.add_theme_font_size_override("font_size", 42)
 			dyn.append(rb)
 		"pick":
+			choice_t = 0.0
+			for k in picks.size():
+				dyn.append(_choice_button(picks[k], _choice_rect(k, picks.size())))
 			if c.can_reroll():
-				var rr := UI.button(self, "{reroll}  -1{token}", ROLL, _on_reroll, "Reroll for 1 token, then use either die")
-				rr.add_theme_font_size_override("font_size", 32)
+				var rr := UI.button(self, "{reroll} -1{token}", REROLL, _on_reroll, "Reroll for 1 token, then use either die")
+				rr.add_theme_font_size_override("font_size", 24)
+				ToyTheme.plain(rr)
 				dyn.append(rr)
 		"won", "lost":
 			var lab := "{go}"
@@ -199,6 +212,56 @@ func _rebuild_buttons() -> void:
 					b.set_meta("reward", r)
 					add_child(b)
 					dyn.append(b)
+
+## The results of the roll, without nudges: [{o (the option), i (where it lands), number}]. The Frost
+## Wolf's wind is part of the number ("3+1"). Two dice that
+## land on the same space are one choice.
+func _choices() -> Array:
+	var out: Array = []
+	if c.phase != "pick" or playing or throwing:
+		return out
+	for o in c.options():
+		if o["nudge"] != 0:
+			continue
+		var land: int = c.preview(o["steps"])["landed"]
+		if not out.any(func(p): return p["i"] == land):
+			out.append({"o": o, "i": land, "number": str(c.dice[o["die"]]) + ("+%d" % c.wind if c.wind > 0 else "")})
+	return out
+
+func _choice_rect(k: int, n: int) -> Rect2:
+	var total := n * CHOICE.x + (n - 1) * CHOICE_GAP
+	return Rect2(Vector2(640.0 - total / 2.0 + k * (CHOICE.x + CHOICE_GAP), ROLL.position.y), CHOICE)
+
+func _choice_button(p: Dictionary, at: Rect2) -> ChoiceButton:
+	var b := ChoiceButton.new()
+	b.number = p["number"]
+	b.gain = _move_gain(p["o"])
+	b.cost = _move_cost(p["o"])
+	b.cost_ink = UI.HURT_INK if _move_hurt(p["o"]) > 0 else UI.GOOD_INK
+	b.position = at.position
+	b.size = at.size
+	b.set_meta("i", p["i"])
+	b.pressed.connect(_on_choice.bind(p["o"]))
+	b.mouse_entered.connect(_on_choice_hover.bind(p["o"]["die"], p["i"]))
+	b.mouse_exited.connect(_on_choice_hover.bind(-1, -1))
+	add_child(b)
+	return b
+
+## The space a choice leads to lights up on the board.
+func _on_choice_hover(die: int, land: int) -> void:
+	if playing:
+		return
+	hover_die = die
+	hover = -1
+	b3.hover = land
+	_update_frames()
+	queue_redraw()
+
+func _on_choice(o: Dictionary) -> void:
+	if playing or c.phase != "pick" or (choice_t < CHOICE_DEAF and not instant):
+		return
+	c.play(o)
+	main.refresh()
 
 ## Cards on offer: the new space after a win, or the level-up rewards.
 func _picking() -> bool:
@@ -410,7 +473,8 @@ func _update_frames() -> void:
 	var list: Array = []
 	var t := _targets()
 	for i in t:
-		list.append({"i": i, "col": UI.GOLD if t[i]["cost"] == 0 else UI.NUDGE})
+		if hover_die < 0 or i == b3.hover:   # the mouse is on a die or its button: only where that one lands
+			list.append({"i": i, "col": UI.GOLD if t[i]["cost"] == 0 else UI.NUDGE})
 	if throwing and not playing:
 		for id in c.keg_targets():
 			list.append({"i": run.board.index_of(id), "col": KEG_COL})
@@ -462,8 +526,11 @@ func _gui_input(ev: InputEvent) -> void:
 			h = -1   # the die wins over the space under it
 		if h != hover or hd != hover_die:
 			hover = h
+			var frames := hd != hover_die
 			hover_die = hd
-			b3.hover = h
+			b3.hover = h if hd < 0 else c.preview(c.dice[hd] + c.wind)["landed"]
+			if frames:
+				_update_frames()
 			queue_redraw()
 		return
 	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
@@ -490,11 +557,16 @@ func _gui_input(ev: InputEvent) -> void:
 					main.refresh()
 					return
 	var hit := b3.pick_space(ev.position)
+	var first := false
+	if ev.device == InputEvent.DEVICE_ID_EMULATION:   # a finger can't hover: the first tap shows what a space does
+		first = hit != hover
+		hover = hit
+		b3.hover = hit
 	if hit < 0:
 		return
 	if c.phase == "pick":
 		var t := _targets()
-		if t.has(hit):
+		if t.has(hit) and not (first and t[hit]["cost"] > 0):   # a nudge's price shows before it is paid
 			Sfx.play("click")
 			c.play(t[hit])
 			main.refresh()
@@ -623,6 +695,7 @@ func _apply(e: Dictionary) -> void:
 
 func _play_events() -> void:
 	playing = true
+	fresh.clear()
 	speed = 1.0
 	hover = -1
 	hover_die = -1
@@ -821,8 +894,6 @@ func _play_one(e: Dictionary) -> void:
 			b3.shake(6.0)
 			await _wait(0.12)
 		"keg_tick":
-			for id in e["kegs"]:
-				keg_dmg[id] = e["kegs"][id]
 			if e["kegs"].size() > 0:
 				b3.grow_kegs(s)
 				await _wait(0.2)
@@ -908,7 +979,7 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.42)
 			Sfx.play("goo" if e["hazard"] == "ooze" else "trap_build")
 			b3.add_hazard(e["id"], e["hazard"], 0, true, speed)
-			b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"], "slide": e.get("slide", 0)})
+			fresh[e["id"]] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"], "slide": e.get("slide", 0)})
 			b3.shake(3.0)
 			await _wait(0.4)
 		"strengthen":
@@ -918,7 +989,7 @@ func _play_one(e: Dictionary) -> void:
 			Sfx.play("trap_build")
 			b3.strengthen_hazard(e["id"], e["level"], speed)
 			if b3.hz.has(e["id"]):
-				b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
+				fresh[e["id"]] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
 			_float_at(b3.hazard_top(e["id"]), "{%s}+" % e["hazard"], UI.HURT_INK, 26)
 			await _wait(0.4)
 		"build_fail", "lock_fizzle":
@@ -1085,6 +1156,10 @@ func _process(dt: float) -> void:
 		if you > bar_trail["you"]: bar_trail["you"] = you
 		if en > bar_trail["enemy"]: bar_trail["enemy"] = en
 	card_t += dt
+	choice_t += dt
+	for b in dyn:
+		if b is ChoiceButton:
+			b.lit = b.get_meta("i") == b3.hover
 	var over := not cards_shown.is_empty() and (_cards_rect().has_point(mouse) or _tab_rect().has_point(mouse))
 	card_peek = move_toward(card_peek, 1.0 if over else 0.0, dt * 5.0)
 	var goal_blk := float(shown.get("block", run.block))
@@ -1114,15 +1189,13 @@ func _draw() -> void:
 		return
 	var cam := b3.cam
 	_taken.clear()
-	_no_room.clear()
 	_draw_enemy_hud(cam)
-	_draw_die_labels(cam)
+	_keep_dice_clear(cam)
 	_draw_board_tags(cam)
 	_draw_target_labels(cam)
 	_draw_hover_name(cam)
 	_draw_floaters(cam)
 	_draw_cards()
-	_draw_status()
 	_draw_plate()
 	_draw_foe_plate(b3.enemy_colour())
 	_draw_rolling(cam)
@@ -1134,106 +1207,87 @@ func _draw() -> void:
 			Pnt.rect(self, r, col)
 
 func _draw_board_tags(cam: IsoCam) -> void:
-	# what an Attack / Defend / Charge space does, on a small tag on the courtyard side of the wall:
-	# only for the spaces the dice can land on (and the one under the mouse)
+	# The board stays free of tags: the dice's buttons say what a move brings. A tag shows what the space
+	# under the mouse does, unless the dice reach it (see _draw_target_labels), and what was just built.
 	var ch: int = shown.get("charge", run.charge)
-	var land := _targets()
-	for i in run.board.size():
-		var e: Dictionary = run.board.entries[i]
-		if not land.has(i) and i != hover:
-			continue
-		match e["type"]:   # what these towers do changes during the fight
-			"wizard":
-				_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [Combat.wizard_damage(ch, true),
-					Combat.wizard_damage(ch, false)], UI.HURT_INK, Color("#fffdf6"))
-			"cauldron":
-				_court_badge(cam, i, land.has(i), "%d{fire}%d{turn}  {pass}%d" % [Balance.BURN_DAMAGE, Balance.BURN_TURNS,
-					Balance.CAULDRON_PASS_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
-			"roost":
-				_court_badge(cam, i, land.has(i), "{no}" if c.roosts_used.has(e["id"]) else "%d{hit}" % Balance.ROOST_LAND_DAMAGE,
-					UI.HURT_INK, Color("#fffdf6"))
-			"catapult":
-				_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [c.catapult_traps(i, true).size() * Balance.CATAPULT_DAMAGE,
-					c.catapult_traps(i, false).size() * Balance.CATAPULT_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
-			"frost":
-				_court_badge(cam, i, land.has(i), "%d{ice}  {pass}%d" % [Balance.FROST_TURNS, Balance.FROST_PASS_DAMAGE],
-					UI.BLOCK_INK, Color("#fffdf6"))
-			"storm":
-				_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [Combat.storm_damage(c.hazards.size(), true),
-					Combat.storm_damage(c.hazards.size(), false)], UI.HURT_INK, Color("#fffdf6"))
-			"portal":
-				_court_badge(cam, i, land.has(i), "{portal}{go}", UI.CHARGE_INK, Color("#fffdf6"))
-		if e["type"] == "battery":   # its damage changes with the guns beside it
-			_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [c.battery_shots(i, true) * Balance.BATTERY_LAND_DAMAGE,
-				c.battery_shots(i, false) * Balance.BATTERY_PASS_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
-		if e["corner"] or not e["type"] in Board.FILLABLE:
-			continue
-		var twice := " x2" if c.works_twice(i) else ""   # after a Banner
-		var up := run.board.up_at(i)
-		var txt := ""
-		var ink := UI.TEXT
-		match e["type"]:
-			"A":
-				var dmg: int = (Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * c.attack_charge(ch)
-				txt = "%d{hit}" % dmg + twice + ("  {pass}%d" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
-				ink = UI.HURT_INK
-			"D":
-				txt = "+%d{shield}" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) + twice \
-					+ ("  {pass}%d" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
-				ink = UI.BLOCK_INK
-			"C":
-				txt = "+%d{keg}" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) + twice \
-					+ ("  {pass}%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
-				ink = UI.CHARGE_INK
-			"R":
-				txt = "%d{hit}%s  {pass}%d" % [Combat.archer_damage(up, true), twice, Combat.archer_damage(up, false)]
-				ink = UI.GOOD_INK
-			"K":
-				txt = "%d{hit}" % Combat.cannon_damage(ch, up) + twice if ch > 0 or up else "{nokeg}"
-				ink = UI.HURT_INK
-			"L":   # the damage from here, or per space where the dice don't reach
-				txt = "%d{hit}" % Combat.ballista_damage(c.spaces_to(i), up) + twice if land.has(i) \
-					else "%d{hit}/{space}" % Combat.ballista_damage(1, up)
-				ink = UI.HURT_INK
-			"H":
-				txt = "+%d{heart}%s  {pass}%d" % [Combat.kitchen_heal(up, true), twice, Combat.kitchen_heal(up, false)]
-				ink = UI.GOOD_INK
-			"X":
-				txt = "{nobolt}" if run.board.jam.has(e["id"]) else "{plus}{space}{plus}"
-				ink = UI.HURT_INK if run.board.jam.has(e["id"]) else UI.GOLD_INK
-		var bonus := _set_glyphs(i)
-		if bonus != "":
-			txt += "  {set}" + bonus
-		if c.lock.has(e["id"]) or c.hazards.has(e["id"]):   # locked, or under Ooze: landing there does nothing
-			continue
-		_court_badge(cam, i, land.has(i), txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
+	if hover >= 0 and hover < run.board.size() and not playing and not _targets().has(hover):
+		_draw_space_tag(cam, hover, ch)
 	_draw_set_tags(cam)
-	for id in b3.locks:
+	for id in fresh if playing else {}:
 		var i := run.board.index_of(id)
-		if i >= 0 and c.lock.has(id):
-			_court_badge(cam, i, land.has(i), "{lock}%d" % c.lock[id], UI.DIM, UI.PANEL)
-	# hazard numbers (pass / land damage) on a small tag outside the wall. A space the dice can
-	# land on has its own label there, with the HP the whole move costs.
-	for id in b3.kegs:   # what each keg does now; a trap under one never gets to hurt you
-		var i := run.board.index_of(id)
-		if i >= 0 and not land.has(i):
-			_wall_badge(cam, i, i, true, _keg_text(id), UI.HURT_INK, Color("#ffe3bd"), 16)
-	for id in b3.hz:
-		var i := run.board.index_of(id)
-		if i < 0 or land.has(i) or b3.kegs.has(id):
-			continue
-		var txt := ""
-		if not playing and c.hazards.has(id):
-			txt = Enemies.hazard_glyphs(c.hazards[id])
-		elif b3.hz[id].has("label"):
-			txt = b3.hz[id]["label"]
-		elif c.hazards.has(id):
-			txt = Enemies.hazard_glyphs(c.hazards[id])
-		if txt != "":
-			_wall_badge(cam, i, i, true, txt, UI.HURT_INK, UI.PANEL, 16)
+		if i >= 0 and b3.hz.has(id):
+			_wall_badge(cam, i, i, true, fresh[id], UI.HURT_INK, UI.PANEL, 16)
 
-func _keg_text(id: int) -> String:
-	return "{boom}%d" % (keg_dmg.get(id, Balance.KEG_DAMAGE) if playing else c.kegs.get(id, Balance.KEG_DAMAGE))
+## What space i does with `ch` Charge, on a small tag on the courtyard side of the wall.
+func _draw_space_tag(cam: IsoCam, i: int, ch: int) -> void:
+	var e: Dictionary = run.board.entries[i]
+	if c.lock.has(e["id"]):
+		_court_badge(cam, i, "{lock}%d" % c.lock[e["id"]], UI.DIM, UI.PANEL)
+		return
+	if c.hazards.has(e["id"]) or c.kegs.has(e["id"]):   # the name says it all
+		return
+	match e["type"]:   # what these towers do changes during the fight
+		"wizard":
+			_court_badge(cam, i, "%d{hit}  {pass}%d" % [Combat.wizard_damage(ch, true),
+				Combat.wizard_damage(ch, false)], UI.HURT_INK, Color("#fffdf6"))
+		"cauldron":
+			_court_badge(cam, i, "%d{fire}%d{turn}  {pass}%d" % [Balance.BURN_DAMAGE, Balance.BURN_TURNS,
+				Balance.CAULDRON_PASS_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
+		"roost":
+			_court_badge(cam, i, "{no}" if c.roosts_used.has(e["id"]) else "%d{hit}" % Balance.ROOST_LAND_DAMAGE,
+				UI.HURT_INK, Color("#fffdf6"))
+		"catapult":
+			_court_badge(cam, i, "%d{hit}  {pass}%d" % [c.catapult_traps(i, true).size() * Balance.CATAPULT_DAMAGE,
+				c.catapult_traps(i, false).size() * Balance.CATAPULT_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
+		"frost":
+			_court_badge(cam, i, "%d{ice}  {pass}%d" % [Balance.FROST_TURNS, Balance.FROST_PASS_DAMAGE],
+				UI.BLOCK_INK, Color("#fffdf6"))
+		"storm":
+			_court_badge(cam, i, "%d{hit}  {pass}%d" % [Combat.storm_damage(c.hazards.size(), true),
+				Combat.storm_damage(c.hazards.size(), false)], UI.HURT_INK, Color("#fffdf6"))
+		"portal":
+			_court_badge(cam, i, "{portal}{go}", UI.CHARGE_INK, Color("#fffdf6"))
+	if e["type"] == "battery":   # its damage changes with the guns beside it
+		_court_badge(cam, i, "%d{hit}  {pass}%d" % [c.battery_shots(i, true) * Balance.BATTERY_LAND_DAMAGE,
+			c.battery_shots(i, false) * Balance.BATTERY_PASS_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
+	if e["corner"] or not e["type"] in Board.FILLABLE:
+		return
+	var twice := " x2" if c.works_twice(i) else ""   # after a Banner
+	var up := run.board.up_at(i)
+	var txt := ""
+	var ink := UI.TEXT
+	match e["type"]:
+		"A":
+			var dmg: int = (Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * c.attack_charge(ch)
+			txt = "%d{hit}" % dmg + twice + ("  {pass}%d" % Balance.ATTACK_UP_PASS_DAMAGE if up else "")
+			ink = UI.HURT_INK
+		"D":
+			txt = "+%d{shield}" % (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK) + twice \
+				+ ("  {pass}%d" % Balance.DEFEND_UP_PASS_BLOCK if up else "")
+			ink = UI.BLOCK_INK
+		"C":
+			txt = "+%d{keg}" % (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN) + twice \
+				+ ("  {pass}%d" % Balance.CHARGE_UP_PASS_GAIN if up else "")
+			ink = UI.CHARGE_INK
+		"R":
+			txt = "%d{hit}%s  {pass}%d" % [Combat.archer_damage(up, true), twice, Combat.archer_damage(up, false)]
+			ink = UI.GOOD_INK
+		"K":
+			txt = "%d{hit}" % Combat.cannon_damage(ch, up) + twice if ch > 0 or up else "{nokeg}"
+			ink = UI.HURT_INK
+		"L":
+			txt = "%d{hit}/{space}" % Combat.ballista_damage(1, up)
+			ink = UI.HURT_INK
+		"H":
+			txt = "+%d{heart}%s  {pass}%d" % [Combat.kitchen_heal(up, true), twice, Combat.kitchen_heal(up, false)]
+			ink = UI.GOOD_INK
+		"X":
+			txt = "{nobolt}" if run.board.jam.has(e["id"]) else "{plus}{space}{plus}"
+			ink = UI.HURT_INK if run.board.jam.has(e["id"]) else UI.GOLD_INK
+	var bonus := _set_glyphs(i)
+	if bonus != "":
+		txt += "  {set}" + bonus
+	_court_badge(cam, i, txt, ink, Color("#fffdf6") if not up else Color("#fff1c2"))
 
 ## The name of the space under the mouse, over everything else on the board.
 func _draw_hover_name(cam: IsoCam) -> void:
@@ -1273,14 +1327,9 @@ func _draw_set_tags(cam: IsoCam) -> void:
 		_wall_badge(cam, tag["from"], tag["to"], true, tag["txt"], UI.GOLD_INK if tag["gain"] else UI.HURT_INK,
 			Color("#fff1c2") if tag["gain"] else UI.PANEL, 17)
 
-## A small badge on the courtyard side of space i. With no room there, the space's target label says
-## it too (see _no_room), or the badge goes outside the wall if the space has no such label.
-func _court_badge(cam: IsoCam, i: int, has_label: bool, txt: String, ink: Color, fill: Color) -> void:
-	if _wall_badge(cam, i, i, false, txt, ink, fill, 16):
-		return
-	if has_label:
-		_no_room[i] = txt
-	else:
+## A small badge on the courtyard side of space i, or outside the wall if there is no room there.
+func _court_badge(cam: IsoCam, i: int, txt: String, ink: Color, fill: Color) -> void:
+	if not _wall_badge(cam, i, i, false, txt, ink, fill, 16):
 		_wall_badge(cam, i, i, true, txt, ink, fill, 16)
 
 ## A badge beside the wall at spaces from..to (one side), so it does not cover the spaces: outside
@@ -1333,8 +1382,6 @@ func _set_tag_runs(r: String) -> Array:
 
 ## Board badges drawn this frame, so later ones can keep clear of them.
 var _taken: Array[Rect2] = []
-## Board index -> courtyard badge that had no room; the space's label outside the wall says it too.
-var _no_room := {}
 
 func _is_free(center: Vector2, sz: Vector2) -> bool:
 	var r := Rect2(center - sz / 2.0, sz).grow(2)
@@ -1478,41 +1525,80 @@ func _dashed(a: Vector2, b: Vector2, col: Color, w: float) -> void:
 		if k % 2 == 0:
 			Pnt.line(self, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), col, w)
 
+## Where the dice lead: the die's number at each space it lands on, big, as on its button. A space a
+## nudge reaches (blue) says what it brings and costs once the mouse is on it.
 func _draw_target_labels(cam: IsoCam) -> void:
-	if playing:
-		return
+	var free := {}
+	for p in _choices():
+		free[p["i"]] = true
+		if hover_die < 0 or b3.hover == p["i"]:
+			_wall_badge(cam, p["i"], p["i"], true, p["number"], UI.TEXT, UI.GOLD, 24)
 	var t := _targets()
-	for i in t:
-		var o: Dictionary = t[i]
-		var pv := c.preview(o["steps"])
-		var hurt: int = pv["total"] + c.forecast(o)["shove"]   # with the trap a Shover then pushes you onto
-		# one line per target, outside the wall
-		var txt := ("-%d{heart}" % hurt) if hurt > 0 else "{ok}"
-		if pv["wall"]:
-			txt = "{stop} " + txt
-		if o["cost"] > 0:
-			txt = "-1{keg}" if txt == "{ok}" else txt + "  -1{keg}"
-		if c.kegs.has(run.board.id_at(i)):
-			txt = _keg_text(run.board.id_at(i)) + "  " + txt
-		if _no_room.has(i):
-			txt = _no_room[i] + "  " + txt
-		var ink: Color = UI.HURT_INK if hurt > 0 else UI.GOOD_INK
-		_wall_badge(cam, i, i, true, txt, ink, UI.PANEL if o["cost"] == 0 else Color("#dff3ff"), 17)
+	if t.has(hover) and not free.has(hover):
+		var o: Dictionary = t[hover]
+		_wall_badge(cam, hover, hover, true, "%s   %s   -%d{keg}" % [_move_gain(o), _move_cost(o), o["cost"]],
+			UI.HURT_INK if _move_hurt(o) > 0 else UI.GOOD_INK, Color("#dff3ff"), 18)
 
-## The number on each die, under it. The board's badges keep clear of the dice and these.
-func _draw_die_labels(cam: IsoCam) -> void:
-	if playing:
-		return
-	if c.phase == "pick":
-		for k in c.dice.size():
-			if k < b3.dice.size() and b3.dice[k].visible:
-				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("%d" if k == 0 else "or %d") % c.dice[k]
-				if c.wind > 0:   # the Frost Wolf's
-					lab += "+%d {wind}" % c.wind
-				var dx := 0.0 if c.dice.size() == 1 else (-34.0 if k == 0 else 26.0)   # keep the two apart
+## HP the move o costs, with the trap a Shover then pushes you onto.
+func _move_hurt(o: Dictionary) -> int:
+	return c.preview(o["steps"])["total"] + c.forecast(o)["shove"]
+
+func _move_cost(o: Dictionary) -> String:
+	var hurt := _move_hurt(o)
+	return ("{stop} " if c.preview(o["steps"])["wall"] else "") + ("-%d{heart}" % hurt if hurt > 0 else "{ok}")
+
+## What the move o brings, in glyphs: all its damage, a lap, and what the space it lands on gives.
+func _move_gain(o: Dictionary) -> String:
+	var b := run.board
+	var pv := c.preview(o["steps"])
+	var out: Array[String] = []
+	var dealt: int = c.forecast(o)["dealt"]
+	if dealt > 0:
+		out.append("%d{hit}" % dealt)
+	if (pv["passed"] + [pv["landed"]]).any(func(i): return b.entry(i)["type"] == "start"):
+		out.append("+1{star}")
+	var land := _landing_gain(pv["landed"])
+	if land != "":
+		out.append(land)
+	return "{plot}" if out.is_empty() else "  ".join(out)
+
+## What landing on space i gives besides damage ("" = nothing).
+func _landing_gain(i: int) -> String:
+	var b := run.board
+	var e: Dictionary = b.entry(i)
+	if e["id"] == c.event_id:
+		return "{card}"
+	if c.lock.has(e["id"]):
+		return "{lock}"
+	if c.hazards.has(e["id"]) and c.hazards[e["id"]]["kind"] == "ooze":
+		return "{ooze}{nonudge}"
+	if e["type"] == "portal":
+		var to := b.entry(b.exit_of(i))
+		return "{portal}" + ("" if to["type"] == "portal" else _landing_gain(b.exit_of(i)))
+	var up := b.up_at(i)
+	var times := 2 if c.works_twice(i) else 1
+	var sets := b.sets_at(i)
+	match e["type"]:
+		"D": return "+%d{shield}" % (times * (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK)
+			+ (Balance.SET_DEFEND_BLOCK if "D" in sets else 0))
+		"C": return "+%d{keg}" % (times * (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN)
+			+ (Balance.SET_CHARGE_GAIN if "C" in sets else 0))
+		"H": return "+%d{heart}" % (times * Combat.kitchen_heal(up, true))
+		"start": return "+%d%%{heart}" % Balance.START_LAND_HEAL_PCT
+		"shrine": return "+%d%%{heart}" % Balance.SHRINE_LAND_HEAL_PCT
+		"forge": return "+%d{keg} {plus}" % Balance.FORGE_LAND_CHARGE
+		"banner": return "{banner}x2"
+		"cauldron": return "%d{fire}%d{turn}" % [Balance.BURN_DAMAGE, Balance.BURN_TURNS]
+		"frost": return "%d{ice}" % Balance.FROST_TURNS
+	return ""
+
+## The board's badges keep clear of the dice.
+func _keep_dice_clear(cam: IsoCam) -> void:
+	if not playing and c.phase == "pick":
+		for k in mini(c.dice.size(), b3.dice.size()):
+			if b3.dice[k].visible:
 				var r := 0.5 * cam.scale() * Board3D.DIE_SCALE
 				_taken.append(Rect2(b3.die_screen(k) - Vector2(r, r), Vector2(r, r) * 2.0))
-				_taken.append(UI.badge(self, b3.die_screen(k) + Vector2(dx, 30), lab, UI.TEXT, Color("#fffdf6"), 15))
 
 func _draw_floaters(cam: IsoCam) -> void:
 	for f in floaters:
@@ -1578,8 +1664,7 @@ func _draw_plate() -> void:
 		UI.text_c(self, str(bk), sc + Vector2(0, 2), 16, UI.TEXT)
 	# row 1: the HP bar with the Block layer
 	_draw_hp_bar(g, blink)
-	# row 2: level, kegs, next shot, reroll tokens, flags
-	UI.badge(self, Vector2(BAR.position.x + 30, KEG_Y), "{level}%d" % shown.get("level", run.level), UI.TEXT, Color("#e9f6ff"), 17)
+	# row 2: kegs, reroll tokens, flags
 	_draw_kegs(g, blink)
 	_draw_tokens(g, blink)
 	var flags := ""
@@ -1689,11 +1774,6 @@ func _draw_kegs(g: Dictionary, blink: float) -> void:
 		for k in 5:
 			var a := TAU * k / 5.0 + 0.4
 			Pnt.circle(self, pf["p"] + Vector2(cos(a), sin(a) - 0.6) * (8 + 22 * t), 7 * (1.0 - t) + 2, Color(0.85, 0.82, 0.78, 0.8 * (1.0 - t)))
-	var nx := _keg_pos(slots - 1).x + 26
-	var n := maxi(want if not g.is_empty() else have, 0)
-	if n > 0 and run.hero != "witch":   # hers go onto the wall instead
-		var s := "+%d{hit}" % (Balance.ATTACK_PER_CHARGE * n)
-		UI.text(self, s, Vector2(nx, KEG_Y - 12), 19, UI.HURT_INK if n == have else UI.CHARGE_INK)
 
 ## The reroll tokens you hold, in a row of TOKEN_CAP slots; ghost: the ones a move would earn blink in.
 func _draw_tokens(g: Dictionary, blink: float) -> void:
@@ -1704,10 +1784,10 @@ func _draw_tokens(g: Dictionary, blink: float) -> void:
 		var alpha := 1.0
 		if k >= have:
 			alpha = 0.3 + 0.7 * blink if k < want else 0.0
-		Pnt.circle(self, p, 12, Color(UI.EDGE, 0.3))
-		Pnt.circle(self, p, 9.5, Color("#ede6d6"))
+		Pnt.circle(self, p, 14.5, Color(UI.EDGE, 0.3))
+		Pnt.circle(self, p, 11.5, Color("#ede6d6"))
 		if alpha > 0.0:
-			Glyph.draw(self, "token", p, 30, alpha)
+			Glyph.draw(self, "token", p, 36, alpha)
 
 ## Kegs rolling from the plate into the cannon that fires.
 func _draw_rolling(cam: IsoCam) -> void:
@@ -1721,32 +1801,20 @@ func _draw_rolling(cam: IsoCam) -> void:
 		var p := from.lerp(to, t) + Vector2(0, -120.0 * sin(t * PI))
 		UI.keg(self, p, 1.0 - 0.5 * t, t * TAU * 1.5, "lit")
 
-## Turn, fights won and seed: a thin line at the top right, just under the plate.
-func _draw_status() -> void:
-	var s := _status()
-	UI.text(self, s, Vector2(PLATE.end.x - UI.text_w(s, 16), LOG_TOP + 4), 16, UI.DIM, 3, Color("#fffdf6"))
-
-func _status() -> String:
-	if run.training:
-		return "{turn}%d" % (c.turns + 1)
-	return "{turn}%d  {wins}%d  {seed}%d" % [c.turns + 1, run.fights_won, run.seed_value]
-
 func _charge_tip() -> String:
 	if run.hero == "witch":
 		return "Charge: throw a keg for %d, once a turn, or spend 1 to nudge a move. Attacks don't use it" % Balance.KEG_COST
-	return "Charge: +%d damage each on your next Attack, or spend 1 to nudge a move" % Balance.ATTACK_PER_CHARGE
+	return "Charge: +%d damage each on your next Attack (now +%d), or spend 1 to nudge a move" % [
+		Balance.ATTACK_PER_CHARGE, Balance.ATTACK_PER_CHARGE * run.charge]
 
 ## The words for a part of the HUD under the mouse, just below it.
 func _draw_tip() -> void:
-	var sw := UI.text_w(_status(), 16)
 	var tips := [
 		[intent_rect, "Next: " + shown_intent_words],
 		[Rect2(FACE.end.x - 24, FACE.position.y - 14, 44, 44), "Levels to spend after this fight" if shown.get("banked", 0) > 0 else ""],
 		[BAR, "HP" + (", with %d Block. Half of what is left stays after each move" % shown["block"] if shown.get("block", 0) > 0 else "")],
-		[Rect2(BAR.position.x, KEG_Y - 16, 62, 32), "Level"],
 		[Rect2(TOKEN_X - 16, KEG_Y - 18, TOKEN_STEP * Balance.TOKEN_CAP, 36), "Reroll tokens: spend 1 to roll a second die. Pass Start for %d, land on it for %d" % [Balance.START_PASS_TOKENS, Balance.START_LAND_TOKENS]],
-		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * run.board.charge_cap() + 60, 36), _charge_tip()],
-		[Rect2(PLATE.end.x - sw, LOG_TOP, sw, 28), "Turn" if run.training else "Turn, fights won, seed"],
+		[Rect2(KEG_X - 18, KEG_Y - 18, KEG_STEP * run.board.charge_cap(), 36), _charge_tip()],
 	]
 	for t in tips:
 		if t[1] != "" and t[0].has_point(mouse):
@@ -1780,7 +1848,7 @@ func _draw_reward_cards() -> void:
 		Pnt.rect(self, Rect2(0, 0, 1280, 720), Color(0.1, 0.12, 0.25, 0.16 * dim))
 		var win := c.phase == "win_pick"
 		var head := "FIGHT WON!" if win else "ELITE BEATEN!  {plus}{tower}" if c.tower_due else "LEVEL UP!" + ("  {star}%d" % c.banked if c.banked > 1 else "")
-		UI.text_c(self, head, Vector2(640, RCARD_Y - 34), 30, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
+		UI.text_c(self, head, Vector2(640, RHEAD_Y), 34, Color.WHITE if win else UI.GOLD, 4, UI.EDGE)
 		for i in c.offer.size():
 			var r: String = c.offer[i]
 			var pop := clampf((reward_t - 0.1 * i) / 0.32, 0.0, 1.0)
@@ -1897,10 +1965,10 @@ func _hint() -> String:
 			if c.double_now:
 				pre = "Double Step, move %d of 2: " % (2 - c.legs_left)
 			if c.rerolled:
-				return pre + "Rerolled: use either die. Click one, or a glowing space."
+				return pre + "Rerolled: use either die. Click its button, or a glowing space."
 			if not c.can_reroll():
-				return pre + "Click the die or the glowing space. No reroll tokens left: pass Start for one, land on it for %d." % Balance.START_LAND_TOKENS
-			return pre + "Click the die or the glowing space, or reroll for 1 token. Blue = nudged by 1 (-1 Charge)."
+				return pre + "Click the button or the glowing space. No reroll tokens left: pass Start for one, land on it for %d." % Balance.START_LAND_TOKENS
+			return pre + "Click the button or the glowing space, or reroll for 1 token. Blue = nudged by 1 (-1 Charge): point at it to see what it brings."
 		"win_pick": return "Pick a card, or skip." if chosen == "" else _place_hint()
 		"reward": return ("Pick a tower for beating the Elite, or skip." if c.tower_due else "Pick a reward card.") if chosen == "" else _place_hint()
 		"forge": return "Forge: click a green space to upgrade it."
