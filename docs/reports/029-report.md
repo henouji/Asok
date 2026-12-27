@@ -21,7 +21,7 @@ MuseScore_General sound font (MIT licence, `art/music/LICENSE.txt`). A first ver
   engine's own way there stopped the game while it decoded, left a gap in the loop and played on in a hidden tab.
 
 ## Checks
-- 247 tests pass, 5 of them new. `smoke_menu`: 0 wrong.
+- 248 tests pass, 5 of them new. `smoke_menu`: 0 wrong.
 - Web version in Chromium: starts after the first click, stops when the page reports it is hidden (simulated), loops, changes track.
 - Claude can't listen to it. Notes were checked against their chords, instruments by level, pitch and timing.
 
