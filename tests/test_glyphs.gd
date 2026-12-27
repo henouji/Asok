@@ -32,6 +32,17 @@ func test_every_card_has_glyphs() -> bool:
 		t.check(EventCards.glyphs(c) != "", c)
 	return true
 
+## The bubble over the monster shows one thing about a trap; the rest is in the words.
+func test_the_threat_is_one_thing() -> bool:
+	for k in Balance.HAZARDS:
+		var h := Enemies.new_hazard(k)
+		var s := Enemies.hazard_threat(h)
+		t.check(Glyph.parts(s).filter(func(p): return p[1]).size() == 1, "%s: one glyph in %s" % [k, s])
+	t.check(Enemies.hazard_threat(Enemies.new_hazard("spikes")) == "-%d{heart}" % Balance.HAZARDS["spikes"]["land"], "spikes: what landing costs")
+	t.check(Enemies.hazard_threat(Enemies.new_hazard("crack")) == "-%d{heart}" % Balance.HAZARDS["crack"]["slide"], "cracked ice: what sliding costs")
+	t.check(Enemies.hazard_threat(Enemies.new_hazard("wall")) == "{stop}", "a wall stops you")
+	return true
+
 func test_hazards_say_everything() -> bool:
 	var h := Enemies.new_hazard("spikes")
 	t.check(Enemies.hazard_glyphs(h) == "{pass}%d {land}%d" % [h["pass"], h["land"]], "spikes numbers")

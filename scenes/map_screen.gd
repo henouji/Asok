@@ -90,6 +90,31 @@ func _promise(id: int) -> String:
 	var k := WinPick.kind_name(run.map.nodes[id]["kind"])
 	return ("an %s space" if k == "Attack" else "a %s space") % k
 
+## The piece each promised kind shows; any buff space is a gold star.
+const PRIZE := {"A": "icon_cannon", "D": "icon_shield", "C": "icon_crystal"}
+const PRIZE_PX := 30.0
+
+## What a Fight still ahead gives, on a badge on the front edge of its space: in front of the monsters,
+## so none of them hides it. An Elite adds a tower.
+func _draw_prize(id: int) -> void:
+	var e: Dictionary = run.map.nodes[id]
+	if e["type"] != "fight" or e["cleared"] or e["row"] <= run.map.row_of(run.map.pos):
+		return
+	var n := 2 if e["elite"] else 1
+	var sz := Vector2(PRIZE_PX * n + 14 + 4 * (n - 1), 34)
+	var at := b3.cam.project(b3.tile_top(id)) + Vector2(0, 38)
+	var r := Rect2(at - sz / 2.0, sz)
+	Pnt.rrect(self, Rect2(r.position + Vector2(0, 3), r.size), 17, Color(0.1, 0.12, 0.25, 0.22))
+	Pnt.rrect(self, r, 17, UI.EDGE)
+	Pnt.rrect(self, r.grow(-2.5), 14.5, UI.PANEL)
+	var c := Vector2(r.position.x + 7 + PRIZE_PX / 2.0, at.y)
+	if PRIZE.has(e["kind"]):
+		Pnt.icon(self, UI.model_image(PRIZE[e["kind"]], 168), Rect2(c - Vector2.ONE * PRIZE_PX / 2.0, Vector2.ONE * PRIZE_PX))
+	else:
+		Glyph.draw(self, "star", c, 24)
+	if e["elite"]:
+		Glyph.draw(self, "tower", c + Vector2(PRIZE_PX + 4, 0), 24)
+
 func _draw() -> void:
 	UI.text(self, "PRACTICE" if run.training else "MAP", Vector2(30, 18), 40, UI.GOLD, 4, UI.EDGE)
 	if not run.training:
@@ -98,6 +123,9 @@ func _draw() -> void:
 	# names under the two ends
 	UI.badge(self, b3.cam.project(b3.tile_top(0)) + Vector2(0, 46), "{start}", UI.GOLD_INK, UI.PANEL, 16)
 	UI.badge(self, b3.cam.project(b3.tile_top(m.boss_id())) + Vector2(0, 58), "{crown}", Color("#6a3bb0"), UI.PANEL, 18)
+	for id in m.nodes.size():
+		if id != b3.hover:   # the words take its place
+			_draw_prize(id)
 	if b3.hover >= 0:
 		var t: String = m.nodes[b3.hover]["type"]
 		var e: Dictionary = m.nodes[b3.hover]
@@ -116,6 +144,6 @@ func _draw() -> void:
 	for s in ["{level}%d" % run.level, "{wins}%d" % run.fights_won, "{token}%d" % run.tokens, "{go}%d{crown}" % m.boss_in()]:
 		UI.text(self, s, Vector2(x, STRIP.position.y + 14), 26, UI.TEXT)
 		x += UI.text_w(s, 26) + 22
-	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. Monsters get more HP with every row. The picture beside a monster is a kind of space you can pick for beating it.",
-		"A monster on a gold slab is an Elite: %d%% HP and a trap already built, but beating it also gives you a tower." % Balance.ELITE_HP_PCT,
+	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. Monsters get more HP with every row. The picture below a monster is a kind of space you can pick for beating it; a star is any buff space.",
+		"A monster on a gold slab is an Elite: %d%% HP and a trap already built, but beating it also gives you a tower, as its badge shows." % Balance.ELITE_HP_PCT,
 		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the %s." % [Balance.REST_HEAL_PCT, Enemies.BOSSES[run.world]]])

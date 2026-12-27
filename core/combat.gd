@@ -141,36 +141,41 @@ func _jam_targets() -> Array:
 			r.append(id)
 	return r
 
-## What the next enemy move does, for the screen: e.g. "Spikes  pass 4  land 10", "Strengthen -> Spikes  pass 5  land 13".
+## The whole rule of the next enemy move in words, for pointing at its bubble: e.g. "Builds Spikes: pass 4 damage, ...".
 func intent_text() -> String:
 	var mv := intent()
 	match mv[0]:
 		"build":
 			if target_id < 0:
-				return "%s (no plot to build on)" % Balance.HAZARDS[mv[1]]["name"]
+				return "%s, but there is no plot to build on" % Balance.HAZARDS[mv[1]]["name"]
 			if hazards.has(target_id):
-				var h: Dictionary = hazards[target_id].duplicate()
-				h["pass"] += Balance.STRENGTHEN_PASS
-				h["land"] += Balance.STRENGTHEN_LAND
-				return "Strengthen -> " + Enemies.hazard_label(h)
-			return Enemies.hazard_label(Enemies.new_hazard(mv[1], depth)) \
+				return "Strengthens " + Enemies.hazard_words(_stronger(target_id))
+			return "Builds " + Enemies.hazard_words(Enemies.new_hazard(mv[1], depth)) \
 				+ (". %d damage now cancels it" % brace if brace > 0 else "")
 		"windup": return "Wind-up. Then %d damage cancels its next move" % _stagger_damage()
 		"staggered": return "Staggered: does nothing"
-		"spread": return "Ooze spreads to a space beside it"
-		"curse": return "Curse the space you end on: it does nothing for %d landings" % Balance.CURSE_LANDINGS
-		"web": return "%s where a slide ends" % Enemies.hazard_label(Enemies.new_hazard("web", depth))
-		"breath": return "Breathe frost: this whole side is ice for %d turns" % Balance.BREATH_TURNS
-		"howl": return "Howl up a wind: your next move goes %d further" % Balance.WIND_STEPS
-		"snow": return "Snow Wall: stops you, melts after %d turns" % Balance.SNOW_MELT
-		"crack": return "%s on an icy spot" % Enemies.hazard_label(Enemies.new_hazard("crack", depth))
+		"spread": return "Spreads to a space beside it. " + Enemies.hazard_words(Enemies.new_hazard("ooze", depth))
+		"curse": return "Curses the space you end on: it does nothing for %d landings" % Balance.CURSE_LANDINGS
+		"web": return "Spins a web where a slide ends. " + Enemies.hazard_words(Enemies.new_hazard("web", depth))
+		"breath": return "Breathes frost: this whole side is ice for %d turns" % Balance.BREATH_TURNS
+		"howl": return "Howls up a wind: your next move goes %d further" % Balance.WIND_STEPS
+		"snow": return "Builds " + Enemies.hazard_words(Enemies.new_hazard("snow_wall", depth))
+		"crack": return "Cracks an icy spot. " + Enemies.hazard_words(Enemies.new_hazard("crack", depth))
 		"rest": return "Catches its breath: does nothing"
-		"shove": return "Shove you back %d, and set off a trap there" % Balance.SHOVE_STEPS
-		"lock": return "Lock a space (%d landings)" % Balance.LOCK_LANDINGS
-		"jam": return "Jam an Amplifier (%d turns)" % Balance.JAM_TURNS
+		"shove": return "Shoves you back %d, and sets off a trap there" % Balance.SHOVE_STEPS
+		"lock": return "Locks a space: it does nothing for %d landings" % Balance.LOCK_LANDINGS
+		"jam": return "Jams an Amplifier for %d turns" % Balance.JAM_TURNS
 	return "?"
 
-## The intent in glyphs (see scenes/glyph.gd), for the badge over the enemy.
+## The trap on `id` as it will be once the enemy has strengthened it.
+func _stronger(id: int) -> Dictionary:
+	var h: Dictionary = hazards[id].duplicate()
+	h["pass"] += Balance.STRENGTHEN_PASS
+	h["land"] += Balance.STRENGTHEN_LAND
+	return h
+
+## The intent in glyphs (see scenes/glyph.gd), for the bubble over the enemy: what it does and the worst
+## of it. A second line has the damage that cancels it. The whole rule is in intent_text.
 func intent_glyphs() -> String:
 	var mv := intent()
 	match mv[0]:
@@ -178,21 +183,19 @@ func intent_glyphs() -> String:
 			if target_id < 0:
 				return "{%s}{no}" % mv[1]
 			if hazards.has(target_id):
-				var h: Dictionary = hazards[target_id].duplicate()
-				h["pass"] += Balance.STRENGTHEN_PASS
-				h["land"] += Balance.STRENGTHEN_LAND
-				return "{%s}+ %s" % [h["kind"], Enemies.hazard_glyphs(h)]
-			return "{%s} %s" % [mv[1], Enemies.hazard_glyphs(Enemies.new_hazard(mv[1], depth))] \
-				+ ("  %d{hit}{no}" % brace if brace > 0 else "")
+				var h := _stronger(target_id)
+				return "{%s} %s" % [h["kind"], Enemies.hazard_threat(h)]
+			return "{%s} %s" % [mv[1], Enemies.hazard_threat(Enemies.new_hazard(mv[1], depth))] \
+				+ ("\n%d{hit}{no}" % brace if brace > 0 else "")
 		"staggered": return "{no}"
 		"spread": return "{ooze}{go}"
 		"curse": return "{lock}{land}"
 		"windup": return "{dots}"
-		"web": return "{web} " + Enemies.hazard_glyphs(Enemies.new_hazard("web", depth))
-		"breath": return "{slick}%d" % Balance.BREATH_TURNS
+		"web": return "{web} " + Enemies.hazard_threat(Enemies.new_hazard("web", depth))
+		"breath": return "{slick}%d{turn}" % Balance.BREATH_TURNS
 		"howl": return "{wind}+%d" % Balance.WIND_STEPS
 		"snow": return "{snow_wall} {stop}"
-		"crack": return "{crack} " + Enemies.hazard_glyphs(Enemies.new_hazard("crack", depth))
+		"crack": return "{crack} " + Enemies.hazard_threat(Enemies.new_hazard("crack", depth))
 		"rest": return "{dots}"
 		"shove": return "{shove}%d" % Balance.SHOVE_STEPS
 		"lock": return "{lock}%d" % Balance.LOCK_LANDINGS

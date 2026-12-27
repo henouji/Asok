@@ -283,7 +283,8 @@ after K clears).
   left and boss on the right, with the fight board's camera and light. Spaces are stone slabs with
   a coloured top. A Fight shows its monster in its own colours (an Elite is bigger, on gold), a Rest
   a campfire, and the boss the Warden on a big purple slab. Links are stepping stones: they glow on
-  the links you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
+  the links you can take and turn gold along the way you walked. A badge below each Fight still ahead shows what
+  it gives: the kind of space (a star is any buff space), and a tower too for an Elite. Spaces you passed turn to grey stone,
   and cleared ones get a little gold flag. The knight hops along the route to the space you click.
 
 ## Worlds
@@ -343,7 +344,7 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - **Landing on a trap breaks it**,* after it has done its work. The plot is free again, for you or the enemy.
 - **Ooze spreads*** to a space or plot beside it, so it can cover your own spaces. Landing there once cleans it.
 - **Stagger:*** after its wind-up, 12 damage (+2 per map row) before its next move cancels the Brute's Big Spikes.
-  The damage still needed is on the badge over its head.
+  The damage still needed is the second line of the bubble over its head.
 - **Curse:*** the space you end your move on does nothing for 8 landings, about a lap. Plots, corners and Start
   can't be cursed, so where you stop matters.
 - **Shove:** pushes you back 2 spaces. Moving backwards never triggers corners, and a shove stops at Start, so you
@@ -464,7 +465,9 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
   result is a big button: the number, all the damage the move deals and what the space gives, and under it the HP it
   costs. The board shows only that number where it lands. A nudge (blue), a trap, a keg or any other space tells what
   it does when you point at it; on a touch screen the first tap on a blue space shows its price and the second
-  goes. A trap also shows its numbers while it is built. Level, turn, fights won and seed are in the pause menu.
+  goes. A trap also shows its numbers while it is built. The whole ring always shows, and the buttons are in the bottom
+  right corner, off the wall. The bubble over the monster has one thing: what it does next and the worst it can cost you.
+  Point at it or tap it for the whole rule (user, 2026-12-27: "Do all 5", to a list of readability fixes*). Level, turn, fights won and seed are in the pause menu.
 - **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
   Enemies and the map come later.
 - **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,

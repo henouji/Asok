@@ -27,20 +27,15 @@ const GUNS := {
 	"icon_ballista_up": {"pivot": Vector3(3.5, 0, 4.5), "muzzle": Vector3(3.5, 5.5, 11)},
 	"icon_ballista": {"pivot": Vector3(3.5, 0, 4.5), "muzzle": Vector3(3.5, 5.5, 11)},
 }
-## Where the ring goes on the 1280 x 720 screen: the full width, from under the log strip (the
-## hero plate is above it) down to the top of the Roll button at the bottom middle.
-const FIT_RECT := Rect2(16, 156, 1248, 462)
-const ZOOM := 0.55        # closest zoom, as a share of the whole-ring view
-const FOCUS_PAD := 0.9    # world units kept around the knight and each focus point
-const PULL := 0.2         # how far the view leans from the knight toward the courtyard
-const SHOW_SHARE := 0.9   # at least this share of the board's spaces stays on screen
+## Where the ring goes on the 1280 x 720 screen: the full width, from under the plates down to the bottom
+## edge. The whole ring always shows, and its near corner stays clear of BUTTONS.
+const FIT_RECT := Rect2(16, 130, 1248, 578)
+const BUTTONS := Rect2(780, 614, 500, 106)   # the fight's buttons, bottom right (the reroll and the choices)
 
 var cam := IsoCam.new()
 var _cam_goal := IsoCam.new()   # the overview: the whole ring
 var _bounds: Array = []
-var cam_overview := false       # show the whole ring (placing rewards, picking a forge upgrade)
-var cam_focus: Array = []       # world points to keep in view besides the knight (dice targets)
-var fit_rect := FIT_RECT        # the open part of the screen now (narrower while reward cards show)
+var fit_rect := FIT_RECT        # the open part of the screen now (smaller while reward cards show)
 ## The player's own camera moves, on top of the automatic view: pan (world units, along the view
 ## plane) and zoom (a factor on the view size). reset_view() clears them.
 var user_pan := Vector3.ZERO
@@ -1409,42 +1404,33 @@ func _process(dt: float) -> void:
 		sh = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	cam.apply(camera, sh)
 
-## Where the camera wants to be: zoomed in on the knight (and the dice targets, if any), pulled a
-## little toward the courtyard so the enemy stays near, never showing past the ring's edge, and
-## never so close that less than 90% of the board's spaces are on screen.
-## In overview mode, the whole ring.
-func follow_goal() -> IsoCam:
-	var g := IsoCam.new()
-	g.copy_from(_cam_goal)
-	if cam_overview or knight == null or lay.is_empty():
-		return g
-	var pts: Array = []
-	for p in [knight.position] + cam_focus:
-		for o in [Vector3(-FOCUS_PAD, 0, -FOCUS_PAD), Vector3(FOCUS_PAD, 0, FOCUS_PAD),
-				Vector3(-FOCUS_PAD, 0, FOCUS_PAD), Vector3(FOCUS_PAD, 0, -FOCUS_PAD)]:
-			pts.append(p + o)
-			pts.append(p + o + Vector3(0, 1.4, 0))
-	var f := IsoCam.new()
-	f.copy_from(_cam_goal)
-	f.fit(pts, fit_rect)
-	var c := f.target - f.basis.z * f.target.dot(f.basis.z)
-	var oc := _cam_goal.target - g.basis.z * _cam_goal.target.dot(g.basis.z)
-	# the closest zoom that still shows at least SHOW_SHARE of the board's spaces
-	var tops: Array = []
-	for cell in lay["cells"]:
-		tops.append(cell["pos"] + Vector3(0, BoardLayout.TOP, 0))
-	var size := clampf(f.size, _cam_goal.size * ZOOM, _cam_goal.size)
-	while true:
-		g.size = size
-		_aim(g, c.lerp(oc, PULL))
-		if size >= _cam_goal.size or shown_share(g, tops) >= SHOW_SHARE:
-			break
-		size = minf(size * 1.03, _cam_goal.size)
-	return g
+## Aim the automatic view: the whole ring in the open part of the screen. In a fight a lopsided ring
+## gets a little smaller where its near corner would reach the buttons. The mirrored place counts
+## too, so that the ring keeps its size when the view turns.
+func _fit_ring() -> void:
+	if _bounds.is_empty():
+		return
+	var r := fit_rect
+	_cam_goal.fit(_bounds, r)
+	if fit_rect != FIT_RECT:
+		return
+	var mirrored := Rect2(_cam_goal.view.x - BUTTONS.end.x, BUTTONS.position.y, BUTTONS.size.x, BUTTONS.size.y)
+	while r.size.y > FIT_RECT.size.y / 2.0 and (_ring_meets(BUTTONS) or _ring_meets(mirrored)):
+		r.size.y -= 8.0
+		_cam_goal.fit(_bounds, r)
+
+## Does the ring, as the automatic view shows it, reach into `r`?
+func _ring_meets(r: Rect2) -> bool:
+	var pts := PackedVector2Array()
+	for p in _bounds:
+		pts.append(_cam_goal.project(p))
+	var box := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	return not Geometry2D.intersect_polygons(Geometry2D.convex_hull(pts), box).is_empty()
 
 ## The automatic view with the player's pan and zoom on top.
 func view_goal() -> IsoCam:
-	var g := follow_goal()
+	var g := IsoCam.new()
+	g.copy_from(_cam_goal)
 	if user_zoom != 1.0 or user_pan != Vector3.ZERO:
 		g.size *= user_zoom
 		g.target += user_pan
@@ -1490,8 +1476,7 @@ func _set_yaw(y: float) -> void:
 	if absf(angle_difference(deg_to_rad(cam_yaw), deg_to_rad(cam_yaw_goal))) < 0.0001:
 		cam_yaw = fposmod(cam_yaw_goal, 360.0)
 	_cam_goal.yaw = cam_yaw
-	if not _bounds.is_empty():
-		_cam_goal.fit(_bounds, fit_rect)
+	_fit_ring()
 	var turn := deg_to_rad(cam_yaw - IsoCam.yaw_deg)
 	for i in icons:
 		var n: Node3D = icons[i]
@@ -1504,39 +1489,7 @@ func set_fit_rect(r: Rect2) -> void:
 	if r == fit_rect:
 		return
 	fit_rect = r
-	if not _bounds.is_empty():
-		_cam_goal.fit(_bounds, fit_rect)
-
-## Share of the points that land inside the open part of the screen (not under the HUD).
-func shown_share(g: IsoCam, pts: Array) -> float:
-	var r := fit_rect.grow(-8)
-	var n := 0
-	for p in pts:
-		if r.has_point(g.project(p)):
-			n += 1
-	return float(n) / maxf(1.0, pts.size())
-
-## Aim g at `at`, then keep the ring filling the view: no empty sky on a side the ring is wider
-## than.
-func _aim(g: IsoCam, at: Vector3) -> void:
-	var k := g.scale()
-	g.target = at
-	var r := Rect2(g.project(_bounds[0]), Vector2.ZERO)
-	for p in _bounds:
-		r = r.expand(g.project(p))
-	var d := Vector2.ZERO
-	for ax in 2:
-		var lo: float = r.position[ax]
-		var hi: float = r.end[ax]
-		var flo: float = fit_rect.position[ax]
-		var fhi: float = fit_rect.end[ax]
-		if hi - lo <= fhi - flo:
-			d[ax] = (flo + fhi) / 2.0 - (lo + hi) / 2.0
-		elif lo > flo:
-			d[ax] = flo - lo
-		elif hi < fhi:
-			d[ax] = fhi - hi
-	g.target += -g.basis.x * d.x / k + g.basis.y * d.y / k
+	_fit_ring()
 
 ## The knight stops facing its walk direction and turns back to the enemy.
 func idle() -> void:

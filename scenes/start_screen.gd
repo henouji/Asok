@@ -68,7 +68,6 @@ func _make_scene() -> void:
 	b3 = Board3D.new()
 	b3.auto_turn = false
 	b3.show_here = false
-	b3.cam_overview = true
 	b3.fit_rect = SCENE_RECT
 	vp.add_child(b3)
 	var b := Board.new()
