@@ -8,14 +8,15 @@ static var used := false   # the last thing the player used was a finger, not a 
 const WORDS := [["Click or press Space", "Tap"], ["right-drag to move, wheel to zoom, R to reset", "pinch to zoom in, then drag to move"],
 	["point at anything, or at the ?", "tap anything, or the ?"], ["Click", "Tap"], ["click", "tap"], ["Point at", "Tap"], ["point at", "tap"]]
 
-## Every input event goes through here, from main.gd.
+## Every input event goes through here, from main.gd. Only a click brings the mouse back: in a browser a finger that
+## slides also moves the mouse, and that looks just like a real one.
 static func note(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch or ev.device == InputEvent.DEVICE_ID_EMULATION:
 		used = true
-	elif ev is InputEventMouse and ev.device >= 0:   # below 0: made by Godot itself
+	elif ev is InputEventMouseButton:
 		used = false
 
-## A mouse event that a finger made. Godot also repeats the last mouse position by itself, which then is where a finger was.
+## A mouse event that a finger made.
 static func is_tap(ev: InputEvent) -> bool:
 	return ev.device == InputEvent.DEVICE_ID_EMULATION or ev is InputEventMouseMotion and used
 

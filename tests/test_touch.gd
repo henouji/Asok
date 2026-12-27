@@ -23,6 +23,9 @@ func test_mouse_or_finger() -> bool:
 	mv.device = InputEvent.DEVICE_ID_EMULATION
 	Touch.note(mv)
 	t.check(Touch.used, "a tap's own mouse event is still a finger")
-	Touch.note(InputEventMouseMotion.new())
-	t.check(not Touch.used, "a real mouse")
+	mv = InputEventMouseMotion.new()
+	Touch.note(mv)
+	t.check(Touch.used and Touch.is_tap(mv), "in a browser a sliding finger moves the mouse too")
+	Touch.note(InputEventMouseButton.new())
+	t.check(not Touch.used and not Touch.is_tap(mv), "a click of a real mouse")
 	return true

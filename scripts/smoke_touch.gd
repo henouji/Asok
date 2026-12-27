@@ -116,7 +116,10 @@ func _run() -> void:
 	var on: int = nudges[0]
 	at = s.screen_pos_of(on)
 	_touch(at, true)
-	_drag(at, at + Vector2(6, 3))   # a finger is never quite still
+	var mv := InputEventMouseMotion.new()   # a finger is never quite still, and a browser moves the mouse with it
+	mv.position = root.get_final_transform() * (at + Vector2(3, 1))
+	Input.parse_input_event(mv)
+	_drag(at, at + Vector2(6, 3))
 	_touch(at + Vector2(6, 3), false)
 	await _wait(0.1)
 	_check(s.hover == on and s.c.phase == "pick", "a first tap on a blue space shows its price")

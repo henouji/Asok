@@ -10,7 +10,8 @@ The user, 2026-12-27: "Do all 5", to a list of things to polish. This is the fif
 - **Help said "click", "wheel" and "point at".** It says "tap" and "pinch" once a finger was used.
 - **Held upright, the game is a thin strip.** The page now asks to turn the phone.
 
-`scenes/touch.gd` tells a finger from a mouse. Godot also sends each tap as a mouse click, and repeats the last mouse position by itself; both are handled there.
+`scenes/touch.gd` tells a finger from a mouse. Godot also sends each tap as a mouse click. In a browser a finger that slides a little
+also sends real mouse moves, which would have paid for a nudge on the first tap. So after a touch, mouse moves count again only after a real click.
 
 ## What already worked
 - Buttons, cards, sliders, menus and the monster's bubble answer to taps.
