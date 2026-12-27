@@ -57,6 +57,7 @@ func _ready() -> void:
 	field.position = SEED_AT
 	field.size = Vector2(196, 44)
 	field.max_length = 18
+	field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	field.add_theme_font_size_override("font_size", 20)
 	field.text_submitted.connect(func(_t): _new_run())
 	add_child(field)

@@ -146,6 +146,7 @@ static func help(ci: CanvasItem, mouse: Vector2, lines: Array) -> void:
 		return
 	var w := 640.0
 	var f := font()
+	lines = lines.map(Touch.words)
 	var heights: Array = lines.map(func(s): return f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w - 44, 17).y + 8.0)
 	var total: float = heights.reduce(func(a, b): return a + b, 0.0)
 	var r := Rect2(HELP.position.x, HELP.position.y - 14 - total - 208, w, total + 208)
