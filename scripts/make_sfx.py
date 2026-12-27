@@ -219,6 +219,15 @@ def magic():
     return mix(*s, (0, 0.5, sweep(500, 1700, 0.3) * hump(int(0.3 * SR), 0.7)))
 
 
+def freeze():
+    s = [(0.03 * k, 0.5, bell(f, 0.45, 0.1)) for k, f in enumerate([2637, 2093, 1760, 1397])]
+    return mix(*s, (0.05, 0.5, crackle(0.35, 60)))
+
+
+def thunder():
+    return mix((0, 0.9, crackle(0.12, 200)), (0.02, 1.0, thud(130, 38, 0.6, 0.18)), (0.05, 0.6, rubble(0.55, 40, 80, 700)))
+
+
 def oil():
     parts = [(0, 0.8, band(noise(0.5), 300, 2500) * hump(int(0.5 * SR), 0.35))]
     for at in [0.05, 0.13, 0.19, 0.27, 0.33]:
@@ -414,6 +423,7 @@ SOUNDS = {
     "cannon": (0.62, lambda: cannon(False)), "cannon_big": (0.90, lambda: cannon(True)),
     "impact": (0.45, lambda: impact(False)), "impact_big": (0.75, lambda: impact(True)),
     "arrow": (0.45, arrow), "ballista": (0.65, ballista), "magic": (0.42, magic), "oil": (0.50, oil),
+    "freeze": (0.40, freeze), "thunder": (0.70, thunder),
     "fire": (0.55, fire), "dragon": (0.80, dragon), "fuse": (0.40, fuse),
     "shield": (0.45, shield), "blocked": (0.50, blocked), "hurt": (0.55, lambda: hurt(False)), "hurt_big": (0.75, lambda: hurt(True)),
     "heal": (0.38, heal), "keg": (0.50, keg), "fizzle": (0.28, fizzle), "token": (0.36, token),

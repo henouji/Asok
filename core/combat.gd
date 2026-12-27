@@ -30,6 +30,7 @@ var double_now: bool = false    # this turn is a Double Step
 var banner_ready: bool = false  # landed on a Banner: the next space that does something does it twice
 var burn: int = 0               # enemy moves left that start with fire damage (Oil Cauldron)
 var roosts_used: Dictionary = {} # ids of the Dragon Roosts whose dragon has flown this fight
+var frozen: int = 0             # turns the enemy still loses (Frost Tower)
 var moved: int = 0              # spaces of the current move, up to where it stopped (Ballista)
 var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
@@ -270,18 +271,34 @@ func _trap_at(i: int) -> Variant:
 func _stagger_damage() -> int:
 	return Balance.STAGGER_DAMAGE + depth * Balance.STAGGER_PER_ROW
 
-## The path of a forward move, stopping at a Wall. {passed:[idx], landed:idx, wall:bool}
+## The path of a forward move, stopping at a Wall. {passed:[idx], landed:idx, wall:bool, thrown:[ids]}
+## thrown: traps that Catapults on the way clear before you get to them.
 func path_of(from: int, steps: int) -> Dictionary:
 	var b := run.board
 	var n := b.size()
 	var passed: Array = []
+	var thrown: Array = []
 	for k in range(1, steps):
 		var i := (from + k) % n
 		var h = _trap_at(i)
-		if h != null and h["kind"] == "wall":
-			return {"passed": passed, "landed": i, "wall": true}
+		if h != null and h["kind"] == "wall" and not b.id_at(i) in thrown:
+			return {"passed": passed, "landed": i, "wall": true, "thrown": thrown}
 		passed.append(i)
-	return {"passed": passed, "landed": (from + steps) % n, "wall": false}
+		if b.entry(i)["type"] == "catapult":
+			thrown.append_array(catapult_traps(i, false))
+	return {"passed": passed, "landed": (from + steps) % n, "wall": false, "thrown": thrown}
+
+## Ids of the traps a Catapult on index i throws: the first one on the side ahead, or when landed on
+## all of them on both sides next to it.
+func catapult_traps(i: int, landed: bool) -> Array:
+	var b := run.board
+	var spots := (b.side_indices(i - 1) if landed else []) + b.side_indices(i + 1)
+	var ids: Array = spots.map(func(k): return b.id_at(k)).filter(func(id): return hazards.has(id))
+	return ids if landed else ids.slice(0, 1)
+
+## A Storm Spire's damage with this many traps on the ring.
+static func storm_damage(traps: int, landed: bool) -> int:
+	return traps * (Balance.STORM_LAND_DAMAGE if landed else Balance.STORM_PASS_DAMAGE)
 
 ## HP the player would lose on this move (through Block): {pass, land, total, blocked, landed, wall}.
 ## Does not change anything. Event cards are not predicted.
@@ -297,14 +314,14 @@ func preview(steps: int) -> Dictionary:
 			block += Balance.BANNER_PASS_BLOCK
 		elif b.up_at(i) and e["type"] == "D":
 			block += Balance.DEFEND_UP_PASS_BLOCK
-		var h = _trap_at(i)
+		var h = null if e["id"] in p["thrown"] else _trap_at(i)
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
 			blocked += s
 			lost_pass += h["pass"] - s
 	var lost_land := 0
-	var hl = _trap_at(p["landed"])
+	var hl = null if b.id_at(p["landed"]) in p["thrown"] else _trap_at(p["landed"])
 	if hl != null and hl["land"] > 0:
 		lost_land = hl["land"] - mini(block, hl["land"])
 		blocked += hl["land"] - lost_land
@@ -327,9 +344,12 @@ func forecast(o: Dictionary) -> Dictionary:
 	var cap := maxi(run.charge, b.charge_cap())
 	var tk := run.tokens
 	var bites := b.has_set("D")
+	var gone := {}   # traps cleared on the way
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
 		dealt += kegs.get(e["id"], 0)
+		if kegs.has(e["id"]) and hazards.has(e["id"]):
+			gone[e["id"]] = true
 		if e["corner"]:
 			match b.corner_data(i)["pass"]:
 				"level_up", "level_up_heal":
@@ -342,6 +362,12 @@ func forecast(o: Dictionary) -> Dictionary:
 				"fire_before": dealt += battery_shots(i, false) * Balance.BATTERY_PASS_DAMAGE
 				"zap": dealt += wizard_damage(ch, false)
 				"splash": dealt += Balance.CAULDRON_PASS_DAMAGE
+				"chill": dealt += Balance.FROST_PASS_DAMAGE
+				"throw_one":
+					for id in catapult_traps(i, false):
+						gone[id] = true
+						dealt += Balance.CATAPULT_DAMAGE
+				"lightning": dealt += storm_damage(hazards.size() - gone.size(), false)
 		elif e["type"] == "H":
 			hp = mini(mx, hp + kitchen_heal(b.up_at(i), false))
 		elif e["type"] == "R":
@@ -351,7 +377,7 @@ func forecast(o: Dictionary) -> Dictionary:
 				"A": dealt += Balance.ATTACK_UP_PASS_DAMAGE
 				"D": block += Balance.DEFEND_UP_PASS_BLOCK
 				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
-		var h = _trap_at(i)
+		var h = null if gone.has(e["id"]) else _trap_at(i)
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
@@ -360,7 +386,7 @@ func forecast(o: Dictionary) -> Dictionary:
 			if bites: dealt += s
 	var li: int = p["landed"]
 	var le: Dictionary = b.entry(li)
-	var hl = _trap_at(li)
+	var hl = null if gone.has(le["id"]) else _trap_at(li)
 	dealt += kegs.get(le["id"], 0)
 	if hl != null:
 		if hl["kind"] == "rot":
@@ -374,9 +400,12 @@ func forecast(o: Dictionary) -> Dictionary:
 	block = block * Balance.BLOCK_KEEP_PCT / 100
 	var card: bool = le["id"] == event_id
 	var fire := burn
+	var ice := frozen
 	var oozed: bool = hl != null and hl["kind"] == "ooze" and le["type"] != "P"
 	if hp > 0 and not card and not lock.has(le["id"]) and not oozed:
 		if le["corner"]:
+			li = b.exit_of(li)
+			le = b.entry(li)
 			match b.corner_data(li)["land"]:
 				"level_up", "level_up_heal":
 					mx += Balance.LEVEL_MAX_HP
@@ -389,6 +418,13 @@ func forecast(o: Dictionary) -> Dictionary:
 				"zap_big": dealt += wizard_damage(ch, true)
 				"ignite": fire = Balance.BURN_TURNS
 				"dragon": dealt += 0 if roosts_used.has(le["id"]) else Balance.ROOST_LAND_DAMAGE
+				"throw_all":
+					for id in catapult_traps(li, true):
+						if not gone.has(id):
+							gone[id] = true
+							dealt += Balance.CATAPULT_DAMAGE
+				"freeze": ice = Balance.FROST_TURNS
+				"lightning_big": dealt += storm_damage(hazards.size() - gone.size(), true)
 		else:
 			var spaces: int = p["passed"].size() + 1
 			var times := 2 if banner_ready and _does_something(le, spaces) else 1
@@ -411,9 +447,9 @@ func forecast(o: Dictionary) -> Dictionary:
 			if "C" in sets: ch = mini(cap, ch + Balance.SET_CHARGE_GAIN)
 	# then the enemy: a shove onto a trap, if it is still standing
 	var shove := 0
-	if intent()[0] == "shove" and legs_left == 0 and not card and hp > 0:
+	if intent()[0] == "shove" and legs_left == 0 and not card and hp > 0 and ice == 0:
 		var to := b.back_target(li, Balance.SHOVE_STEPS)
-		var ht = _trap_at(to) if to != li else null
+		var ht = _trap_at(to) if to != li and not gone.has(b.id_at(to)) else null
 		if ht != null and dealt + (Balance.BURN_DAMAGE if fire > 0 else 0) < enemy_hp:
 			if ht["kind"] == "rot":
 				ch = 0
@@ -744,6 +780,22 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 				roosts_used[rid] = true
 				_hit(Balance.ROOST_LAND_DAMAGE, "dragon", {"at": i, "id": rid})
 				_say("Dragon: %d damage." % Balance.ROOST_LAND_DAMAGE)
+		"throw_one", "throw_all":
+			_throw_traps(catapult_traps(i, landed), i)
+		"chill":
+			_hit(Balance.FROST_PASS_DAMAGE, "frost", {"at": i, "id": run.board.id_at(i)})
+			_say("Frost Tower: %d damage." % Balance.FROST_PASS_DAMAGE)
+		"freeze":
+			frozen = Balance.FROST_TURNS   # landing again starts the count over, it doesn't stack
+			_ev({"t": "freeze", "n": frozen, "at": i, "id": run.board.id_at(i)})
+			_say("Frost Tower: the %s is frozen for %d turn%s." % [enemy_name, frozen, "" if frozen == 1 else "s"])
+		"lightning", "lightning_big":
+			var sd := storm_damage(hazards.size(), landed)
+			if sd > 0:
+				_hit(sd, "storm", {"at": i, "id": run.board.id_at(i), "land": landed, "traps": hazards.keys()})
+			_say("Storm Spire: %d damage (%d traps)." % [sd, hazards.size()])
+		"jump":
+			return _jump_across(i)
 		"upgrade_pick":
 			_add_charge(Balance.FORGE_LAND_CHARGE)
 			_say("Forge: +%d Charge." % Balance.FORGE_LAND_CHARGE)
@@ -754,6 +806,31 @@ func _corner_effect(eff: String, landed: bool, i: int) -> bool:
 				_ev({"t": "forge_pick"})
 				return true
 	return false
+
+## A Catapult on index i throws these traps back at the enemy.
+func _throw_traps(ids: Array, i: int) -> void:
+	for id in ids:
+		if enemy_hp <= 0:
+			break
+		var kind: String = hazards[id]["kind"]
+		hazards.erase(id)
+		_ev({"t": "throw", "id": id, "at": run.board.index_of(id), "from": i, "hazard": kind})
+		_hit(Balance.CATAPULT_DAMAGE, "catapult", {"at": run.board.index_of(id), "id": id})
+	_say("Catapult: no trap to throw." if ids.is_empty() else "Catapult: %d trap%s thrown back." % [ids.size(), "" if ids.size() == 1 else "s"])
+
+## A Portal on index i: you land on the corner across the ring. It is a jump, so Start in between is not
+## passed. Two Portals across from each other carry you over and no further.
+func _jump_across(i: int) -> bool:
+	var b := run.board
+	var to := b.exit_of(i)
+	b.player_id = b.id_at(to)
+	_ev({"t": "teleport", "to": to, "id": b.player_id})
+	var d := b.corner_data(to)
+	_say("Portal: to %s." % d["name"])
+	if d["land"] in ["", "jump"]:
+		return false
+	_ev({"t": "land", "at": to, "id": b.player_id, "what": b.entry(to)["type"]})
+	return _corner_effect(d["land"], true, to)
 
 ## Every gun that isn't locked shoots once, for no Charge, until the enemy is down.
 func _fire_battery(guns: Array, dmg: int) -> void:
@@ -911,6 +988,12 @@ func _enemy_act(extra: bool) -> void:
 			for id in kegs:
 				kegs[id] = mini(Balance.KEG_MAX, kegs[id] + Balance.KEG_GROW)
 			_ev({"t": "keg_tick", "kegs": kegs.duplicate()})
+	if frozen > 0:   # it does nothing, and the move it was about to make waits
+		frozen -= 1
+		_ev({"t": "frozen", "n": frozen})
+		_say("%s is frozen." % enemy_name)
+		_jump_event()
+		return
 	var mv := intent()
 	move_index += 1
 	brace = 0
@@ -1092,8 +1175,18 @@ func _check_over() -> bool:
 		_ev({"t": "win", "pos": run.board.player_index()})
 		_end("won")
 		_say("%s is defeated!" % enemy_name)
+		_check_milestones()
 		return true
 	return false
+
+## Notes the milestones this win meets, for the first time and not in the practice game.
+func _check_milestones() -> void:
+	if run.training:
+		return
+	for id in Milestones.ids():
+		if not id in run.unlocks_at_start and not id in run.milestones and Milestones.is_met(id, self):
+			run.milestones.append(id)
+			_ev({"t": "milestone", "id": id})
 
 func _end(p: String) -> void:
 	phase = p
@@ -1101,6 +1194,7 @@ func _end(p: String) -> void:
 	legs_left = 0
 	banner_ready = false
 	burn = 0
+	frozen = 0
 	hazards_at_end = hazards.size()
 	hazards.clear()
 	kegs.clear()
@@ -1151,9 +1245,9 @@ func _next_reward() -> void:
 	offer = []
 	phase = "won"
 	if tower_due:
-		offer = LevelUp.tower_offer(run.board, run.rng, Balance.ELITE_TOWER_CARDS)
+		offer = LevelUp.tower_offer(run.board, run.rng, Balance.ELITE_TOWER_CARDS, run.unlocks_at_start)
 	elif banked > 0:
-		offer = LevelUp.offer(run.board, run.rng, run.board.player_id)
+		offer = LevelUp.offer(run.board, run.rng, run.board.player_id, run.unlocks_at_start)
 	if not offer.is_empty():
 		phase = "reward"
 

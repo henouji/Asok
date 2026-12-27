@@ -14,6 +14,10 @@ const CORNERS := {
 	"wizard": {"name": "Wizard Tower", "pass": "zap", "land": "zap_big"},
 	"cauldron": {"name": "Oil Cauldron", "pass": "splash", "land": "ignite"},
 	"roost": {"name": "Dragon Roost", "pass": "", "land": "dragon"},
+	"catapult": {"name": "Catapult", "pass": "throw_one", "land": "throw_all"},
+	"frost": {"name": "Frost Tower", "pass": "chill", "land": "freeze"},
+	"storm": {"name": "Storm Spire", "pass": "lightning", "land": "lightning_big"},
+	"portal": {"name": "Portal", "pass": "", "land": "jump"},
 }
 const SPACE_TYPES := ["A", "D", "C"]
 ## Buff spaces (won after fights): R Archer, X Amplifier, K Cannon, H Field Kitchen,
@@ -137,6 +141,15 @@ func battery_guns(i: int, both: bool) -> Array:
 	if both:
 		spots += side_indices(i + 1)
 	return spots.filter(func(k): return FAMILY.get(entries[k]["type"], "") == "A")
+
+## The corner across the ring from corner i.
+func opposite_corner(i: int) -> int:
+	var c := range(entries.size()).filter(func(k): return entries[k]["corner"])
+	return c[(c.find(i) + 2) % c.size()]
+
+## Where a landing on index i really ends: a Portal carries you to the corner across the ring.
+func exit_of(i: int) -> int:
+	return opposite_corner(i) if entry(i)["type"] == "portal" else i
 
 # ---- sets: enough spaces of one family on one side ----
 

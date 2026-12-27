@@ -64,6 +64,10 @@ func _run() -> void:
 					main.run.board.entries[6 + 6 * k]["type"] = ["wizard", "cauldron", "roost"][k]
 				main.run.board.set_space(main.run.board.id_at(9), "L")
 				main.run.charge = 2
+			if sd in [12, 14, 15]:   # the milestone towers
+				for k in 3:
+					main.run.board.entries[6 + 6 * k]["type"] = {12: ["catapult", "storm", "roost"], 14: ["frost", "storm", "catapult"],
+						15: ["portal", "frost", "catapult"]}[sd][k]
 			main.run._start_fight(p[1])
 			if p[1] in ["Slime", "Brute"]:   # long enough for their own moves to play
 				main.run.combat.enemy_hp = 70

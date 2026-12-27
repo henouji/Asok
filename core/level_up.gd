@@ -10,7 +10,8 @@ const RECRUITS := {"recruit_archer": "R", "recruit_cannon": "K"}
 ## Tower cards, and the corner piece each one builds.
 const TOWERS := {"corner_shrine": "shrine", "corner_forge": "forge", "corner_battery": "battery",
 	"corner_banner": "banner", "corner_wizard": "wizard", "corner_cauldron": "cauldron",
-	"corner_roost": "roost"}
+	"corner_roost": "roost", "corner_catapult": "catapult", "corner_frost": "frost",
+	"corner_storm": "storm", "corner_portal": "portal"}
 
 static func label(r: String) -> String:
 	match r:
@@ -27,6 +28,10 @@ static func label(r: String) -> String:
 		"corner_wizard": return "Tower: Wizard Tower"
 		"corner_cauldron": return "Tower: Oil Cauldron"
 		"corner_roost": return "Tower: Dragon Roost"
+		"corner_catapult": return "Tower: Catapult"
+		"corner_frost": return "Tower: Frost Tower"
+		"corner_storm": return "Tower: Storm Spire"
+		"corner_portal": return "Tower: Portal"
 	return r
 
 ## Ids of entries that may be clicked for this reward. For a Swap these are the first picks; the
@@ -58,11 +63,16 @@ static func swap_partners(board: Board, first: int) -> Array:
 static func usable(r: String, board: Board, protected_id: int = -1) -> bool:
 	return targets(r, board, protected_id).size() > 0
 
+## Tower cards that can be used, without those still locked (see Milestones).
+static func tower_pool(board: Board, protected_id: int, unlocks: Array) -> Array:
+	var locked := Milestones.locked_cards(unlocks)
+	return TOWERS.keys().filter(func(r): return not r in locked and usable(r, board, protected_id))
+
 ## One card per kind: Upgrade or Recruit, Rearrange, Tower. A kind with nothing to do gives its place to a
 ## second, different Rearrange card.
-static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = -1) -> Array:
+static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = -1, unlocks: Array = []) -> Array:
 	var moves: Array = REARRANGE.filter(func(r): return usable(r, board, protected_id))
-	var towers: Array = TOWERS.keys().filter(func(r): return usable(r, board, protected_id))
+	var towers := tower_pool(board, protected_id, unlocks)
 	var out: Array = []
 	var first := "upgrade" if usable("upgrade", board, protected_id) else ""
 	if usable("recruit_archer", board, protected_id) and (first == "" or rng.randi_range(1, 100) <= Balance.RECRUIT_PCT):
@@ -73,8 +83,8 @@ static func offer(board: Board, rng: RandomNumberGenerator, protected_id: int = 
 	return out.filter(func(r): return r != "")
 
 ## n different towers to choose from, for beating an Elite.
-static func tower_offer(board: Board, rng: RandomNumberGenerator, n: int) -> Array:
-	var towers: Array = TOWERS.keys().filter(func(r): return usable(r, board))
+static func tower_offer(board: Board, rng: RandomNumberGenerator, n: int, unlocks: Array = []) -> Array:
+	var towers := tower_pool(board, -1, unlocks)
 	var out: Array = []
 	while out.size() < n and not towers.is_empty():
 		out.append(towers.pop_at(rng.randi_range(0, towers.size() - 1)))
