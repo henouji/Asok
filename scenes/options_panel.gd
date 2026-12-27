@@ -10,7 +10,7 @@ var _y := 0.0
 
 func _ready() -> void:
 	title = "Options"
-	box = Rect2(390, 180, 500, 200)   # grows with the rows
+	box = Rect2(390, 148, 500, 200)   # grows with the rows
 	_y = box.position.y + 100
 	var sl := HSlider.new()
 	sl.min_value = 0.5
@@ -32,6 +32,15 @@ func _ready() -> void:
 		Sfx.play("keg")   # so that you hear how loud it is
 		Settings.save())
 	row("Sound", vol)
+	var mus := HSlider.new()
+	mus.max_value = 1.0
+	mus.step = 0.05
+	mus.value = Settings.music_volume
+	mus.value_changed.connect(func(v):
+		Settings.music_volume = v
+		Music.apply_volume()
+		Settings.save())
+	row("Music", mus)
 	var shake := CheckBox.new()
 	shake.button_pressed = Settings.reduce_shake
 	shake.toggled.connect(func(on):

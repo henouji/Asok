@@ -1035,14 +1035,17 @@ func _play_one(e: Dictionary) -> void:
 		"win":
 			await _freeze()
 			Sfx.play("enemy_fall")
+			Music.play("")   # room for the win's tune
 			b3.break_enemy()
 			b3.shake(12.0)
 			_float_at(b3.enemy_head(), "Victory!", UI.GOLD_INK, 46)
 			await _wait(0.35)
 			Sfx.play("win")
 			await _wait(0.65)
+			Music.play(Music.for_run(run))
 		"death":
 			Sfx.play("knight_fall")
+			Music.play("")
 			b3.topple_knight(s)
 			_float_at(b3.knight_head(), "You fell...", UI.HURT_INK, 36)
 			await _wait(1.0)
