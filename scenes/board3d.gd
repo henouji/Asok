@@ -68,6 +68,7 @@ var hz: Dictionary = {}     # entry id -> {node, kind, level}
 var locks: Dictionary = {}  # entry id -> node
 var banner: Node3D
 var banner_id := -1
+var ice: Node3D = null
 var knight: Node3D
 var knight_mesh: MeshInstance3D
 var knight_i := 0
@@ -730,11 +731,26 @@ func set_enemy(nm: String) -> void:
 func enemy_colour() -> Color:
 	return ENEMY_COL.get(enemy_name, Color("#59c46b"))
 
+## Ice round the monster's feet while it is frozen.
+func set_frozen(on: bool) -> void:
+	if ice == null and on:
+		ice = Node3D.new()
+		var m := MeshInstance3D.new()
+		m.mesh = VoxelMesh.model("ice")
+		_tag(m, Vox.grid("ice"), Vector3(6, 0, 5))
+		ice.add_child(m)
+		add_child(ice)
+	if ice != null:
+		ice.visible = on
+		ice.position = enemy.position
+		ice.scale = Vector3.ONE * _enemy_scale * maxf(_enemy_size.x / 13.0, _enemy_size.z / 10.0)
+
 ## Show the Combat state as it is now (no animation, except a short hop if the knight is off).
 func sync(c: Combat) -> void:
 	set_board(c.run.board, true)
 	if enemy_name != c.enemy_name:
 		set_enemy(c.enemy_name)
+	set_frozen(c.frozen > 0)
 	var over: bool = c.phase in ["won", "lost", "win_pick", "reward"]
 	if c.phase in ["won", "win_pick", "reward"]:
 		if enemy_alive:

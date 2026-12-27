@@ -90,9 +90,12 @@ landed on. Ideas for corner pieces:
 | **Wizard Tower** | 3 damage, +3 per Charge you hold | 7 damage, +7 per Charge you hold |
 | **Oil Cauldron** | 2 damage | the enemy burns: 4 damage before each of its next 3 moves |
 | **Dragon Roost** | — | 25 damage, once per fight |
+| **Frost Tower** (unlocked) | 4 damage | the monster loses 2 turns |
+| **Storm Spire** (unlocked) | 2 damage per trap on the ring | 5 damage per trap on the ring |
+| **Catapult** (unlocked) | throws back the next trap on the side ahead, for 2 damage | throws back every trap on both sides next to it, 2 damage each |
+| **Portal** (unlocked) | — | jump to the corner across the ring and use it, as if you had landed there |
 | **Market** | +gold | open the shop |
 | **Arena** | — | fight an elite right now for a rare reward (the risky corner, like Monopoly's Jail) |
-| **Portal** | — | jump to the opposite corner (a faster lap) |
 | **Vault** | store 1 Charge above the cap | release all stored Charge |
 | **Armory** | — | choose a new space and place it |
 
@@ -116,6 +119,15 @@ them. Locked guns don't fire.
   Cauldron again starts the 3 turns over; fires don't stack. A Frenzy card's extra move doesn't count as a turn.
 - Two Dragon Roosts have a dragon each. The dragons are ready again in the next fight.
 
+**Frost Tower, Storm Spire, Catapult, Portal** (built 2026-12-27; the user picked the four, the numbers and the rules
+marked * are first guesses). They have to be unlocked, see Unlocks.
+- **Frost:** the first lost turn is the one right after you land. The move the monster has shown waits, and comes when it
+  thaws.* A wound-up Brute stays wound up, so there is more time to stagger it. Fire burns on. Freezing again starts the count over.
+- **Storm Spire:** the traps stay. It rewards leaving them up, where the Catapult clears them.
+- **Catapult:** a trap thrown on a pass is gone before you get to it, a Wall or the one you would land on too.
+- **Portal:** it is a jump, so passing over Start earns nothing. Across from Start it lands on Start: a level, the heal and
+  2 tokens.* Two Portals across from each other carry you over once.
+
 ## Level up (one per lap)
 
 Chosen by the user 2026-12-23: **wins add new spaces, level-ups shape the ring you have.** (Built
@@ -129,7 +141,7 @@ A level-up offers **one card of each kind; take one**:
 | **Upgrade** | Any space but an Amplifier gets its + tier |
 | or **Recruit** | An Attack becomes an Archer or a Cannon (the card says which) |
 | **Rearrange** | One of: **Swap** two spaces or plots (50%), **Demolish** one (25%), **Expand** by an empty plot (25%) |
-| **Tower** | Build a random tower on a corner: Shrine, Forge, Battery, Banner, Wizard Tower, Oil Cauldron or Dragon Roost, equally likely |
+| **Tower** | Build a random tower on a corner: Shrine, Forge, Battery, Banner, Wizard Tower, Oil Cauldron, Dragon Roost or one you unlocked, equally likely |
 
 - **Recruit** (chosen by the user 2026-12-24, built 2026-12-25) takes the Upgrade card's place half the
   time. It adds no space, so new spaces still come only from wins. An Attack+ becomes an Archer+ or
@@ -358,6 +370,17 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - They are kept between runs, apart from the saved run. The practice game unlocks nothing. The list and the
   conditions are in `core/unlocks.gd`.
 - When a run unlocks something, a panel over the end screen says what it is.
+- **Tower milestones*** (`core/milestones.gd`) are looked at when a fight is won and count at once, even if the run is lost
+  later. The tower joins the cards from the **next** run on. The same seed gives other cards once more towers are unlocked.
+
+| Tower | Milestone |
+|---|---|
+| Frost Tower | Win a fight without losing any HP |
+| Storm Spire | Win a fight with 5 traps on the ring |
+| Catapult | Beat an Elite |
+| Portal | Beat a boss (the Warden or the Frost Dragon) with three towers built |
+
+- **Unlocks** on the main menu lists everything that can be unlocked and how; an unlocked tower shows what it does.
 
 ## Characters
 

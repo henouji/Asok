@@ -49,7 +49,7 @@ func _consistent(c: Combat, before: Dictionary, what: String) -> void:
 		while k < evs.size() and not (evs[k]["t"] in ["win", "death"]):
 			k += 1
 		for j in range(k + 1, evs.size()):
-			t.check(evs[j]["t"] == "clear", "%s: nothing after the end but the clear (%s)" % [what, evs[j]["t"]])
+			t.check(evs[j]["t"] in ["clear", "milestone"], "%s: nothing after the end but the clear and unlocks (%s)" % [what, evs[j]["t"]])
 
 func _snap(c: Combat) -> Dictionary:
 	return {"pos": c.run.board.player_index(), "hp": c.run.hp, "enemy": c.enemy_hp}
@@ -190,6 +190,7 @@ func test_win_mid_move_ends_the_list() -> bool:
 	for e in c.events:
 		ts.append(e["t"])
 	t.check(ts.find("win") > ts.find("hit_enemy"), "win after the hit")
+	ts = ts.filter(func(x): return x != "milestone")
 	t.check(ts[-1] == "clear" and ts[-2] == "win", "the list ends there: %s" % str(ts))
 	t.check(c.run.board.player_index() == 0, "the state agrees: the player never left Start")
 	return true

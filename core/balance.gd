@@ -134,6 +134,17 @@ const BURN_DAMAGE := 4
 const BURN_TURNS := 3
 ## Dragon Roost: damage when landed on, once per fight.
 const ROOST_LAND_DAMAGE := 25
+## Towers unlocked by milestones (see Milestones).
+## Catapult: damage for each trap it throws back at the monster.
+const CATAPULT_DAMAGE := 2
+## Frost: damage when passed, and turns the monster loses when you land on it.
+const FROST_PASS_DAMAGE := 4
+const FROST_TURNS := 2
+## Storm Spire: damage for each trap on the ring.
+const STORM_PASS_DAMAGE := 2
+const STORM_LAND_DAMAGE := 5
+## Traps that have to stand when a fight is won to unlock the Storm Spire.
+const MILESTONE_TRAPS := 5
 
 ## Level-ups (see LevelUp): how likely each Rearrange card is.
 const REARRANGE_WEIGHT := {"swap": 50, "demolish": 25, "expand": 25}

@@ -43,7 +43,7 @@ const ART := {
 	"rot": "<path d='M4 27q-1-9 7-9 0-6 6-6 7 0 7 8 5 1 4 7z' fill='#5f8a2c'" + O + "/><path d='M5 13q0-8 8-8t8 8z' fill='#d64a3a'" + O + "/><circle cx='11' cy='9.500' r='1.600' fill='#fff'/><circle cx='16' cy='10' r='1.600' fill='#fff'/>",
 	"ooze": "<path d='M16 3q4 9 9 13 5 11-9 12-14-1-9-12 5-4 9-13z' fill='#8d3fc4'" + O + "/><circle cx='12' cy='20' r='2.800' fill='#e0b8ff'/>",
 	"wall": "<path d='M4 7h24v20H4z' fill='#b5773c'" + O + "/><path d='M4 14h24M4 20.500h24M16 7v7M10 14v6.500M22 14v6.500M16 20.500V27' stroke='#3a3550' stroke-width='2'/>",
-	"ice": "<path d='M4 24L10 6l5 8 4-11 9 21-6 5H9z' fill='#8fd8f7'" + O + "/><path d='M11 11l1 12M19 8l2 13' stroke='#fff' stroke-width='2.400' stroke-linecap='round'/>",
+	"slick": "<path d='M4 24L10 6l5 8 4-11 9 21-6 5H9z' fill='#8fd8f7'" + O + "/><path d='M11 11l1 12M19 8l2 13' stroke='#fff' stroke-width='2.400' stroke-linecap='round'/>",
 	"web": "<path d='M16 3v26M3 16h26M7 7l18 18M25 7L7 25' stroke='#3a3550' stroke-width='5.500' stroke-linecap='round'/><path d='M16 3v26M3 16h26M7 7l18 18M25 7L7 25M16 9l5 2 2 5-2 5-5 2-5-2-2-5 2-5z' stroke='#bdeaff' stroke-width='2.400' stroke-linecap='round' fill='none'/>",
 	"snow_wall": "<path d='M4 8h24v19H4z' fill='#ffffff'" + O + "/><path d='M4 14.500h24M4 21h24M16 8v6.500M10 14.500V21M22 14.500V21M16 21v6' stroke='#7fa8c8' stroke-width='2.200'/>",
 	"crack": "<path d='M4 9l12-5 12 5-2 15-10 5-10-5z' fill='#8fd8f7'" + O + "/><path d='M15 4l-3 8 6 4-4 6 3 7M18 16l7-3M14 22l-7-2' stroke='#1f4f86' stroke-width='2.800' fill='none' stroke-linecap='round' stroke-linejoin='round'/>",
@@ -56,6 +56,8 @@ const ART := {
 	"start": "<path d='M8 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M9 4h19l-5 6.500 5 6.500H9z' fill='#d1483a'" + O + "/>",
 	"banner": "<path d='M16 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M6 5h20v19l-5-4-5 5-5-5-5 4z' fill='#b5369c'" + O + "/><path d='M16 8v9M11.500 12.500h9' stroke='#ffd45e' stroke-width='3'/>",
 	"fire": "<path d='M17 2q10 9 9 18-2 10-10 10T6 21q-1-5 4-10 0 4 3 5 4-7 4-14z' fill='#ff8a2a'" + O + "/><path d='M16 16q5 5 4 9-1 3-4 3t-4-3q-1-4 4-9z' fill='#ffd45e'/>",
+	"ice": "<path d='M16 2v28M4 9l24 14M28 9L4 23' stroke='#3a3550' stroke-width='7.500' stroke-linecap='round'/><path d='M16 2v28M4 9l24 14M28 9L4 23' stroke='#8fdcf7' stroke-width='3.600' stroke-linecap='round'/>",
+	"portal": "<ellipse cx='16' cy='16' rx='10' ry='14' fill='#b14cf0'" + O + "/><path d='M16 7q7 2 5 10-3 7-8 3-3-6 3-7 3 1 1 4' stroke='#ffd9f6' stroke-width='2.600' fill='none' stroke-linecap='round'/>",
 	# the run
 	"wins": "<path d='M8 4h16v7q0 9-8 9t-8-9z' fill='#f2b724'" + O + "/><path d='M8 7H3q0 8 7 8M24 7h5q0 8-7 8' fill='none'" + O + "/><path d='M16 20v5M10 28h12' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/>",
 	"turn": "<path d='M7 4h18v3q0 5-6 9 6 4 6 9v3H7v-3q0-5 6-9-6-4-6-9z' fill='#dff3ff'" + O + "/><path d='M10 26q1-5 6-6 5 1 6 6zM11 9h10q-1 4-5 6-4-2-5-6z' fill='#f2b724'/>",
@@ -83,7 +85,8 @@ const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["
 	["heart", "HP"], ["keg", "Charge"], ["token", "reroll token"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
 	["turn", "turns"], ["crown", "boss"], ["elite", "Elite"], ["tower", "tower"], ["seed", "seed"],
-	["banner", "next space x2"], ["fire", "burning"], ["boom", "thrown keg"]]
+	["banner", "next space x2"], ["fire", "burning"], ["boom", "thrown keg"],
+	["ice", "frozen"], ["portal", "to the corner across"]]
 
 static var _cache := {}
 static var _token: RegEx = null

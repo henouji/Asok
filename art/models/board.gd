@@ -96,7 +96,7 @@ const MODELS := {
 			["iiiiiiii", "i......i", "i......i", "i......i", "i......i", "i......i", "i......i", "iiiiiiii"],
 		],
 	},
-	"ice": {
+	"ice_block": {
 		# A cluster of ice, the Frozen Keep's picture.
 		"palette": {"i": "#8fd8f7", "I": "#d3f3ff", "b": "#5fb4e0"},
 		"mix": {"i": ["b", 0.2]},
@@ -464,6 +464,96 @@ const MODELS := {
 			["RR..RR..", "R....R..", "........", "..rr....", ".krrk...", "..rr....", "..rr....", "........"],
 			["R....R..", "........", "........", ".h..h...", "..rr....", "........", "........", "........"],
 			["........", "........", ".h..h...", "........", "........", "........", "........", "........"],
+		],
+	},
+	"tower_catapult": {
+		# Catapult corner: a wooden frame with its arm drawn back and a boulder in the cup, aimed at the courtyard.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "b": "#8a5a33", "B": "#b5773c", "n": "#6c707c", "N": "#8b93a3", "r": "#e2b06a"},
+		"mix": {"w": ["x", 0.2], "n": ["N", 0.3]},
+		"layers": [
+			["vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "vvvvvv..", "........", "........"],
+			{"n": 3, "rows": ["wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "wwwwww..", "........", "........"]},
+			["cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "cccccc..", "........", "........"],
+			["BB..BB..", "BB..BB..", "BB..BB..", "BB..BB..", "BB..BB..", "BBBBBB..", "........", "........"],
+			["........", "........", "B....B..", "B....B..", "..rr....", "..rr....", "........", "........"],
+			["........", "........", "B....B..", "B.rr.B..", "..rr....", "........", "........", "........"],
+			["........", "........", "BbrrbB..", "B.rr.B..", "........", "........", "........", "........"],
+			["........", "..rr....", "B.rr.B..", "B....B..", "........", "........", "........", "........"],
+			["..rr....", "..rr....", "BbbbbB..", "........", "........", "........", "........", "........"],
+			[".rrrr...", ".rrrr...", ".rrrr...", "........", "........", "........", "........", "........"],
+			[".nnnn...", ".nnnn...", ".nnnn...", "........", "........", "........", "........", "........"],
+			[".nnnn...", ".nnnn...", ".nnnn...", "........", "........", "........", "........", "........"],
+			["..nn....", "..nn....", "........", "........", "........", "........", "........", "........"],
+		],
+	},
+	"tower_frost": {
+		# Frost corner: a pale tower hung with icicles, a tall glowing crystal of ice on top.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "i": "#bfe9f7", "I": "#8fd2ee", "G": "#6fd0f5", "g": "#e6fbff", "s": "#f7fcff"},
+		"glow": ["G", "g"],
+		"mix": {"w": ["x", 0.2], "i": ["I", 0.35]},
+		"layers": [
+			["vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv"],
+			{"n": 2, "rows": ["wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww"]},
+			["wwwwww", "wwwwww", "wwwwwi", "wwwwww", "wwwwwi", "wiwwiw"],
+			["wwwwww", "wwwwwi", "wwwwwi", "wwwwwi", "wwwwwi", "wiiwii"],
+			["iiiiii", "iiiiii", "iiiiii", "iiiiii", "iiiiii", "iiiiii"],
+			["s.s.s.", ".....s", "s.GG..", "..GG.s", "s.....", ".s.s.s"],
+			["......", "..Gg..", ".GggG.", ".gGGG.", "..GG..", "......"],
+			["......", "..gG..", ".GggG.", ".gGGG.", "..Gg..", "......"],
+			["......", "......", "..gGG.", ".GGG..", "..G...", "......"],
+			["......", "......", "..gG..", "..GG..", "......", "......"],
+			["......", "......", "..Gg..", "...G..", "......", "......"],
+			["......", "......", "...G..", "......", "......", "......"],
+		],
+	},
+	"tower_storm": {
+		# Storm corner: a dark slate spire with copper rings and a crackling ball on its rod.
+		"palette": {"w": "#5d6480", "x": "#4b516b", "v": "#a69e8c", "c": "#3d4259", "o": "#d98a45", "O": "#b86d2f", "y": "#ffe45e", "Y": "#fff7c2"},
+		"glow": ["y", "Y"],
+		"mix": {"w": ["x", 0.25]},
+		"layers": [
+			["vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv"],
+			{"n": 3, "rows": ["wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww"]},
+			["cccccc", "cccccc", "cccccc", "cccccc", "cccccc", "cccccc"],
+			{"n": 2, "rows": ["......", ".wwww.", ".wwww.", ".wwww.", ".wwww.", "......"]},
+			["......", ".oooo.", ".owwo.", ".owwo.", ".oooo.", "......"],
+			{"n": 2, "rows": ["......", "......", "..ww..", "..ww..", "......", "......"]},
+			["......", "..OO..", ".OooO.", ".OooO.", "..OO..", "......"],
+			["......", "......", "..oo..", "..oo..", "......", "......"],
+			["......", "..yy..", ".yYYy.", ".yYYy.", "..yy..", "......"],
+			["y.....", "..yy..", ".yYYy.", ".yYYy.", "..yy..", ".....y"],
+			[".y....", "......", "..yy..", "..yy..", "......", "....y."],
+			["y.....", "......", "......", "......", "......", ".....y"],
+		],
+	},
+	"tower_portal": {
+		# Portal corner: a stone ring filled with swirling light, facing the camera.
+		"palette": {"w": "#cfc7b5", "x": "#bab19e", "v": "#a69e8c", "c": "#e2dccd", "k": "#4a4560", "K": "#5f597a", "P": "#ff5fd2", "p": "#b14cf0", "g": "#ffd9f6"},
+		"glow": ["P", "p", "g"],
+		"mix": {"w": ["x", 0.2], "k": ["K", 0.35]},
+		"layers": [
+			["vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv", "vvvvvv"],
+			{"n": 3, "rows": ["wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww", "wwwwww"]},
+			["cccccc", "cccccc", "cccccc", "cccccc", "cccccc", "cccccc"],
+			["......", "......", ".kkkk.", ".kkkk.", "......", "......"],
+			["......", "......", "kkPPkk", "kkpPkk", "......", "......"],
+			["......", "......", "kPpPPk", "kPpPPk", "......", "......"],
+			["......", "......", "kpgpPk", "kpgpPk", "......", "......"],
+			["......", "......", "kPpgpk", "kPpgpk", "......", "......"],
+			["......", "......", "kPPpPk", "kPPpPk", "......", "......"],
+			["......", "......", "kkPpkk", "kkPpkk", "......", "......"],
+			["......", "......", ".kkkk.", ".kkkk.", "......", "......"],
+		],
+	},
+	"ice": {
+		# Shards of ice round a frozen monster's feet; open in the middle.
+		"palette": {"i": "#bfe9f7", "I": "#8fd2ee", "g": "#e6fbff"},
+		"mix": {"i": ["I", 0.4]},
+		"layers": [
+			["..ii.ii.ii..", ".iiiiiiiiii.", "ii........ii", "ii........ii", ".i........i.", "ii........ii", "ii........ii", ".i........i.", ".iiiiiiiiii.", "..ii.iii.ii."],
+			["..i...i..i..", ".ii..ii..ii.", "i.........i.", "ii........ii", "...........i", "i.........i.", "ii........ii", "............", ".ii..ii..ii.", "..i...i..i.."],
+			["......i.....", ".ii..ii...i.", "............", "ii........i.", "............", "i..........i", ".i........i.", "............", "..i..ii..ii.", ".........i.."],
+			["............", ".g....g.....", "............", ".g..........", "............", "...........g", ".g..........", "............", ".....g...g..", "............"],
 		],
 	},
 	"icon_ballista": {

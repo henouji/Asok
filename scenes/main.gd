@@ -109,6 +109,7 @@ func start_run(seed_text: String, hero: String = "knight", world: String = "ramp
 	var sd := int(seed_text) if typed else RunState.random_seed()
 	launch_seed = ""
 	run = RunState.new(sd, hero, world)
+	run.unlocks_at_start = Unlocks.all()
 	kind = ""   # a new screen, also when it is of the same kind (Skip on the practice map)
 	refresh()
 
@@ -145,13 +146,14 @@ func refresh() -> void:
 		return
 	if run.phase == "victory" or not run.training and (run.fights_won > 0 or run.phase == "defeat"):
 		_not_new()
-	var fresh: Array = []   # unlocked just now
+	for id in run.milestones:   # a tower milestone counts at once, whatever becomes of the run
+		if Unlocks.grant(id):
+			run.unlocked.append(id)
 	if run.training:
 		pass   # never saved
 	elif run.phase in ["victory", "defeat"]:
 		SaveFile.clear()
-		fresh = Unlocks.record(run)
-		run.unlocked += fresh
+		run.unlocked += Unlocks.record(run)
 	else:
 		SaveFile.write(run)
 	var k: String = run.phase
@@ -159,6 +161,7 @@ func refresh() -> void:
 		k = "end"
 	if k == "victory" and run.training:
 		k = "trained"
+	var over := k in ["victory", "end"] and k != kind   # the end screen comes up now
 	if k != kind:
 		var s
 		match k:
@@ -173,8 +176,8 @@ func refresh() -> void:
 		_swap(s, k)
 	else:
 		screen.refresh()
-	if not fresh.is_empty():
-		_show_unlocks(fresh)
+	if over and not run.unlocked.is_empty():
+		_show_unlocks(run.unlocked)
 
 ## What this run unlocked, over the end screen, once the player has seen how the run went.
 func _show_unlocks(ids: Array) -> void:

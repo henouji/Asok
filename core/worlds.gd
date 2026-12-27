@@ -7,7 +7,7 @@ extends RefCounted
 const DATA := {
 	"rampart": {"name": "The Rampart", "model": "tower_start", "ice": 0,
 		"text": "The castle wall, where the siege began."},
-	"frozen": {"name": "The Frozen Keep", "model": "ice", "ice": 1,
+	"frozen": {"name": "The Frozen Keep", "model": "ice_block", "ice": 1,
 		"text": "Icy spots on the wall: stop on one and you slide a space on."},
 }
 

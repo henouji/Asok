@@ -64,7 +64,7 @@ static func hazard_glyphs(h: Dictionary) -> String:
 	if h["land"] > 0:
 		out.append("{land}%d" % h["land"])
 	if h.get("slide", 0) > 0:
-		out.append("{ice}%d" % h["slide"])
+		out.append("{slick}%d" % h["slide"])
 	match h["kind"]:
 		"rot": out.append("{nokeg}")
 		"ooze": out.append("{nonudge}")

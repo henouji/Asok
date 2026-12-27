@@ -147,3 +147,59 @@ func test_no_frost_after_the_fight() -> bool:
 	c._check_over()
 	t.check(c.run.board.frost.is_empty(), "gone with the dragon")
 	return true
+
+## Ice, the Keep's traps and every tower at once, the milestone ones too: the forecast is what really happens.
+func test_forecast_with_towers_on_the_ice() -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var towers := ["catapult", "frost", "storm", "portal", "roost", "wizard", "battery", "banner", "empty"]
+	var slides := 0
+	for k in 2000:
+		var c := _icy(["Shover", "Frost Wolf"][k % 2], [])
+		var b := c.run.board
+		c.enemy_hp = 100
+		c.run.hp = 100
+		c.run.max_hp = 100
+		for i in [6, 12, 18]:
+			b.entries[i]["type"] = towers[rng.randi_range(0, towers.size() - 1)]
+		for i in b.size():
+			if b.entries[i]["corner"]:
+				continue
+			var icy := rng.randi_range(0, 2) == 0
+			if icy:
+				(b.ice if k % 4 < 2 else b.frost)[b.id_at(i)] = 9
+			if rng.randi_range(0, 2) == 0:
+				H.put(c, i, "crack" if icy and rng.randi_range(0, 1) == 0 else ["spikes", "wall", "web", "snow_wall"][rng.randi_range(0, 3)])
+				if k % 3 == 0 and rng.randi_range(0, 2) == 0:
+					c.kegs[b.id_at(i)] = 5
+		c.move_index = k / 2 % 2
+		c.run.charge = rng.randi_range(0, 3)
+		var at := rng.randi_range(0, 23)
+		if c.hazards.has(b.id_at(at)):
+			continue
+		H.at(c, at)
+		c.event_id = -1
+		c.wind = rng.randi_range(0, 1)
+		c.dice = [rng.randi_range(1, 6)]
+		c.phase = "pick"
+		var o: Dictionary = c.options()[0]
+		var f := c.forecast(o)
+		var p := c.path_of(at, o["steps"])
+		slides += 1 if p["slid"] > 0 else 0
+		var lost: Dictionary = c.preview(o["steps"])
+		c.play(o)
+		if f["hp"] != c.run.hp or f["dealt"] != 100 - c.enemy_hp or f["charge"] != c.run.charge or f["block"] != c.run.block:
+			t.check(false, "%d, from %d by %d: path %s, said %s, got hp %d dealt %d charge %d block %d, lost %s" % [k, at, o["steps"], str(p),
+				str(f), c.run.hp, 100 - c.enemy_hp, c.run.charge, c.run.block, str(lost)])
+			break
+	t.check(slides > 200, "enough of them slide: %d" % slides)
+	return true
+
+func test_the_thaw_goes_on_while_the_monster_is_frozen() -> bool:
+	var c := _icy("Frost Dragon", [], 2)
+	c.run.board.frost[_i(c, 3)] = 1
+	c.frozen = 2
+	c._enemy_act(false)
+	t.check(c.run.board.frost.is_empty(), "thawed")
+	t.check(c.move_index == 2, "its own move waits")
+	return true

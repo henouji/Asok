@@ -1,32 +1,41 @@
-# Report 025: the Frozen Keep
+# Report 025: four towers unlocked by milestones
 
-A second world with its own run, unlocked by beating the Warden. The user chose, on cards and in chat on 2026-12-27: ice on fixed spots
-of the wall, its own run with a fresh ring, the Ice Spider, Frost Wolf, Snowman and Mammoth, and the Frost Dragon as the boss.
-The rules are under "Worlds" in docs/GAME_DESIGN.md; what the user hasn't weighed in on is marked * there.
+Rules: "Corners" and "Unlocks" in `docs/GAME_DESIGN.md`. Shots: `docs/shots/025/` (real renders, `scripts/shot_milestones.gd`).
 
-## How it is built
-- `core/worlds.gd`: the worlds. `RunState.world` says where a run is played; `Enemies.NORMAL` and `Enemies.BOSSES` are by world.
-- `Board.ice` holds the fixed spots and `Board.frost` the dragon's ice. `Combat.path_of` does the sliding, so moves, previews and the
-  forecast all agree. The spots slid over count as passed.
-- Snow is the summer land with its greens and blues recoloured (`art/winter.gd`). Monsters and traps are in `art/models/frost.gd`.
+## Bot, seeds 1..1600
 
-## Balance
-The test bot, 1,000 runs each, planned route:
-
-| | Rampart | Frozen Keep |
+| | win rate | turns per fight |
 |---|---|---|
-| Knight | 75.7% | 71.0% |
-| Witch | 76.8% | 71.2% |
+| nothing unlocked | 75.2% | 6.01 |
+| **all four unlocked** | **74.8%** | 6.20 |
 
-With a random route the Knight wins 60.8% in the Keep. Lost fights by monster: Ice Spider 7.0%, Frost Wolf 4.9%, Snowman 2.0%,
-Mammoth 7.0%, Frost Dragon 12.6% (the Warden: 13.5%). The first numbers gave 62.5%; the Web went from 10 to 7 damage, the crack from 9 to 7,
-and the dragon breathes twice in four moves instead of building a third trap.
+Monster HP is unchanged: the new towers add choice, not power.
+
+After joining the Witch's build (seeds 1..1200): the Knight wins 75.6% with all four unlocked. The Witch wins 76.6% with them and 76.5%
+without.
+
+## Each new tower alone
+
+Every Tower card is this one, 600 to 800 seeds each. No Tower cards at all: 56.2%. Dragon Roost 69.2% and Shrine 75.3% by the same
+method.
+
+| Tower | first idea | now |
+|---|---|---|
+| Frost Tower | 52.5% (nothing on a pass, 1 turn) | 68.3% (4 damage on a pass, 2 turns) |
+| Storm Spire | 65.5% (1 / 4 per trap) | 69.8% (2 / 5 per trap) |
+| Catapult | 69.5% (no damage) | 75.5% (2 damage per trap) |
+| Portal | 64.7% (a bot that put it anywhere) | 78.1% (a bot that puts it across from Start) |
+
+## Milestones, share of 1,600 runs with nothing unlocked that met each one
+
+| Tower | runs |
+|---|---|
+| Frost Tower | 80% |
+| Storm Spire | 67% |
+| Portal | 46% |
+| Catapult | 15% (this bot mostly walks around Elites) |
 
 ## Checks
-- Unit tests for the ice (`test_ice`) and the monsters (`test_frozen_monsters`); one plays whole fights and compares every move's HP
-  with the forecast.
-- `smoke_playback` plays all five through the real fight screen, and now also checks that no trap or ice is left on screen.
-- Real shots: `scripts/shot_ice.gd` and `scripts/shot_frozen.gd`.
-- Not played by hand, not tried in the web build. The Snowman is the easiest; the bot doesn't aim for its walls on purpose.
-- 223 unit tests, `smoke_menu`, `smoke_ui` and `smoke_playback` pass. `smoke_tutorial` fails now and then on "goal: a click goes on":
-  1 run in 5 here, and also 1 in 5 on main without this work. So it is an older problem with that check, and it is not fixed here.
+- 219 tests pass, 17 of them new. One compares the forecast with the real move in 1,500 random set-ups.
+- `smoke_ui`: 6 of 6 runs, 169 move previews, 0 wrong. `smoke_playback`: 0 errors in all 6 parts.
+- Not played by hand.

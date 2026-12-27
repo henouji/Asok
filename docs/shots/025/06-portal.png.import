@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8j11t5n34irl"
-path="res://.godot/imported/ice-spider.png-08664a1f94146186add4ee80cc34a45a.ctex"
+uid="uid://dqd4v6ewltcdt"
+path="res://.godot/imported/06-portal.png-7aa49238523c5a9c526380dc4aec70ae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/shots/025/ice-spider.png"
-dest_files=["res://.godot/imported/ice-spider.png-08664a1f94146186add4ee80cc34a45a.ctex"]
+source_file="res://docs/shots/025/06-portal.png"
+dest_files=["res://.godot/imported/06-portal.png-7aa49238523c5a9c526380dc4aec70ae.ctex"]
 
 [params]
 
