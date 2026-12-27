@@ -320,6 +320,13 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 - The defeat screen shows the trap that ended the run, how much HP the monster had left and the ring you built, with
   a button that starts a new run at once.
 
+## Unlocks
+
+- Chosen by the user 2026-12-27, from five ideas: **the witch**, a second playable character, on the first win; a second
+  world, the **Frozen Keep**; and **new towers**, one per milestone. Unlocks add ways to play, not permanent power.
+- They are kept between runs, apart from the saved run. The practice game unlocks nothing. The list and the
+  conditions are in `core/unlocks.gd`.
+
 ## Sound
 
 - Sound effects only, no music yet (2026-12-26*). They fit the wooden toy castle: wood, stone, powder and small bells,

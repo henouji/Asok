@@ -26,6 +26,7 @@ var death_landed: bool = false   # landed on it, or passed it
 var training: bool = false   # the practice game (see Training)
 var lessons: Array = []      # what the tutorial has said already
 var loaded_dice: Array = []  # the next dice, set in advance; the event space waits until they are used up
+var unlocked: Array = []     # what winning this run unlocked for the first time (see Unlocks)
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
 func _init(seed_in: int = 0) -> void:

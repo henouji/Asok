@@ -20,6 +20,7 @@ func apply_brightness() -> void:
 func _ready() -> void:
 	theme = ToyTheme.make()
 	Settings.load_saved()
+	Unlocks.load_saved()
 	Sfx.start(self)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -137,6 +138,7 @@ func refresh() -> void:
 		pass   # never saved
 	elif run.phase in ["victory", "defeat"]:
 		SaveFile.clear()
+		run.unlocked += Unlocks.record(run)
 	else:
 		SaveFile.write(run)
 	var k: String = run.phase
