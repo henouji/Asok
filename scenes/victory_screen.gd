@@ -11,6 +11,8 @@ func _ready() -> void:
 	var d := Diorama.new()
 	d.hero = run.hero
 	d.kind = "podium"
+	d.winter = run.world == "frozen"
+	d.boss_name = Enemies.BOSSES[run.world]
 	d.fit_rect = Rect2(60, 200, 700, 440)
 	Daylight.view(self).add_child(d)
 	UI.button(self, "Play again", Rect2(800, 584, 190, 66), func(): main.new_run(self))
@@ -31,7 +33,7 @@ func _draw() -> void:
 		var r := 26.0 - 5.0 * (k % 3)
 		UI.star(self, Vector2(640 + x, 80), r + 5.0, UI.EDGE)
 		UI.star(self, Vector2(640 + x, 80), r, UI.GOLD)
-	UI.text_c(self, "The Warden is beaten. The keep is safe.", Vector2(640, 158), 28, UI.TEXT, 3, Color("#fffdf6"))
+	UI.text_c(self, "The %s is beaten. The keep is safe." % Enemies.BOSSES[run.world], Vector2(640, 158), 28, UI.TEXT, 3, Color("#fffdf6"))
 	UI.panel(self, STATS)
 	var rows := [["Fights won", str(run.fights_won)], ["Level reached", str(run.level)],
 		["HP left", "%d / %d" % [run.hp, run.max_hp]], ["Turns taken", str(run.turns)], ["Seed", str(run.seed_value)]]

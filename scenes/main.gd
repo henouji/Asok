@@ -92,7 +92,7 @@ func show_start() -> void:
 ## New run, from the menu or an end screen (`over`): the panel asks for what there is to choose or lose. Without
 ## either it starts right away.
 func new_run(over: Control, seed_text: String = "") -> void:
-	if SaveFile.exists() or Heroes.available().size() > 1:
+	if SaveFile.exists() or Heroes.available().size() > 1 or Worlds.available().size() > 1:
 		var p := NewRunPanel.new()
 		p.main = self
 		p.seed_text = seed_text
@@ -101,14 +101,14 @@ func new_run(over: Control, seed_text: String = "") -> void:
 		start_run(seed_text)
 
 ## seed_text blank or invalid = random. A newcomer gets the practice game first.
-func start_run(seed_text: String, hero: String = "knight") -> void:
+func start_run(seed_text: String, hero: String = "knight", world: String = "rampart") -> void:
 	var typed := seed_text.strip_edges().is_valid_int()
 	if Settings.tutorial and not typed:
 		start_training()
 		return
 	var sd := int(seed_text) if typed else RunState.random_seed()
 	launch_seed = ""
-	run = RunState.new(sd, hero)
+	run = RunState.new(sd, hero, world)
 	run.unlocks_at_start = Unlocks.all()
 	kind = ""   # a new screen, also when it is of the same kind (Skip on the practice map)
 	refresh()

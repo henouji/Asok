@@ -228,6 +228,11 @@ const FACES := {
 	"enemy_hexer": [Vector3i(3, 10, 0), Vector3i(14, 23, 14)],
 	"enemy_shover": [Vector3i(4, 2, 17), Vector3i(14, 11, 22)],
 	"enemy_warden": [Vector3i(8, 16, 0), Vector3i(20, 27, 14)],
+	"enemy_ice_spider": [Vector3i(5, 2, 4), Vector3i(17, 15, 19)],
+	"enemy_frost_wolf": [Vector3i(5, 13, 0), Vector3i(17, 26, 18)],
+	"enemy_snowman": [Vector3i(7, 11, 0), Vector3i(19, 27, 14)],
+	"enemy_mammoth": [Vector3i(2, 6, 10), Vector3i(18, 25, 27)],
+	"enemy_frost_dragon": [Vector3i(13, 12, 8), Vector3i(25, 31, 23)],
 	"enemy": [Vector3i(0, 9, 0), Vector3i(8, 15, 5)],
 }
 

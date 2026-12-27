@@ -217,7 +217,7 @@ func test_whole_fights_consistent() -> bool:
 	for sd in range(1, 41):
 		var r := RunState.new(sd)
 		r.fights_won = sd % 5
-		r._start_fight(Enemies.NORMAL[sd % 4] if sd % 7 != 0 else Enemies.BOSS)
+		r._start_fight(Enemies.NORMAL["rampart"][sd % 4] if sd % 7 != 0 else Enemies.BOSSES["rampart"])
 		var c := r.combat
 		var guard := 0
 		while c.phase in ["roll", "pick", "forge"] and guard < 400:

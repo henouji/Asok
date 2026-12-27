@@ -286,6 +286,37 @@ after K clears).
   the links you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
   and cleared ones get a little gold flag. The knight hops along the route to the space you click.
 
+## Worlds
+
+- **The Rampart** is the first world. Beating the Warden there unlocks the **Frozen Keep** (chosen by the user 2026-12-27). It is
+  **its own run**: you pick the world at New run and start with a fresh ring.
+- **Ice** (the user's choice: "fixed spots on the wall"). One icy spot on each side,* the same places for the whole run.
+  Nobody can stop on ice: you slide on to the next space, so two different rolls reach the space after it.
+  - The icy spot counts as passed: its pass effect works, and a trap there does its pass damage.*
+  - Slides go on over more ice, and onto a corner, which you then land on. A Wall on the ice stops you.*
+  - A shove slides back over ice in the same way.* The event space, Teleport and Express never leave you on it.*
+  - The ice belongs to the place. A Swap changes what stands there, not the ice; Demolish takes both away.*
+- The land is under snow. Monsters (the user picked four of six ideas, and the boss, 2026-12-27; the numbers and exact rules are first guesses*):
+
+| Monster | HP | Moves (repeating) | The question it asks |
+|---|---|---|---|
+| Ice Spider | 16 | Spikes → Web → Web | Do you still dare to use the ice? |
+| Frost Wolf | 16 | Spikes → Howl | Can you plan around a shifted roll? |
+| Snowman | 16 | Spikes → Snow Wall → Spikes | Can you use a wall to stop where you want? |
+| Mammoth | 22 | Crack → Big Spikes → rests | Can you hit hard before the ice breaks up? |
+| **Boss: Frost Dragon** | 44 | Spikes → Breath → Big Spikes → Breath | Where will you be when a side freezes? |
+
+  - **Frost Web:** goes where a slide ends, on a space or plot. Landing costs 7 HP, and the space there still works.
+  - **Howl:** your next move goes 1 space further. The die shows it as "3+1".
+  - **Snow Wall:** goes up a few spaces ahead of you, on a space or plot. It stops you, the space there works, and the wall breaks. It
+    melts by itself after 4 turns.
+  - **Cracked Ice:** on an icy spot. Walking over it is safe. Sliding over it costs 7 HP, and then the ice closes again.
+  - **Breath:** a whole side is ice for 3 turns, so anyone who stops there slides on to the next corner. The side is shown a turn ahead.
+  - Mammoths never wait in the first row.
+- Bot (1,000 runs): 71.0% wins, against 75.7% on the Rampart. The witch wins 71.2% and 76.8%.
+
+(Rules marked * the user has not weighed in on yet.)
+
 ## Enemies
 
 Each enemy repeats its moves in order, and you always see the next one. Their special angle: **they mess
@@ -347,7 +378,7 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 | Frost Tower | Win a fight without losing any HP |
 | Storm Spire | Win a fight with 5 traps on the ring |
 | Catapult | Beat an Elite |
-| Portal | Beat the Warden with three towers built |
+| Portal | Beat a boss (the Warden or the Frost Dragon) with three towers built |
 
 - **Unlocks** on the main menu lists everything that can be unlocked and how; an unlocked tower shows what it does.
 

@@ -9,6 +9,8 @@ extends Node3D
 const ENEMY_COL := {
 	"Slime": Color("#4fb85f"), "Brute": Color("#d0742f"), "Hexer": Color("#8a55d4"),
 	"Shover": Color("#d29a1e"), "Warden": Color("#5c6b8a"),
+	"Ice Spider": Color("#3f6fb5"), "Frost Wolf": Color("#6f8bb0"), "Snowman": Color("#5fb4d8"), "Mammoth": Color("#a06238"),
+	"Frost Dragon": Color("#3a8fc9"),
 }
 const DIE_SCALE := 0.62
 const ENEMY_SCALE := 0.85
@@ -71,6 +73,7 @@ var knight: Node3D
 var knight_mesh: MeshInstance3D
 var knight_i := 0
 var hero := "knight"         # whose model walks the wall (see Heroes); set it before the board is added
+var winter := false       # the Frozen Keep: snow on the land. Set it before the first sync
 var kegs := {}               # the witch's: entry id -> node
 var enemy: Node3D
 var enemy_mesh: MeshInstance3D
@@ -160,12 +163,17 @@ func _tag(n: MeshInstance3D, g: Dictionary, origin: Vector3) -> void:
 
 # ---------------------------------------------------------------- board
 
-func set_board(b: Board, animate: bool = false) -> void:
-	board = b
+## Everything about the ring that the models show: when it changes they are built again.
+func board_sig(b: Board) -> String:
 	var sig := str(b.size())
 	for i in b.size():
 		var e: Dictionary = b.entries[i]
-		sig += "|%d%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i))]
+		sig += "|%d%s%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i)), b.is_icy(i)]
+	return sig
+
+func set_board(b: Board, animate: bool = false) -> void:
+	board = b
+	var sig := board_sig(b)
 	if sig == _sig:
 		return
 	var first := _sig == ""
@@ -236,7 +244,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 		cam.copy_from(view_goal())
 	enemy.position = lay["center"]
 	for id in hz.keys():
-		_place_on(hz[id]["node"], id, _hazard_height(id))
+		_place_on(hz[id]["node"], id, _hazard_height(id, hz[id]["kind"]))
 	for id in locks.keys():
 		_place_on(locks[id], id, 8)
 	if banner_id >= 0:
@@ -251,6 +259,10 @@ func _cell_node(p: Dictionary, at: Vector3, q: int) -> MeshInstance3D:
 	n.rotation.y = BoardLayout.yaw(q)
 	ring.add_child(n)
 	return n
+
+## The land as this world shows it.
+func _season(g: Dictionary) -> Dictionary:
+	return Winter.grid(g) if winter else g
 
 func _build_ground() -> void:
 	for n in _ground.get_children():
@@ -345,10 +357,10 @@ func _build_island(w: float, d: float) -> void:
 				else:
 					col = Color("#8d877c") if n > 0.5 else (Color("#7c766c") if n > 0.15 else Color("#6e695f"))
 				cells[Vector3i(x + span, y, z + span)] = col
-	var g := {"cells": cells, "glow": {}}
+	var g := _season({"cells": cells, "glow": {}})
 	var origin := Vector3(span + 0.5, top + 1, span + 0.5)
 	var isl := MeshInstance3D.new()
-	isl.mesh = VoxelMesh.build("island|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	isl.mesh = VoxelMesh.build("island|%d|%d|%s" % [int(w * 10), int(d * 10), winter], g, origin)
 	_tag(isl, g, origin)
 	isl.set_meta("under", true)
 	isl.scale = Vector3.ONE * k
@@ -379,10 +391,10 @@ func _build_island(w: float, d: float) -> void:
 		placed.append(pos)
 		var tree := placed.size() % 3 != 0
 		var key := ("tree%d" if tree else "rock%d") % (placed.size() % 3)
-		var mg := _tree_grid(placed.size() % 3) if tree else _rock_grid(placed.size())
+		var mg := _season(_tree_grid(placed.size() % 3) if tree else _rock_grid(placed.size()))
 		var mo := Vector3(3.5, 0, 3.5)
 		var m := MeshInstance3D.new()
-		m.mesh = VoxelMesh.build(key, mg, mo)
+		m.mesh = VoxelMesh.build("%s|%s" % [key, winter], mg, mo)
 		_tag(m, mg, mo)
 		m.scale = Vector3.ONE * (rng.randf_range(1.2, 1.5) if tree else 1.3)
 		m.position = pos + Vector3(0, -0.04, 0)
@@ -395,7 +407,8 @@ func _build_island(w: float, d: float) -> void:
 		var clear := absf(pos.x - ctr.x) > w / 2.0 + 0.6 or absf(pos.z - ctr.z) > d / 2.0 + 0.6
 		if clear and not _near_water(wet, pos, 0.3):
 			spots.append(pos)
-	_ground.add_child(meadow(spots, "%d|%d" % [int(w * 10), int(d * 10)]))
+	if not winter:
+		_ground.add_child(meadow(spots, "%d|%d" % [int(w * 10), int(d * 10)]))
 	_build_glints(wet)
 	# clouds around and below the island
 	for i in 5:
@@ -526,10 +539,10 @@ func _build_water(w: float, d: float, ctr: Vector3, isl: Dictionary, span: int, 
 			var foam := n > (0.75 - 0.03 * k)
 			cells[Vector3i(gx, y, gz)] = Color("#eef9ff") if foam else (Color("#7fcdef") if n > 0.3 else Color("#68bfe9"))
 			wet[Vector2i(gx, gz)] = true
-	var g := {"cells": cells, "glow": {}}
+	var g := _season({"cells": cells, "glow": {}})
 	var origin := Vector3(0, 1, 0)
 	var m := MeshInstance3D.new()
-	m.mesh = VoxelMesh.build("water|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	m.mesh = VoxelMesh.build("water|%d|%d|%s" % [int(w * 10), int(d * 10), winter], g, origin)
 	_tag(m, g, origin)
 	m.set_meta("under", true)
 	m.scale = Vector3.ONE * (cs / Vox.UNIT)
@@ -697,7 +710,7 @@ func hazard_top(id: int) -> Vector3:
 
 ## The model of a monster; the tinted "enemy" figure stands in for one that has none yet.
 static func enemy_model(nm: String) -> String:
-	var key := "enemy_" + nm.to_lower()
+	var key := "enemy_" + nm.to_lower().replace(" ", "_")
 	return key if Vox.has(key) else "enemy"
 
 func set_enemy(nm: String) -> void:
@@ -790,7 +803,9 @@ func _hz_scale(lvl: int) -> Vector3:
 ## Height, in cubes, of Ooze that spread to a space: on top of its gun or shield, so that both show.
 const OOZE_ON_TOP := 9
 
-func _hazard_height(id: int) -> int:
+func _hazard_height(id: int, kind: String = "") -> int:
+	if kind in ["web", "snow_wall", "crack"] and not board.is_plot(board.index_of(id)):
+		return 7   # round the gun, not over it
 	return 4 if board.is_plot(board.index_of(id)) else OOZE_ON_TOP
 
 func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
@@ -808,7 +823,7 @@ func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1
 	var sz := Vox.size_of(kind)
 	_tag(n, Vox.grid(kind), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
 	deco.add_child(n)
-	_place_on(n, id, _hazard_height(id))
+	_place_on(n, id, _hazard_height(id, kind))
 	var target_scale := _hz_scale(lvl)
 	hz[id] = {"node": n, "kind": kind, "level": lvl}
 	if not animate:
@@ -816,10 +831,10 @@ func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1
 		return
 	var tw := create_tween().set_speed_scale(speed)
 	match kind:
-		"wall":   # a Wall rises
+		"wall", "snow_wall", "crack":   # a Wall rises
 			n.scale = Vector3(1, 0.02, 1)
 			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		"rot", "ooze":   # spreads over the space
+		"rot", "ooze", "web":   # spreads over the space
 			n.scale = Vector3(0.05, 1, 0.05)
 			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_:   # drops in from above
@@ -1072,7 +1087,7 @@ func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
 		knight_mesh.scale = Vector3.ONE
 		dust(end))
 
-## A shove: slide backwards, no hop.
+## A shove backwards, or a slide on ice: no hop.
 func slide_knight(i: int, dur: float, speed: float = 1.0) -> void:
 	var end := BoardLayout.stand(lay, i)
 	knight_i = i
