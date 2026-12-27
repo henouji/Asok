@@ -54,13 +54,16 @@ const HERO := Rect2(16, 12, 720, 94)
 const FOE := Rect2(752, 12, 512, 94)
 const FOE_FACE := Rect2(764, 22, 80, 74)
 const FOE_BAR := Rect2(860, 22, 290, 38)
-const ROLL := Rect2(553, 626, 174, 82)
-const THROW := Rect2(741, 634, 132, 66)   # the witch's, beside the die
-## After the roll: a big button per result in the middle, Reroll to the left of it, Throw to the right.
+## The buttons sit in the bottom right corner, beside the ring: its near corner is at the bottom middle.
+const ROLL := Rect2(1090, 626, 174, 82)
+const THROW := Rect2(1132, 546, 132, 66)   # the witch's, above the others
+## After the roll: a big button per result, the last one in the corner, and Reroll to the left of a single one.
 const CHOICE := Vector2(228, 82)
 const CHOICE_GAP := 16.0
-const REROLL := Rect2(404, 634, 106, 66)
+const REROLL := Rect2(914, 634, 106, 66)
 const CHOICE_DEAF := 0.25   # a click meant to speed up the roll must not take the move
+const RULE_W := 380.0
+const INTENT_PX := [27, 19]   # text size of the lines in the bubble over the monster
 const FACE := Rect2(28, 22, 80, 74)
 const BAR := Rect2(124, 22, 480, 38)
 const KEG_X := 146.0            # centre of the first keg slot (row 2 of the plate)
@@ -155,10 +158,7 @@ func _rebuild_buttons() -> void:
 	if playing:
 		return
 	if c.can_throw():
-		var at := THROW
-		if not picks.is_empty():
-			at.position.x = _choice_rect(picks.size() - 1, picks.size()).end.x + CHOICE_GAP
-		var tb := UI.button(self, "{back}" if throwing else "{throw}  -%d{keg}" % Balance.KEG_COST, at, _on_throw,
+		var tb := UI.button(self, "{back}" if throwing else "{throw}  -%d{keg}" % Balance.KEG_COST, THROW, _on_throw,
 			"Keep it (T)" if throwing else "Throw a keg onto the wall for %d Charge (T). It blows up when you walk over it" % Balance.KEG_COST)
 		tb.add_theme_font_size_override("font_size", 26)
 		ToyTheme.plain(tb)
@@ -230,7 +230,7 @@ func _choices() -> Array:
 
 func _choice_rect(k: int, n: int) -> Rect2:
 	var total := n * CHOICE.x + (n - 1) * CHOICE_GAP
-	return Rect2(Vector2(640.0 - total / 2.0 + k * (CHOICE.x + CHOICE_GAP), ROLL.position.y), CHOICE)
+	return Rect2(Vector2(ROLL.end.x - total + k * (CHOICE.x + CHOICE_GAP), ROLL.position.y), CHOICE)
 
 func _choice_button(p: Dictionary, at: Rect2) -> ChoiceButton:
 	var b := ChoiceButton.new()
@@ -487,12 +487,7 @@ func _update_frames() -> void:
 		for id in _card_targets(hover_card):
 			list.append({"i": run.board.index_of(id), "col": _place_colour(hover_card, id)})
 	b3.set_frames(list)
-	# the camera: the whole ring when placing, else close on the knight and the dice targets
-	b3.cam_overview = not places.is_empty() or _picking() or c.phase == "forge" or throwing
 	b3.set_fit_rect(REWARD_FIT if _picking() and chosen == "" else Board3D.FIT_RECT)
-	b3.cam_focus = []
-	for i in t:
-		b3.cam_focus.append(b3.space_top(i))
 
 func screen_pos_of(i: int) -> Vector2:
 	return b3.cam.project(b3.space_top(i))
@@ -701,8 +696,6 @@ func _play_events() -> void:
 	hover_die = -1
 	b3.hover = -1
 	b3.set_frames([])
-	b3.cam_focus = []          # the camera follows the knight
-	b3.cam_overview = false
 	_rebuild_buttons()
 	while c != null and not c.events.is_empty():
 		var e: Dictionary = c.events.pop_front()
@@ -1477,7 +1470,7 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 			var to := cam.project(b3.space_top(run.board.index_of(id)))
 			_dashed(ic, to, col.darkened(0.25), 4.0)
 			Pnt.circle(self, to, 6, col.darkened(0.25))
-	intent_rect = _intent_badge(ic, col)
+	intent_rect = _intent_badge(ic + Vector2(0, 17), col)
 	_taken.append(intent_rect)
 
 ## The enemy's plate, top right: HP bar with its numbers, then the name (and BOSS) under it.
@@ -1509,17 +1502,20 @@ func _draw_foe_plate(col: Color) -> void:
 		fire = fire.strip_edges()
 		UI.text(self, fire, Vector2(FOE.end.x - 18 - UI.text_w(fire, 20), KEG_Y - 13), 20, UI.HURT_INK)
 
-func _intent_badge(center: Vector2, col: Color) -> Rect2:
-	var txt := shown_intent
-	var size := 19
-	var w := UI.text_w(txt, size) + 32
-	var h := 34.0
-	var r := Rect2(center - Vector2(w, h) / 2.0, Vector2(w, h))
+## The bubble with the monster's next move, its lower edge at `foot`. A second line is smaller.
+func _intent_badge(foot: Vector2, col: Color) -> Rect2:
+	var lines := shown_intent.split("\n")
+	var w := 0.0
+	for k in lines.size():
+		w = maxf(w, UI.text_w(lines[k], INTENT_PX[k]))
+	var h := 46.0 + 26.0 * (lines.size() - 1)
+	var r := Rect2(foot - Vector2(w / 2.0 + 18, h), Vector2(w + 36, h))
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
-	Pnt.rrect(self, Rect2(r.position + Vector2(0, 4), r.size), h / 2.0, Color(0.1, 0.12, 0.25, 0.22))
-	Pnt.rrect(self, r.grow(2.0 * pulse), h / 2.0 + 2, col.darkened(0.2))
-	Pnt.rrect(self, r.grow(-3), h / 2.0 - 3, Color("#fffdf6"))
-	UI.text_c(self, txt, center, size, UI.TEXT)
+	Pnt.rrect(self, Rect2(r.position + Vector2(0, 4), r.size), 23, Color(0.1, 0.12, 0.25, 0.22))
+	Pnt.rrect(self, r.grow(2.0 * pulse), 25, col.darkened(0.2))
+	Pnt.rrect(self, r.grow(-3), 20, Color("#fffdf6"))
+	for k in lines.size():
+		UI.text_c(self, lines[k], Vector2(foot.x, r.position.y + 23 + 29 * k), INTENT_PX[k], UI.TEXT)
 	return r
 
 func _dashed(a: Vector2, b: Vector2, col: Color, w: float) -> void:
@@ -1810,10 +1806,23 @@ func _charge_tip() -> String:
 	return "Charge: +%d damage each on your next Attack (now +%d), or spend 1 to nudge a move" % [
 		Balance.ATTACK_PER_CHARGE, Balance.ATTACK_PER_CHARGE * run.charge]
 
-## The words for a part of the HUD under the mouse, just below it.
+## The whole rule of the monster's next move, in a panel under its bubble.
+func _draw_intent_rule() -> void:
+	var s := "Next: " + shown_intent_words
+	var room := RULE_W - 36
+	var f := UI.font()
+	var h := f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, room, 18).y
+	var x := clampf(intent_rect.get_center().x - RULE_W / 2.0, 16, 1264 - RULE_W)
+	var r := Rect2(x, intent_rect.end.y + 10, RULE_W, h + 24)
+	UI.panel(self, r, Color("#fffdf6"), 16)
+	UI.wrapped(self, s, Rect2(r.position + Vector2(18, 12), Vector2(room, h)), 18)
+
+## The words for a part of the HUD under the mouse (or tapped), just below it.
 func _draw_tip() -> void:
+	if intent_rect.has_area() and intent_rect.grow(8).has_point(mouse):
+		_draw_intent_rule()
+		return
 	var tips := [
-		[intent_rect, "Next: " + shown_intent_words],
 		[Rect2(FACE.end.x - 24, FACE.position.y - 14, 44, 44), "Levels to spend after this fight" if shown.get("banked", 0) > 0 else ""],
 		[BAR, "HP" + (", with %d Block. Half of what is left stays after each move" % shown["block"] if shown.get("block", 0) > 0 else "")],
 		[Rect2(TOKEN_X - 16, KEG_Y - 18, TOKEN_STEP * Balance.TOKEN_CAP, 36), "Reroll tokens: spend 1 to roll a second die. Pass Start for %d, land on it for %d" % [Balance.START_PASS_TOKENS, Balance.START_LAND_TOKENS]],

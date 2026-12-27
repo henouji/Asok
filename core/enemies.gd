@@ -70,6 +70,15 @@ static func hazard_glyphs(h: Dictionary) -> String:
 		"ooze": out.append("{nonudge}")
 	return " ".join(out)
 
+## The worst of it alone, for the bubble over the monster: "-10{heart}" for landing on it, "{stop}".
+static func hazard_threat(h: Dictionary) -> String:
+	if stops(h["kind"]):
+		return "{stop}"
+	var hurt := maxi(h["land"], h.get("slide", 0))
+	if hurt > 0:
+		return "-%d{heart}" % hurt
+	return "{nonudge}" if h["kind"] == "ooze" else ""
+
 ## The same in words, for hovering: "Spikes: pass 4 damage, land 10 damage".
 static func hazard_words(h: Dictionary) -> String:
 	var out: Array[String] = []

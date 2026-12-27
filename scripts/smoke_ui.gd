@@ -11,6 +11,8 @@ var resume_bad := 0
 var thrown := 0
 var buttons := 0
 var button_bad := 0
+var views := 0
+var covered := 0
 var keg_bad := 0
 
 ## A left click, the way the mouse would.
@@ -20,6 +22,16 @@ func _click_at(p: Vector2) -> InputEventMouseButton:
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.position = p
 	return ev
+
+## No space of the wall lies under a button.
+func _check_clear(s) -> void:
+	var view: IsoCam = s.b3.view_goal()
+	views += 1
+	for b in s.dyn:
+		for i in main.run.board.size():
+			if Rect2(b.position, b.size).has_point(view.project(s.b3.space_top(i))):
+				covered += 1
+				printerr("a button covers space %d of %d" % [i, main.run.board.size()])
 
 func _init() -> void:
 	preload("res://scenes/fight_screen.gd").instant = true
@@ -65,6 +77,8 @@ func _run() -> void:
 					r.continue_after_rest(); main.refresh()
 				"fight":
 					var c: Combat = r.combat
+					if c.phase in ["roll", "pick"]:
+						_check_clear(s)
 					if c.can_throw() and guard % 2 == 0:   # the witch: the button, then a space
 						s._on_throw()
 						var had := c.kegs.size()
@@ -151,5 +165,6 @@ func _run() -> void:
 	print("continue: %d times, %d wrong" % [resumed, resume_bad])
 	print("kegs: %d thrown, %d wrong" % [thrown, keg_bad])
 	print("choice buttons: %d pressed, %d wrong" % [buttons, button_bad])
+	print("buttons beside the wall: %d views, %d spaces covered" % [views, covered])
 	SaveFile.clear()
-	quit(0 if buttons > 0 and button_bad == 0 and thrown > 0 and keg_bad == 0 and resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
+	quit(0 if views > 0 and covered == 0 and buttons > 0 and button_bad == 0 and thrown > 0 and keg_bad == 0 and resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
