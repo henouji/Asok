@@ -5,6 +5,7 @@ extends RefCounted
 var seed_value: int
 var rng := RandomNumberGenerator.new()
 var hero: String = "knight"   # the character (see Heroes)
+var world: String = "rampart"   # where the run is played (see Worlds)
 var hp: int = Balance.PLAYER_HP
 var max_hp: int = Balance.PLAYER_HP
 var level: int = 1
@@ -32,14 +33,16 @@ var loaded_dice: Array = []  # the next dice, set in advance; the event space wa
 var unlocked: Array = []     # what winning this run unlocked for the first time (see Unlocks)
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
-func _init(seed_in: int = 0, hero_in: String = "knight") -> void:
+func _init(seed_in: int = 0, hero_in: String = "knight", world_in: String = "rampart") -> void:
 	seed_value = seed_in
 	hero = hero_in
+	world = world_in
 	max_hp = Heroes.DATA[hero]["hp"]
 	hp = max_hp
 	rng.seed = seed_in
 	board = Board.new()
-	map = MapBoard.new(rng)
+	map = MapBoard.new(rng, world)
+	board.freeze_sides(Worlds.DATA[world]["ice"], rng)
 
 static func random_seed() -> int:
 	var r := RandomNumberGenerator.new()
@@ -104,10 +107,10 @@ func _start_fight(name: String, elite: bool = false) -> void:
 	if training:
 		loaded_dice = Training.DICE.get(map.row_of(map.pos), []).duplicate()
 	combat = Combat.new(self, name, map.depth(map.pos), elite)
-	if name == Enemies.BOSS:
-		combat.log = "The Warden blocks the way! Roll the die."
+	if combat.is_boss:
+		combat.log = "The %s blocks the way! Roll the die." % name
 	else:
-		combat.log = "%s %s appears. Roll the die." % ["An Elite" if elite else "A", name]
+		combat.log = "%s %s appears. Roll the die." % ["An Elite" if elite else "An" if name[0] in "AEIOU" else "A", name]
 	last_enemy = name
 	phase = "fight"
 

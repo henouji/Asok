@@ -8,7 +8,7 @@ extends SceneTree
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
 ## --unlocks all or tower_frost,tower_storm (milestone towers that are on offer, see Milestones),
-## --map random (see map_policy), --hero witch, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
+## --map random (see map_policy), --hero witch, --world frozen, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
 var likes := {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}
@@ -465,6 +465,7 @@ func _init() -> void:
 		var m := args[args.find("--reroll") + 1].split(",")
 		for k in 3:
 			reroll_min[k + 1] = float(m[k])
+	var world := args[args.find("--world") + 1] if "--world" in args else "rampart"
 	var hero := args[args.find("--hero") + 1] if "--hero" in args else "knight"
 	if "--keg-hold" in args:
 		keg_hold = float(args[args.find("--keg-hold") + 1])
@@ -523,7 +524,7 @@ func _init() -> void:
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(from, from + n):
 		map_rng.seed = seed_i
-		var r := RunState.new(seed_i, hero)
+		var r := RunState.new(seed_i, hero, world)
 		r.unlocks_at_start = unlocks
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
@@ -674,7 +675,7 @@ func _init() -> void:
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])
 	print("elites per run: %.2f; %d fought, %d of those lost" % [float(elites) / n, elites, elite_deaths])
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
-	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))
+	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get(Enemies.BOSSES[world], 0) / max(dead, 1)))
 	print("deaths by enemy/fight: ", deaths)
 	var pe_s := ""
 	for k in per_enemy:

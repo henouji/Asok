@@ -7,6 +7,8 @@ extends RefCounted
 const LIST := {
 	"witch": {"name": "The Witch", "how": "Beat the Warden", "model": "witch",
 		"text": "Pick her when you start a new run."},
+	"frozen": {"name": "The Frozen Keep", "how": "Beat the Warden", "model": "ice_block",
+		"text": "Pick it when you start a new run."},
 	# towers: their conditions are in Milestones, and card is the card they add to LevelUp.TOWERS
 	"tower_frost": {"name": "Frost Tower", "how": "Win a fight without losing any HP", "model": "tower_frost", "card": "corner_frost",
 		"text": "A new card from your next run on."},
@@ -14,7 +16,7 @@ const LIST := {
 		"text": "A new card from your next run on."},
 	"tower_catapult": {"name": "Catapult", "how": "Beat an Elite", "model": "tower_catapult", "card": "corner_catapult",
 		"text": "A new card from your next run on."},
-	"tower_portal": {"name": "Portal", "how": "Beat the Warden with three towers built", "model": "tower_portal", "card": "corner_portal",
+	"tower_portal": {"name": "Portal", "how": "Beat a boss with three towers built", "model": "tower_portal", "card": "corner_portal",
 		"text": "A new card from your next run on."},
 }
 
@@ -49,6 +51,7 @@ static func record(run: RunState) -> Array:
 static func _earned(id: String, run: RunState) -> bool:
 	match id:
 		"witch": return run.phase == "victory"
+		"frozen": return run.phase == "victory" and run.world == "rampart"
 	return false
 
 static func load_saved() -> void:

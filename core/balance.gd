@@ -65,7 +65,18 @@ const HAZARDS := {
 	"rot": {"name": "Rot", "pass": 0, "land": 4},
 	"ooze": {"name": "Ooze", "pass": 0, "land": 0},
 	"wall": {"name": "Wall", "pass": 0, "land": 0},
+	# the Frozen Keep's. slide = damage for sliding over it (only on ice)
+	"web": {"name": "Frost Web", "pass": 0, "land": 7},
+	"snow_wall": {"name": "Snow Wall", "pass": 0, "land": 0},
+	"crack": {"name": "Cracked Ice", "pass": 0, "land": 0, "slide": 7},
 }
+## A Snow Wall melts after this many enemy moves. It goes up this many spaces ahead of where you stand when it is announced.
+const SNOW_MELT := 4
+const SNOW_AHEAD := [5, 10]
+## The Frost Dragon's breath: a whole side of the wall is ice for this many enemy moves.
+const BREATH_TURNS := 3
+## The Frost Wolf's wind: your next move goes this much further.
+const WIND_STEPS := 1
 ## Traps get stronger with each row of the map, like monster HP.
 const TRAP_PER_ROW_PCT := 8
 ## When every plot is taken the enemy strengthens a hazard instead.

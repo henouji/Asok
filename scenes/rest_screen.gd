@@ -9,6 +9,7 @@ func _ready() -> void:
 	Sfx.play("rest")
 	var d := Diorama.new()
 	d.hero = run.hero
+	d.winter = run.world == "frozen"
 	d.fit_rect = Rect2(200, 130, 880, 400)
 	Daylight.view(self, Daylight.DUSK).add_child(d)
 	UI.button(self, "Continue", Rect2(BOX.end.x + 24, BOX.position.y + 29, 200, 66), func():

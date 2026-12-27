@@ -11,10 +11,11 @@ var mouse := Vector2(-100, -100)
 static var instant := false   # shots / smoke tests: no march
 
 func _ready() -> void:
-	vp = Daylight.view(self)
+	vp = Daylight.view(self, Winter.SKY if run.world == "frozen" else Daylight.SKY)
 	b3 = Map3D.new()
 	b3.instant = instant
 	b3.hero = run.hero
+	b3.winter = run.world == "frozen"
 	vp.add_child(b3)
 	refresh()
 
@@ -117,4 +118,4 @@ func _draw() -> void:
 		x += UI.text_w(s, 26) + 22
 	UI.help(self, mouse, ["Click a lit space in the next row; at a fork you choose the way. Monsters get more HP with every row. The picture beside a monster is a kind of space you can pick for beating it.",
 		"A monster on a gold slab is an Elite: %d%% HP and a trap already built, but beating it also gives you a tower." % Balance.ELITE_HP_PCT,
-		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the Warden." % Balance.REST_HEAL_PCT])
+		"A campfire is a Rest: it heals %d%% HP. The number before the crown is how many moves it takes to reach the boss, the %s." % [Balance.REST_HEAL_PCT, Enemies.BOSSES[run.world]]])

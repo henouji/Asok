@@ -3,7 +3,7 @@ extends SceneTree
 ## Plays fights through the real fight screen WITH the animated playback (time runs 4x), clicking
 ## the way a player would (dice, spaces, reward cards). Checks that every event plays without a
 ## script error, that input waits for playback, and that the screen matches the state after.
-## After "--": --part N plays only the N-th fight of the plan (0-5), to run them side by side.
+## After "--": --part N plays only the N-th fight of the plan (0-10), to run them side by side.
 var main
 var errors := 0
 var kinds := {}
@@ -36,6 +36,13 @@ func _check(s: Control, what: String) -> void:
 		if not b3.hz.has(id):
 			errors += 1
 			printerr("hazard %d not shown (%s)" % [id, what])
+	for id in b3.hz:
+		if not c.hazards.has(id):
+			errors += 1
+			printerr("hazard %d still shown (%s)" % [id, what])
+	if b3._sig != "" and b3.board_sig(c.run.board) != b3._sig:
+		errors += 1
+		printerr("the ring shown is out of date (%s)" % what)
 
 func _settled(s) -> void:
 	var guard := 0
@@ -46,13 +53,14 @@ func _settled(s) -> void:
 
 func _run() -> void:
 	var actions := 0
-	var plan := [[11, ""], [12, "Shover"], [13, "Warden"], [14, "Hexer"], [15, "Slime"], [16, "Brute"]]
+	var plan := [[11, ""], [12, "Shover"], [13, "Warden"], [14, "Hexer"], [15, "Slime"], [16, "Brute"],
+		[17, "Ice Spider"], [18, "Frost Wolf"], [19, "Snowman"], [20, "Mammoth"], [21, "Frost Dragon"]]
 	var args := OS.get_cmdline_user_args()
 	if "--part" in args:
 		plan = [plan[int(args[args.find("--part") + 1])]]
 	for p in plan:
 		var sd: int = p[0]
-		main.start_run(str(sd))
+		main.start_run(str(sd), "knight", "frozen" if sd > 16 else "rampart")
 		if p[1] != "":
 			main.run.hp = 200
 			main.run.max_hp = 200
@@ -69,7 +77,7 @@ func _run() -> void:
 					main.run.board.entries[6 + 6 * k]["type"] = {12: ["catapult", "storm", "roost"], 14: ["frost", "storm", "catapult"],
 						15: ["portal", "frost", "catapult"]}[sd][k]
 			main.run._start_fight(p[1])
-			if p[1] in ["Slime", "Brute"]:   # long enough for their own moves to play
+			if p[1] in ["Slime", "Brute"] or sd > 16:   # long enough for their own moves to play
 				main.run.combat.enemy_hp = 70
 				main.run.combat.enemy_max = 70
 			main.refresh()
