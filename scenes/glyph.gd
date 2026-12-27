@@ -18,7 +18,7 @@ const SET := "<path d='M3 11h8v10H3zM12 11h8v10h-8zM21 11h8v10h-8z' fill='#f2b72
 const ART := {
 	# numbers and effects
 	"heart": "<path d='M16 28C4 19 3 13 4 9c2-6 9-6 12-1 3-5 10-5 12 1 1 4 0 10-12 19z' fill='#e0523f'" + O + "/><path d='M9 9q-2 1-1 4' stroke='#fff' stroke-width='2' fill='none' stroke-linecap='round'/>",
-	"hit": "<path d='M16 2l3.500 7 7.500-3-3 7.500 6 3-6.500 3 3 7.500-7.500-2.500L16 30l-3-5.500L5.500 27l3-7.500L2 16.500l6.500-3L5 6l8 3z' fill='#e0523f'" + O + "/><circle cx='16' cy='16.500' r='4.500' fill='#ffd45e'/>",
+	"hit": "<path d='M9.500 22.500L4.500 27.500' stroke='#3a3550' stroke-width='8' stroke-linecap='round'/><path d='M9.500 22.500L4.500 27.500' stroke='#b5773c' stroke-width='3.500' stroke-linecap='round'/><path d='M29.500 2.500L28 11 15.500 23.500 8.500 16.500 21 4z' fill='#e4e9f2'" + O + "/><path d='M27 5L12.500 19.500' stroke='#9aa4b8' stroke-width='2.200' stroke-linecap='round'/><path d='M6.500 14.500l11 11' stroke='#3a3550' stroke-width='8' stroke-linecap='round'/><path d='M6.500 14.500l11 11' stroke='#e0523f' stroke-width='3.800' stroke-linecap='round'/>",   # a sword
 	"shield": "<path d='M5 5q11 2 22 0v11q-1 9-11 13Q6 25 5 16z' fill='#2f5fb8'" + O + "/><path d='M16 6v21M6 14h20' stroke='#ffd45e' stroke-width='3'/>",
 	"keg": KEG,
 	"nokeg": KEG + NO,
