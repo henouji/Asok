@@ -3,7 +3,6 @@ extends Control
 ## The spaces in the next row that you can reach are lit: click one to march there.
 var main
 var run: RunState
-var vpc: SubViewportContainer
 var vp: SubViewport
 var b3: Map3D
 var marching := false
@@ -12,18 +11,7 @@ var mouse := Vector2(-100, -100)
 static var instant := false   # shots / smoke tests: no march
 
 func _ready() -> void:
-	vpc = SubViewportContainer.new()
-	vpc.stretch = true
-	vpc.size = Vector2(1280, 720)
-	vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vpc.show_behind_parent = true   # the 3D view goes under this screen's HUD drawing
-	add_child(vpc)
-	vp = SubViewport.new()
-	vp.size = Vector2i(1280, 720)
-	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_2X
-	vp.handle_input_locally = false
-	vpc.add_child(vp)
+	vp = Daylight.view(self)
 	b3 = Map3D.new()
 	b3.instant = instant
 	vp.add_child(b3)

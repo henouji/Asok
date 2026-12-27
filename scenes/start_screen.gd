@@ -61,19 +61,10 @@ func _ready() -> void:
 # ---------------------------------------------------------------- the siege behind the menu
 
 func _make_scene() -> void:
-	var vpc := SubViewportContainer.new()
-	vpc.stretch = true
-	vpc.size = Vector2(1280, 720)
-	vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vpc.show_behind_parent = true   # the title is drawn over it
-	add_child(vpc)
-	vp = SubViewport.new()
-	vp.size = Vector2i(1280, 720)
-	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_2X
-	vpc.add_child(vp)
+	vp = Daylight.view(self)
 	b3 = Board3D.new()
 	b3.auto_turn = false
+	b3.show_here = false
 	b3.cam_overview = true
 	b3.fit_rect = SCENE_RECT
 	vp.add_child(b3)

@@ -7,7 +7,6 @@ extends Control
 var main
 var run: RunState
 var c: Combat
-var vpc: SubViewportContainer
 var vp: SubViewport
 var b3: Board3D
 var dyn: Array = []
@@ -74,18 +73,7 @@ const RCARD_Y := 470.0
 const SKIP := Rect2(1108, 534, 140, 66)   # right of the cards, after a win only
 
 func _ready() -> void:
-	vpc = SubViewportContainer.new()
-	vpc.stretch = true
-	vpc.size = Vector2(1280, 720)
-	vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vpc.show_behind_parent = true   # the 3D view goes under this screen's HUD drawing
-	add_child(vpc)
-	vp = SubViewport.new()
-	vp.size = Vector2i(1280, 720)
-	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_2X
-	vp.handle_input_locally = false
-	vpc.add_child(vp)
+	vp = Daylight.view(self)
 	b3 = Board3D.new()
 	b3.reduce_shake = Settings.reduce_shake
 	b3.instant = instant
@@ -1014,7 +1002,6 @@ func _draw() -> void:
 	_draw_status()
 	_draw_plate()
 	_draw_foe_plate(b3.enemy_colour())
-	_draw_roll_slot()
 	_draw_rolling(cam)
 	_draw_tip()
 	_draw_help()
@@ -1570,18 +1557,6 @@ func _draw_rolling(cam: IsoCam) -> void:
 		var p := from.lerp(to, t) + Vector2(0, -120.0 * sin(t * PI))
 		UI.keg(self, p, 1.0 - 0.5 * t, t * TAU * 1.5, "lit")
 
-func _draw_roll_slot() -> void:
-	if _picking() and chosen == "" and not playing:
-		return   # the reward cards take the bottom row
-	for b in dyn:
-		if b.position == ROLL.position:
-			return
-	# no button right now: a quiet empty slot keeps the bottom row in shape
-	Pnt.rrect(self, ROLL, 18, Color(0.23, 0.21, 0.31, 0.22))
-	Pnt.rrect(self, ROLL.grow(-3), 15, Color(1, 0.98, 0.93, 0.55))
-	var dc := ROLL.get_center()
-	Pnt.rrect(self, Rect2(dc - Vector2(16, 16), Vector2(32, 32)), 7, Color(0.31, 0.3, 0.4, 0.25))
-
 ## Turn, fights won and seed: a thin line at the top right, just under the plate.
 func _draw_status() -> void:
 	var s := _status()
@@ -1662,12 +1637,16 @@ func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float =
 	var fill := Color("#fff1c2") if lit else UI.PANEL
 	UI.panel(self, rc, Color(fill, alpha), 20)
 	var col := _reward_colour(r)
+	# the picture stands on a field of its family's colour
+	var line := rc.size.y * 0.47
+	Pnt.rrect(self, Rect2(rc.position + Vector2(3, 3), Vector2(rc.size.x - 6, line + 17)), 17, Color(fill.lerp(col, 0.42 if lit else 0.3), alpha))
+	Pnt.rect(self, Rect2(rc.position.x + 3, rc.position.y + line, rc.size.x - 6, 24), Color(fill, alpha))
 	var icon_at := Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.27)
 	_reward_icon(icon_at, r, k)
 	UI.text_c(self, _card_title(r), Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.58), maxi(int(26 * k), 8), UI.TEXT)
 	if k > 0.8:
 		UI.wrapped(self, _card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
-	Pnt.rect(self, Rect2(rc.position.x + 24, rc.position.y + rc.size.y * 0.47, rc.size.x - 48, 4), col)
+	Pnt.rect(self, Rect2(rc.position.x + 3, rc.position.y + line, rc.size.x - 6, 4), Color(col, alpha))
 
 func _draw_cards() -> void:
 	if _picking() and not playing:

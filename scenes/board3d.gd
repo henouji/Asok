@@ -86,6 +86,9 @@ var _shake := 0.0
 var _t := 0.0
 var _flag_boost := 0.0
 var _ground: Node3D
+var _glints: Array = []
+var here: MeshInstance3D    # the arrow over the player's figure
+var show_here := true
 var _face_target := Vector3.ZERO
 var _knight_face_enemy := true
 var reduce_shake := false
@@ -96,25 +99,7 @@ static var _bit_mats: Dictionary = {}
 static var _frame_mats: Dictionary = {}
 
 func _ready() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#a8dcf7")
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#d6e6ff")
-	e.ambient_light_energy = 0.62
-	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.environment = e
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("#fff0d4")
-	sun.light_energy = 1.05
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 40.0
-	sun.rotation_degrees = Vector3(-52, 18, 0)
-	add_child(sun)
+	Daylight.light(self, 40.0)
 	camera = Camera3D.new()
 	camera.current = true
 	add_child(camera)
@@ -132,6 +117,10 @@ func _ready() -> void:
 	_tag(knight_mesh, Vox.grid("knight"), Vector3(3, 0, 2))
 	knight.add_child(knight_mesh)
 	add_child(knight)
+	here = MeshInstance3D.new()
+	here.mesh = VoxelMesh.build("here", _arrow_grid(), Vector3(0.5, 0, 0.5))
+	here.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(here)
 	enemy = Node3D.new()
 	enemy_mesh = MeshInstance3D.new()
 	enemy.add_child(enemy_mesh)
@@ -264,7 +253,49 @@ func _build_ground() -> void:
 	var w: float = lay["w"] + 2
 	var d: float = lay["d"] + 2
 	_build_island(w, d)
-	_ground_quad(Vector3(1, 0, 1), Vector3(w - 1, 0, d - 1), Color("#e9dcb8"), "court")
+	_build_court(w, d)
+
+## The courtyard floor, flat: sand, darker along the foot of the walls, and a round paved yard in the middle, where the
+## monster stands.
+const COURT_CUBE := 0.25
+
+func _build_court(w: float, d: float) -> void:
+	var nx := roundi((w - 2.0) / COURT_CUBE)
+	var nz := roundi((d - 2.0) / COURT_CUBE)
+	var mid := Vector2(nx, nz) / 2.0
+	var yard := minf(mid.x, mid.y) * 0.62
+	var cells := {}
+	for x in nx:
+		for z in nz:
+			var at := Vector2(x + 0.5, z + 0.5) - mid
+			var far := at.length()
+			var wall := mini(mini(x, nx - 1 - x), mini(z, nz - 1 - z))
+			var n := _hash(x, z, 5)
+			var col := Color("#ecdcb0") if n > 0.3 else Color("#e6d4a4")
+			if n > 0.985:
+				col = Color("#b9ad92")   # a pebble trodden in
+			if far < yard + 0.4 * sin(5.0 * at.angle()):
+				var ring := int(far / 2.0)
+				var stone := int(floorf((at.angle() / TAU + 0.5) * (4 + 6 * ring) + 0.5 * (ring % 2)))
+				col = Color("#d3c6a6").lerp(Color("#c3b592"), _hash(ring, stone, 6))
+				if n > 0.93:
+					col = Color("#e6d4a4")   # sand blown over the stones
+			elif wall == 0:
+				col = Color("#c9b98f") if n > 0.4 else (Color("#b3a580") if n > 0.12 else Color("#86a85a"))
+			elif wall == 1 and n > 0.6:
+				col = Color("#dac99c")
+			cells[Vector3i(x, 0, z)] = col
+	var g := {"cells": cells, "glow": {}}
+	var origin := Vector3(0, 1, 0)
+	var m := MeshInstance3D.new()
+	m.mesh = VoxelMesh.build("court|%d|%d" % [nx, nz], g, origin)
+	_tag(m, g, origin)
+	m.set_meta("under", true)
+	m.scale = Vector3.ONE * (COURT_CUBE / Vox.UNIT)
+	m.position = Vector3(1, 0, 1)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.name = "court"
+	_ground.add_child(m)
 
 ## The keep stands on a rounded voxel island floating in the sky: big grass cubes on top with a
 ## wobbly edge, dirt and then stone below, tapering to a point. Trees and rocks stand on the grass
@@ -302,8 +333,6 @@ func _build_island(w: float, d: float) -> void:
 					col = Color("#8fcd63") if n > 0.35 else Color("#82c257")
 					if inner < 1.0:
 						col = Color("#79b852")
-					elif n > 0.97:
-						col = Color("#f4e27a")   # a flower
 				elif y == top - 1:
 					col = Color("#6fae4a") if inner < 1.2 else Color("#9a6b3f")
 				elif y >= top - 3:
@@ -354,6 +383,15 @@ func _build_island(w: float, d: float) -> void:
 		m.position = pos + Vector3(0, -0.04, 0)
 		m.rotation.y = round(rng.randf() * 4.0) * PI / 2.0
 		_ground.add_child(m)
+	var spots: Array = []
+	for i in 150:
+		var a := rng.randf() * TAU
+		var pos := ctr + Vector3(cos(a), 0, sin(a)) * (reach - 0.6) * sqrt(rng.randf())
+		var clear := absf(pos.x - ctr.x) > w / 2.0 + 0.6 or absf(pos.z - ctr.z) > d / 2.0 + 0.6
+		if clear and not _near_water(wet, pos, 0.3):
+			spots.append(pos)
+	_ground.add_child(meadow(spots, "%d|%d" % [int(w * 10), int(d * 10)]))
+	_build_glints(wet)
 	# clouds around and below the island
 	for i in 5:
 		var a := ph + TAU * i / 5.0 + rng.randf_range(-0.3, 0.3)
@@ -496,6 +534,44 @@ func _build_water(w: float, d: float, ctr: Vector3, isl: Dictionary, span: int, 
 	_ground.add_child(m)
 	return wet
 
+## Tufts of grass and small flowers at the given points of the lawn, as one mesh.
+const PETALS := ["#fff8ea", "#f7d54a", "#f08bb0", "#fff8ea", "#b48ae8"]
+
+static func meadow(spots: Array, key: String) -> MeshInstance3D:
+	var cells := {}
+	for i in spots.size():
+		var p := Vector3i((spots[i] / Vox.UNIT).round())
+		if i % 3 == 0:   # a flower, a pair of them now and then
+			for k in 1 + int(i % 9 == 0):
+				var q := p + Vector3i(2 * k, 0, k)
+				cells[q] = Color("#4f9a3a")
+				cells[q + Vector3i(0, 1, 0)] = Color(PETALS[(i / 3) % PETALS.size()])
+		else:
+			for o in [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 1)]:
+				cells[p + o] = Color("#5fa843") if o.y == 0 else Color("#78c054")
+	var g := {"cells": cells, "glow": {}}
+	var m := MeshInstance3D.new()
+	m.mesh = VoxelMesh.build("meadow|" + key, g, Vector3.ZERO)
+	m.set_meta("grid", g)
+	m.set_meta("origin", Vector3.ZERO)
+	m.position.y = -0.04
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+## Glints that come and go on the water, each at its own pace.
+func _build_glints(wet: Dictionary) -> void:
+	_glints.clear()
+	var at := wet.keys().filter(func(p): return [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].all(
+		func(o): return wet.has(p + o)) and _hash(p.x, p.y, 7) > 0.95)
+	for p in at:
+		var n := MeshInstance3D.new()
+		n.mesh = VoxelMesh.build("glint", {"cells": {Vector3i.ZERO: Color("#e6f8ff")}, "glow": {Vector3i.ZERO: true}}, Vector3(0.5, 0.5, 0.5))
+		n.position = Vector3(WATER_O.x + (p.x + 0.5) * WATER_CUBE, 0.0, WATER_O.y + (p.y + 0.5) * WATER_CUBE)
+		n.scale = Vector3.ZERO
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ground.add_child(n)
+		_glints.append(n)
+
 ## Is a wet cell within r of world point pos?
 static func _near_water(wet: Dictionary, pos: Vector3, r: float) -> bool:
 	var gx := int(floor((pos.x - WATER_O.x) / WATER_CUBE))
@@ -554,22 +630,6 @@ static func _cloud_grid(v: int) -> Dictionary:
 					if Vector3(p.x, p.y, p.z * 1.3).length() <= 2.8 - 0.2 * (v % 2):
 						cells[Vector3i(x, y, z)] = Color("#ffffff") if y >= 1 else Color("#e6f1f8")
 	return {"cells": cells, "glow": {}}
-
-func _ground_quad(a: Vector3, b: Vector3, col: Color, nm: String) -> void:
-	var m := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(b.x - a.x, b.z - a.z)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = 1.0
-	pm.material = mat
-	m.mesh = pm
-	m.position = Vector3((a.x + b.x) / 2.0, a.y, (a.z + b.z) / 2.0)
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.set_meta("quad", [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z)])
-	m.set_meta("col", col)
-	m.name = nm
-	_ground.add_child(m)
 
 # ---------------------------------------------------------------- points for the HUD
 
@@ -894,6 +954,18 @@ static func _frame_mat(col: Color, a: float) -> StandardMaterial3D:
 
 # ---------------------------------------------------------------- the knight
 
+## A small gold arrow that points down, with a dark rim behind it.
+static func _arrow_grid() -> Dictionary:
+	var cells := {}
+	var half := [0, 1, 2, 3, 1, 1]
+	for y in half.size():
+		for x in range(-half[y], half[y] + 1):
+			cells[Vector3i(x, y, 0)] = Color("#ffd23f") if y < 4 else Color("#f2a31c")
+	for p in cells.keys():
+		for o in [Vector3i(1, 0, -1), Vector3i(-1, 0, -1), Vector3i(0, 1, -1), Vector3i(0, -1, -1), Vector3i(0, 0, -1)]:
+			cells[p + o] = UI.EDGE
+	return {"cells": cells, "glow": cells.duplicate()}
+
 func place_knight(i: int) -> void:
 	knight_i = i
 	knight.position = BoardLayout.stand(lay, i)
@@ -1199,6 +1271,18 @@ func _process(dt: float) -> void:
 		var d2 := (enemy.position - knight.position) * Vector3(1, 0, 1)
 		if d2.length() > 0.01:
 			knight.rotation.y = lerp_angle(knight.rotation.y, atan2(d2.x, d2.z), minf(1.0, dt * 6.0))
+	# standing figures breathe
+	enemy.scale = Vector3(1, 1.0 + 0.022 * sin(_t * 2.6), 1) * _enemy_scale
+	if knight.scale.x == 1.0:   # not in the middle of a teleport
+		knight.scale.y = 1.0 + 0.02 * sin(_t * 3.1)
+	# the arrow bobs over the player's figure, facing the camera, while it stands
+	here.visible = show_here and enemy_alive and knight.visible and knight.rotation.x == 0.0 and lay.size() > 0 \
+		and knight.position.distance_to(BoardLayout.stand(lay, knight_i)) < 0.02
+	here.basis = cam.basis.scaled(Vector3.ONE * 0.6)
+	here.position = knight.position + Vector3(0, 13.0 * Vox.UNIT + 0.05 * sin(_t * 4.0), 0)
+	for k in _glints.size():
+		var glow := maxf(0.0, sin(_t * (0.9 + 0.13 * (k % 5)) + k * 1.7) - 0.55) / 0.45
+		_glints[k].scale = Vector3(1.5 * glow, 0.2, 1.5 * glow)
 	# clouds drift slowly
 	for cl in _ground.get_children():
 		if cl.has_meta("cloud"):
@@ -1364,7 +1448,7 @@ func idle() -> void:
 
 # ---------------------------------------------------------------- CPU preview
 
-## Paint this scene with VoxPaint (for shots). Ground quads, then every voxel mesh.
+## Paint this scene with VoxPaint (for shots). The ground, then every other voxel mesh.
 func paint(img: Image) -> void:
 	cam.copy_from(view_goal())
 	# cube sprites can't turn: snap the figures to quarter turns for the preview
@@ -1384,10 +1468,7 @@ func paint(img: Image) -> void:
 	var rest: Array = []
 	for it in items:
 		(under if it.get("under", false) else rest).append(it)
-	VoxPaint.paint(img, cam, under)   # the island and the clouds go under the flat ground quads
-	for g in _ground.get_children():
-		if g.has_meta("quad"):
-			VoxPaint.quad(img, cam, g.get_meta("quad"), g.get_meta("col"))
+	VoxPaint.paint(img, cam, under)   # the island, the courtyard and the clouds go under the rest
 	VoxPaint.paint(img, cam, rest)
 	knight.rotation.y = ky
 	enemy.rotation.y = ey
