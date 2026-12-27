@@ -89,7 +89,7 @@ func show_start() -> void:
 	var s = preload("res://scenes/start_screen.gd").new()
 	s.main = self
 	_swap(s, "start")
-	Music.play("map")
+	Music.play("menu")
 
 ## New run, from the menu or an end screen (`over`): the panel asks for what there is to choose or lose. Without
 ## either it starts right away.

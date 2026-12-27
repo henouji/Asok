@@ -14,7 +14,7 @@ func _run(sec: float) -> void:
 
 func test_every_track_has_its_file() -> bool:
 	var files := {}
-	for track in ["map", "fight", "boss"]:
+	for track in ["menu", "map", "fight", "boss"]:
 		for p in Music.files(track):
 			files[p.get_file()] = true
 			t.check(FileAccess.file_exists(p) and Music.stream(p).get_length() > 60.0, "%s is a long track" % p)
