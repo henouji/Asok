@@ -34,6 +34,7 @@ var map: MapBoard
 var tiles: Dictionary = {}   # node id -> Node3D (slab + what stands on it)
 var knight: Node3D
 var hero := "knight"   # whose model marches (see Heroes); set it before the map is added
+var winter := false   # the Frozen Keep: snow on the land
 var hover := -1
 var instant := false
 var _ground: Node3D
@@ -326,6 +327,10 @@ static func _flag_grid() -> Dictionary:
 ## A long rounded island under the path, with trees and rocks along its edges and clouds below.
 const ISLAND_CUBE := 0.5
 
+## The land as this world shows it.
+func _season(g: Dictionary) -> Dictionary:
+	return Winter.grid(g) if winter else g
+
 func _build_island() -> void:
 	var k := ISLAND_CUBE / Vox.UNIT
 	var last := map.rows.size() - 1
@@ -365,9 +370,9 @@ func _build_island() -> void:
 				else:
 					col = Color("#8d877c") if n > 0.5 else (Color("#7c766c") if n > 0.15 else Color("#6e695f"))
 				cells[Vector3i(x + span, y, z + span)] = col
-	var g := {"cells": cells, "glow": {}}
+	var g := _season({"cells": cells, "glow": {}})
 	var origin := Vector3(span + 0.5, top + 1, span + 0.5)
-	var isl := _mesh("mapisland|%d" % last, g, origin)
+	var isl := _mesh("mapisland|%d|%s" % [last, winter], g, origin)
 	isl.set_meta("under", true)
 	isl.scale = Vector3.ONE * k
 	isl.position = ctr + Vector3(0, -0.04, 0)
@@ -394,8 +399,8 @@ func _build_island() -> void:
 			continue
 		placed.append(pos)
 		var tree := placed.size() % 3 != 0
-		var mg := Board3D._tree_grid(placed.size() % 3) if tree else Board3D._rock_grid(placed.size())
-		var m := _mesh(("tree%d" if tree else "rock%d") % (placed.size() % 3), mg, Vector3(3.5, 0, 3.5))
+		var mg := _season(Board3D._tree_grid(placed.size() % 3) if tree else Board3D._rock_grid(placed.size()))
+		var m := _mesh("%s%d|%s" % ["tree" if tree else "rock", placed.size() % 3, winter], mg, Vector3(3.5, 0, 3.5))
 		m.scale = Vector3.ONE * (rng.randf_range(1.1, 1.4) if tree else 1.2)
 		m.position = pos + Vector3(0, -0.04, 0)
 		m.rotation.y = round(rng.randf() * 4.0) * PI / 2.0
@@ -406,7 +411,8 @@ func _build_island() -> void:
 		var v := (1.0 if i % 2 == 0 else -1.0) * rng.randf_range(0.0, wh - 0.5)
 		if pow(absf(u) / lh, 4.0) + pow(absf(v) / wh, 2.0) < 0.75 and not _on_path(ctr + right * u + toward * v):
 			spots.append(ctr + right * u + toward * v)
-	_ground.add_child(Board3D.meadow(spots, "map%d|%d" % [last, map.nodes.size()]))
+	if not winter:
+		_ground.add_child(Board3D.meadow(spots, "map%d|%d" % [last, map.nodes.size()]))
 	for i in 6:
 		var cg := Board3D._cloud_grid(i)
 		var cl := _mesh("cloud%d" % i, cg, Vector3(5, 0, 4))

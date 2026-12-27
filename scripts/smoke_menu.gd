@@ -116,19 +116,25 @@ func _run() -> void:
 	await _click("New run")
 	await _click("Start")
 	_check(main.kind == "map" and main.run.fights_won == 0 and main.run.combat == null, "a new run, once confirmed")
-	# the first win unlocks the witch, and the next run can be hers
+	# the first win unlocks the witch and the Frozen Keep, and the next run can have both
 	main.run.phase = "victory"
 	main.refresh()
 	await _wait(2.0)
-	_check(_overlays() == 1 and main.run.unlocked == ["witch"], "the first win says that the witch is unlocked")
+	_check(_overlays() == 1 and main.run.unlocked == ["witch", "frozen"], "the first win says what it unlocked")
+	await _click("Got it")
+	_check(_overlays() == 1, "one after the other")
 	await _click("Got it")
 	await _click("Play again")
 	var card: Array = main.find_children("*", "Button", true, false).filter(func(b): return b.get_meta("hero", "") == "witch")
 	_check(card.size() == 1, "she is on the New run panel")
 	if card.size() == 1:
 		card[0].pressed.emit()
+	var place: Array = main.find_children("*", "Button", true, false).filter(func(b): return b.get_meta("world", "") == "frozen")
+	_check(place.size() == 1, "and so is the Keep")
+	if place.size() == 1:
+		place[0].pressed.emit()
 	await _click("Start")
-	_check(main.kind == "map" and main.run.hero == "witch" and main.run.hp == Balance.WITCH_HP, "a run with the witch")
+	_check(main.kind == "map" and main.run.hero == "witch" and main.run.world == "frozen" and main.run.hp == Balance.WITCH_HP, "a run with the witch")
 	main.run._start_fight("Brute")
 	main.refresh()
 	await _wait(0.5)

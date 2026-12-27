@@ -7,7 +7,7 @@ extends SceneTree
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
-## --map random (see map_policy), --hero witch, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
+## --map random (see map_policy), --hero witch, --world frozen, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
 var likes := {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}
@@ -434,6 +434,7 @@ func _init() -> void:
 		var m := args[args.find("--reroll") + 1].split(",")
 		for k in 3:
 			reroll_min[k + 1] = float(m[k])
+	var world := args[args.find("--world") + 1] if "--world" in args else "rampart"
 	var hero := args[args.find("--hero") + 1] if "--hero" in args else "knight"
 	if "--keg-hold" in args:
 		keg_hold = float(args[args.find("--keg-hold") + 1])
@@ -486,7 +487,7 @@ func _init() -> void:
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(from, from + n):
 		map_rng.seed = seed_i
-		var r := RunState.new(seed_i, hero)
+		var r := RunState.new(seed_i, hero, world)
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
 			guard += 1

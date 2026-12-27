@@ -73,6 +73,42 @@ const MODELS := {
 			["........", ".GGGGGG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GccccG.", ".GGGGGG.", "........"],
 		],
 	},
+	"ice_rim": {
+		# An icy spot: a sheet of ice around the inlay, a few shards on it and snow on the parapet.
+		"palette": {"i": "#8fd8f7", "I": "#d3f3ff", "s": "#ffffff"},
+		"mix": {"i": ["I", 0.3]},
+		"layers": [
+			["........", "iiiiiiii", "i......i", "i......i", "i......i", "i......i", "iiiiiiii", "iiiiiiii"],
+			["........", "Ii....iI", "........", "i.......", ".......i", "........", "i......I", "I.i..I.i"],
+			["........", "I......I", "........", "........", "........", "........", "........", "I......I"],
+			["ss..ss..", "........", "........", "........", "........", "........", "........", "........"],
+		],
+	},
+	"ice_wall": {
+		# An icy spot: ice hanging down both faces of the wall below it (from y 1 up to the walkway).
+		"palette": {"i": "#8fd8f7", "I": "#d3f3ff"},
+		"mix": {"i": ["I", 0.3]},
+		"layers": [
+			[".i...i..", "........", "........", "........", "........", "........", "........", "..i...i."],
+			[".i.i.ii.", "........", "........", "........", "........", "........", "........", ".ii.i.i."],
+			["ii.iiii.", "........", "........", "........", "........", "........", "........", ".iiii.ii"],
+			["iiiiiiii", "........", "........", "........", "........", "........", "........", "iiiiiiii"],
+			["iiiiiiii", "i......i", "i......i", "i......i", "i......i", "i......i", "i......i", "iiiiiiii"],
+		],
+	},
+	"ice": {
+		# A cluster of ice, the Frozen Keep's picture.
+		"palette": {"i": "#8fd8f7", "I": "#d3f3ff", "b": "#5fb4e0"},
+		"mix": {"i": ["b", 0.2]},
+		"layers": [
+			[".iiii.", "iiiiii", "iiiiii", "iiiiii", "iiiiii", ".iiii."],
+			["......", ".iiii.", "iiiii.", ".iiiii", ".iii..", "......"],
+			{"n": 2, "rows": ["......", "..ii..", "i.iii.", "..iiI.", ".I....", "......"]},
+			{"n": 2, "rows": ["......", "..ii..", "..iI..", "....I.", "......", "......"]},
+			{"n": 2, "rows": ["......", "..i...", "..iI..", "......", "......", "......"]},
+			["......", "......", "..I...", "......", "......", "......"],
+		],
+	},
 	"set_trim": {
 		# A space of a set: cloth in the family's colour between the merlons, a gold rail on top.
 		# Goes over the parapet's upper layers (y 7).

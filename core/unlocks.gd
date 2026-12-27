@@ -7,11 +7,15 @@ extends RefCounted
 const LIST := {
 	"witch": {"name": "The Witch", "how": "Beat the Warden", "model": "witch",
 		"text": "Pick her when you start a new run."},
+	"frozen": {"name": "The Frozen Keep", "how": "Beat the Warden", "model": "ice",
+		"text": "Pick it when you start a new run."},
 }
 
 ## Scripts and tests start with nothing unlocked and save nothing, unless they set `path` and `on`.
-static var on := not SaveFile.in_script
-static var path := "user://script_unlocks_%d.cfg" % OS.get_process_id() if SaveFile.in_script else "user://unlocks.cfg"
+## (Worked out here, since SaveFile may not be set up yet when this class loads.)
+static var _script := "--script" in OS.get_cmdline_args() or "-s" in OS.get_cmdline_args()
+static var on := not _script
+static var path := "user://script_unlocks_%d.cfg" % OS.get_process_id() if _script else "user://unlocks.cfg"
 static var _have := {}   # id -> true
 
 static func has(id: String) -> bool:
@@ -34,6 +38,7 @@ static func record(run: RunState) -> Array:
 static func _earned(id: String, run: RunState) -> bool:
 	match id:
 		"witch": return run.phase == "victory"
+		"frozen": return run.phase == "victory" and run.world == "rampart"
 	return false
 
 static func load_saved() -> void:

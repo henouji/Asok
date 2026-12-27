@@ -70,6 +70,7 @@ var knight: Node3D
 var knight_mesh: MeshInstance3D
 var knight_i := 0
 var hero := "knight"         # whose model walks the wall (see Heroes); set it before the board is added
+var winter := false       # the Frozen Keep: snow on the land. Set it before the first sync
 var kegs := {}               # the witch's: entry id -> node
 var enemy: Node3D
 var enemy_mesh: MeshInstance3D
@@ -164,7 +165,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 	var sig := str(b.size())
 	for i in b.size():
 		var e: Dictionary = b.entries[i]
-		sig += "|%d%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i))]
+		sig += "|%d%s%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i)), b.is_icy(i)]
 	if sig == _sig:
 		return
 	var first := _sig == ""
@@ -250,6 +251,10 @@ func _cell_node(p: Dictionary, at: Vector3, q: int) -> MeshInstance3D:
 	n.rotation.y = BoardLayout.yaw(q)
 	ring.add_child(n)
 	return n
+
+## The land as this world shows it.
+func _season(g: Dictionary) -> Dictionary:
+	return Winter.grid(g) if winter else g
 
 func _build_ground() -> void:
 	for n in _ground.get_children():
@@ -344,10 +349,10 @@ func _build_island(w: float, d: float) -> void:
 				else:
 					col = Color("#8d877c") if n > 0.5 else (Color("#7c766c") if n > 0.15 else Color("#6e695f"))
 				cells[Vector3i(x + span, y, z + span)] = col
-	var g := {"cells": cells, "glow": {}}
+	var g := _season({"cells": cells, "glow": {}})
 	var origin := Vector3(span + 0.5, top + 1, span + 0.5)
 	var isl := MeshInstance3D.new()
-	isl.mesh = VoxelMesh.build("island|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	isl.mesh = VoxelMesh.build("island|%d|%d|%s" % [int(w * 10), int(d * 10), winter], g, origin)
 	_tag(isl, g, origin)
 	isl.set_meta("under", true)
 	isl.scale = Vector3.ONE * k
@@ -378,10 +383,10 @@ func _build_island(w: float, d: float) -> void:
 		placed.append(pos)
 		var tree := placed.size() % 3 != 0
 		var key := ("tree%d" if tree else "rock%d") % (placed.size() % 3)
-		var mg := _tree_grid(placed.size() % 3) if tree else _rock_grid(placed.size())
+		var mg := _season(_tree_grid(placed.size() % 3) if tree else _rock_grid(placed.size()))
 		var mo := Vector3(3.5, 0, 3.5)
 		var m := MeshInstance3D.new()
-		m.mesh = VoxelMesh.build(key, mg, mo)
+		m.mesh = VoxelMesh.build("%s|%s" % [key, winter], mg, mo)
 		_tag(m, mg, mo)
 		m.scale = Vector3.ONE * (rng.randf_range(1.2, 1.5) if tree else 1.3)
 		m.position = pos + Vector3(0, -0.04, 0)
@@ -394,7 +399,8 @@ func _build_island(w: float, d: float) -> void:
 		var clear := absf(pos.x - ctr.x) > w / 2.0 + 0.6 or absf(pos.z - ctr.z) > d / 2.0 + 0.6
 		if clear and not _near_water(wet, pos, 0.3):
 			spots.append(pos)
-	_ground.add_child(meadow(spots, "%d|%d" % [int(w * 10), int(d * 10)]))
+	if not winter:
+		_ground.add_child(meadow(spots, "%d|%d" % [int(w * 10), int(d * 10)]))
 	_build_glints(wet)
 	# clouds around and below the island
 	for i in 5:
@@ -525,10 +531,10 @@ func _build_water(w: float, d: float, ctr: Vector3, isl: Dictionary, span: int, 
 			var foam := n > (0.75 - 0.03 * k)
 			cells[Vector3i(gx, y, gz)] = Color("#eef9ff") if foam else (Color("#7fcdef") if n > 0.3 else Color("#68bfe9"))
 			wet[Vector2i(gx, gz)] = true
-	var g := {"cells": cells, "glow": {}}
+	var g := _season({"cells": cells, "glow": {}})
 	var origin := Vector3(0, 1, 0)
 	var m := MeshInstance3D.new()
-	m.mesh = VoxelMesh.build("water|%d|%d" % [int(w * 10), int(d * 10)], g, origin)
+	m.mesh = VoxelMesh.build("water|%d|%d|%s" % [int(w * 10), int(d * 10), winter], g, origin)
 	_tag(m, g, origin)
 	m.set_meta("under", true)
 	m.scale = Vector3.ONE * (cs / Vox.UNIT)
@@ -1056,7 +1062,7 @@ func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
 		knight_mesh.scale = Vector3.ONE
 		dust(end))
 
-## A shove: slide backwards, no hop.
+## A shove backwards, or a slide on ice: no hop.
 func slide_knight(i: int, dur: float, speed: float = 1.0) -> void:
 	var end := BoardLayout.stand(lay, i)
 	knight_i = i

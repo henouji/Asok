@@ -133,10 +133,14 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 			{"m": tw, "at": Vector3i(-3, 6, -3), "variant": variant},
 		]}
 	if e["type"] == "P":
-		return {"key": "plot|%d" % variant, "parts": [
+		var pp := [
 			{"m": "plot", "at": Vector3i.ZERO, "variant": variant},
 			{"m": "parapet_broken", "at": Vector3i(0, 6, 0), "variant": variant},
-		]}
+		]
+		if board.is_icy(i):
+			pp.append({"m": "ice_wall", "at": Vector3i(0, 1, 0)})
+			pp.append({"m": "ice_rim", "at": Vector3i(0, 5, 0)})
+		return {"key": "plot|%d|%s" % [variant, board.is_icy(i)], "parts": pp}
 	var up: bool = board.up_at(i)
 	var parts := [
 		{"m": "walkway", "at": Vector3i.ZERO, "variant": variant},
@@ -149,7 +153,10 @@ static func entry_parts(board: Board, i: int, variant: int) -> Dictionary:
 	var sets := board.sets_at(i)
 	if not sets.is_empty():
 		parts.append({"m": "set_trim", "at": Vector3i(0, 7, 0), "tint": space_colour(sets[0])})
-	return {"key": "space|%s|%s|%s|%s|%d" % [e["type"], up, primed, "".join(sets), variant], "parts": parts}
+	if board.is_icy(i):
+		parts.append({"m": "ice_wall", "at": Vector3i(0, 1, 0)})
+		parts.append({"m": "ice_rim", "at": Vector3i(0, 6, 0)})
+	return {"key": "space|%s|%s|%s|%s|%d|%s" % [e["type"], up, primed, "".join(sets), variant, board.is_icy(i)], "parts": parts}
 
 static func filler_parts(variant: int) -> Dictionary:
 	return {"key": "filler|%d" % variant, "parts": [

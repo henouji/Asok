@@ -270,7 +270,8 @@ func _trap_at(i: int) -> Variant:
 func _stagger_damage() -> int:
 	return Balance.STAGGER_DAMAGE + depth * Balance.STAGGER_PER_ROW
 
-## The path of a forward move, stopping at a Wall. {passed:[idx], landed:idx, wall:bool}
+## The path of a forward move, stopping at a Wall and sliding off ice: an icy spot counts as passed, and the
+## landing is the next space that has none. {passed:[idx], landed:idx, wall:bool, slid:spaces slid}
 func path_of(from: int, steps: int) -> Dictionary:
 	var b := run.board
 	var n := b.size()
@@ -279,9 +280,18 @@ func path_of(from: int, steps: int) -> Dictionary:
 		var i := (from + k) % n
 		var h = _trap_at(i)
 		if h != null and h["kind"] == "wall":
-			return {"passed": passed, "landed": i, "wall": true}
+			return {"passed": passed, "landed": i, "wall": true, "slid": 0}
 		passed.append(i)
-	return {"passed": passed, "landed": (from + steps) % n, "wall": false}
+	var to := (from + steps) % n
+	var slid := 0
+	while b.is_icy(to):
+		var h = _trap_at(to)
+		if h != null and h["kind"] == "wall":   # it stops a slide too
+			break
+		passed.append(to)
+		to = (to + 1) % n
+		slid += 1
+	return {"passed": passed, "landed": to, "wall": false, "slid": slid}
 
 ## HP the player would lose on this move (through Block): {pass, land, total, blocked, landed, wall}.
 ## Does not change anything. Event cards are not predicted.
@@ -470,17 +480,28 @@ func _move(steps: int, allow_event: bool) -> bool:
 	var b := run.board
 	var p := path_of(b.player_index(), steps)
 	moved = p["passed"].size() + 1
-	for i in p["passed"]:
-		_ev({"t": "step", "to": i, "id": b.id_at(i)})
+	for k in p["passed"].size():
+		var i: int = p["passed"][k]
+		_ev(_step_to(k, p))
 		_pass(i)
 		if _check_over():
 			return false
 	b.player_id = b.id_at(p["landed"])
-	_ev({"t": "step", "to": p["landed"], "id": b.player_id})
+	_ev(_step_to(p["passed"].size(), p))
+	if p["slid"] > 0:
+		_say("You slide on the ice.")
 	if p["wall"]:
 		_say("A Wall stops you.")
 		_ev({"t": "wall_stop", "at": p["landed"], "id": b.player_id})
 	return _land(p["landed"], allow_event)
+
+## The event for space k of the path p ("slide" when the ice carries you there).
+func _step_to(k: int, p: Dictionary) -> Dictionary:
+	var i: int = p["passed"][k] if k < p["passed"].size() else p["landed"]
+	var e := {"t": "step", "to": i, "id": run.board.id_at(i)}
+	if k > p["passed"].size() - p["slid"]:
+		e["slide"] = true
+	return e
 
 ## Move backwards to index `to` (a shove or Go Back): one step event per space, nothing triggers.
 func _back_to(to: int) -> void:
@@ -854,7 +875,7 @@ func _resolve_card(card: String) -> void:
 			var pi := b.player_index()
 			for k in range(1, b.size() + 1):
 				var e: Dictionary = b.entry(pi + k)
-				if not e["corner"] and e["type"] == "A":
+				if not e["corner"] and e["type"] == "A" and not b.is_icy(pi + k):
 					_move(k, false)
 					break
 		"double_step":
@@ -877,7 +898,7 @@ func _resolve_card(card: String) -> void:
 		"teleport":
 			var cand: Array = []
 			for i in b.size():
-				if not b.entries[i]["corner"] and b.entries[i]["id"] != b.player_id:
+				if not b.entries[i]["corner"] and b.entries[i]["id"] != b.player_id and not b.is_icy(i):
 					cand.append(i)
 			if not cand.is_empty():
 				var ti: int = cand[run.rng.randi_range(0, cand.size() - 1)]
@@ -1064,7 +1085,7 @@ func _do_lock() -> String:
 func event_spots() -> Array:
 	var out: Array = []
 	for e in run.board.entries:
-		if e["corner"] or e["id"] == run.board.player_id or hazards.has(e["id"]):
+		if e["corner"] or e["id"] == run.board.player_id or hazards.has(e["id"]) or run.board.ice.has(e["id"]):
 			continue
 		out.append(e["id"])
 	return out

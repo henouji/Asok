@@ -29,6 +29,7 @@ const FAMILIES := ["A", "D", "C"]
 var entries: Array = []
 var player_id: int = 0
 var _next_id: int = 0
+var ice: Dictionary = {}   # ids of the icy spots (id -> true). They belong to the place: what stands there can change
 var jam: Dictionary = {}   # Amplifier id -> enemy turns left jammed (set by Combat)
 
 func _init(sides: Array = Balance.START_SIDES) -> void:
@@ -97,7 +98,24 @@ func forward(from: int, steps: int) -> Dictionary:
 
 ## Move backwards, never triggers anything, stops at Start (index 0). Returns new index.
 func back_target(from: int, steps: int) -> int:
-	return maxi(from - steps, 0)
+	var to := maxi(from - steps, 0)
+	while is_icy(to):   # a corner is never icy, so this ends at Start at the latest
+		to -= 1
+	return to
+
+# ---- ice: nobody can stop on it ----
+
+func is_icy(i: int) -> bool:
+	return ice.has(id_at(i))
+
+## Makes n ordinary entries of every side icy, plots and spaces alike.
+func freeze_sides(n: int, rng: RandomNumberGenerator) -> void:
+	for c in entries.size():
+		if not entries[c]["corner"]:
+			continue
+		var side := side_indices(c + 1)
+		for k in mini(n, side.size()):
+			ice[id_at(side.pop_at(rng.randi_range(0, side.size() - 1)))] = true
 
 func corner_data(i: int) -> Dictionary:
 	return CORNERS[entry(i)["type"]]
@@ -274,6 +292,7 @@ func remove(id: int, protected_id: int = -1) -> bool:
 	if not can_remove(id, protected_id):
 		return false
 	entries.remove_at(index_of(id))
+	ice.erase(id)
 	return true
 
 func can_upgrade(id: int) -> bool:

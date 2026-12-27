@@ -76,11 +76,12 @@ const RCARD_Y := 470.0
 const SKIP := Rect2(1108, 534, 140, 66)   # right of the cards, after a win only
 
 func _ready() -> void:
-	vp = Daylight.view(self)
+	vp = Daylight.view(self, Winter.SKY if run.world == "frozen" else Daylight.SKY)
 	b3 = Board3D.new()
 	b3.reduce_shake = Settings.reduce_shake
 	b3.instant = instant
 	b3.hero = run.hero
+	b3.winter = run.world == "frozen"
 	vp.add_child(b3)
 	c = run.combat
 	if c != null:
@@ -664,7 +665,7 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.4)
 		"step":
 			var i := _idx(e)
-			if e.get("back", false):
+			if e.get("back", false) or e.get("slide", false):
 				Sfx.play("slide")
 				b3.slide_knight(i, 0.16, s)
 				await _wait(0.17)
@@ -1308,6 +1309,9 @@ func _space_name(i: int) -> String:
 	return nm + ("  ·  set: " + bonus if bonus != "" else "")
 
 func _plain_name(i: int) -> String:
+	return ("Icy: you slide on to the next space  ·  " if run.board.is_icy(i) else "") + _what_name(i)
+
+func _what_name(i: int) -> String:
 	var e: Dictionary = run.board.entries[i]
 	var up := run.board.up_at(i)
 	var plus := "+" if up else ""

@@ -11,10 +11,11 @@ var mouse := Vector2(-100, -100)
 static var instant := false   # shots / smoke tests: no march
 
 func _ready() -> void:
-	vp = Daylight.view(self)
+	vp = Daylight.view(self, Winter.SKY if run.world == "frozen" else Daylight.SKY)
 	b3 = Map3D.new()
 	b3.instant = instant
 	b3.hero = run.hero
+	b3.winter = run.world == "frozen"
 	vp.add_child(b3)
 	refresh()
 

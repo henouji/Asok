@@ -274,6 +274,20 @@ after K clears).
   the links you can take and turn gold along the way you walked. Spaces you passed turn to grey stone,
   and cleared ones get a little gold flag. The knight hops along the route to the space you click.
 
+## Worlds
+
+- **The Rampart** is the first world. Beating the Warden there unlocks the **Frozen Keep** (chosen by the user 2026-12-27). It is
+  **its own run**: you pick the world at New run and start with a fresh ring.
+- **Ice** (the user's choice: "fixed spots on the wall"). One icy spot on each side,* the same places for the whole run.
+  Nobody can stop on ice: you slide on to the next space, so two different rolls reach the space after it.
+  - The icy spot counts as passed: its pass effect works, and a trap there does its pass damage.*
+  - Slides go on over more ice, and onto a corner, which you then land on. A Wall on the ice stops you.*
+  - A shove slides back over ice in the same way.* The event space, Teleport and Express never leave you on it.*
+  - The ice belongs to the place. A Swap changes what stands there, not the ice; Demolish takes both away.*
+- The land is under snow. Its own monsters and boss are still to come; until then it uses the Rampart's.
+
+(Rules marked * the user has not weighed in on yet.)
+
 ## Enemies
 
 Each enemy repeats its moves in order, and you always see the next one. Their special angle: **they mess

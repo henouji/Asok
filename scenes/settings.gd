@@ -11,6 +11,8 @@ static var tutorial := not SaveFile.in_script
 
 ## The character of the last run, picked again on the next New run.
 static var hero := "knight"
+## The world of the last run, the same way.
+static var world := "rampart"
 
 const PATH := "user://settings.cfg"
 
@@ -30,6 +32,7 @@ static func load_saved() -> void:
 		tutorial = is_newcomer(cf, found, SaveFile.exists())
 	if found:
 		hero = str(cf.get_value("game", "hero", "knight"))
+		world = str(cf.get_value("game", "world", "rampart"))
 		brightness = clampf(float(cf.get_value("display", "brightness", 1.0)), 0.5, 1.0)
 		reduce_shake = bool(cf.get_value("display", "reduce_shake", false))
 		sound_volume = clampf(float(cf.get_value("audio", "volume", 0.8)), 0.0, 1.0)
@@ -48,6 +51,7 @@ static func save() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("game", "tutorial", tutorial)
 	cf.set_value("game", "hero", hero)
+	cf.set_value("game", "world", world)
 	cf.set_value("display", "brightness", brightness)
 	cf.set_value("display", "reduce_shake", reduce_shake)
 	cf.set_value("audio", "volume", sound_volume)
