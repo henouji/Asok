@@ -30,6 +30,11 @@ func _run() -> void:
 	var finished := 0
 	for sd in [1, 2, 3, 4, 5, 6]:
 		main.start_run(str(sd), "witch" if sd % 2 == 0 else "knight")
+		main.run.unlocks_at_start = Milestones.ids()
+		if sd <= 2:   # the milestone towers from the first fight on
+			var mb: Board = main.run.board
+			for k in 3:
+				mb.build_tower(mb.id_at(6 + 6 * k), [["catapult", "storm", "frost"], ["storm", "portal", "catapult"]][sd - 1][k])
 		if sd > 2:   # the new towers from the first fight on
 			var tb: Board = main.run.board
 			tb.build_tower(tb.id_at(6), "battery" if sd % 2 == 0 else "banner")

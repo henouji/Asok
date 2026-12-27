@@ -7,6 +7,7 @@ extends SceneTree
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
+## --unlocks all or tower_frost,tower_storm (milestone towers that are on offer, see Milestones),
 ## --map random (see map_policy), --hero witch, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
@@ -120,10 +121,15 @@ func _score(c: Combat, o: Dictionary) -> float:
 				s += bd
 				if bd >= c.enemy_hp: s += 100.0
 			"banner": s += 0.0 if c.banner_ready else 8.0
-			"wizard", "cauldron", "roost":
+			"frost":   # worth what the lost move would have done
+				s += FROST_WORTH * (Balance.FROST_TURNS - c.frozen)
+			"portal":
+				s += _corner_worth(c, b.exit_of(li), hp_frac, ch)
+			"wizard", "cauldron", "roost", "catapult", "storm":
 				var td := _tower_damage(c, e, ch, true)
 				s += td if td > 0 else -1.0
-				if td >= c.enemy_hp and e["type"] != "cauldron": s += 100.0
+				if td >= c.enemy_hp and not e["type"] in ["cauldron", "catapult"]: s += 100.0
+				if e["type"] == "catapult": s += TRAP_WORTH * c.catapult_traps(li, true).size()
 	else:
 		var sets := b.sets_at(li)
 		var extra: int = Balance.SET_ATTACK_DAMAGE if "A" in sets else 0
@@ -177,7 +183,7 @@ func _score(c: Combat, o: Dictionary) -> float:
 			var pd := _battery_damage(c, i, false)
 			s += pd
 			if pd >= c.enemy_hp: s += 100.0
-		elif b.entry(i)["type"] in ["wizard", "cauldron"]:
+		elif b.entry(i)["type"] in ["wizard", "cauldron", "catapult", "storm", "frost"]:
 			var pd := _tower_damage(c, b.entry(i), ch, false)
 			s += pd
 			if pd >= c.enemy_hp: s += 100.0
@@ -213,8 +219,29 @@ func _tower_damage(c: Combat, e: Dictionary, ch: int, landed: bool) -> int:
 	match e["type"]:
 		"wizard": return Combat.wizard_damage(ch, landed)
 		"cauldron": return Balance.BURN_DAMAGE * (Balance.BURN_TURNS - c.burn) if landed else Balance.CAULDRON_PASS_DAMAGE
+		"catapult": return Balance.CATAPULT_DAMAGE * c.catapult_traps(c.run.board.index_of(e["id"]), landed).size()
+		"frost": return 0 if landed else Balance.FROST_PASS_DAMAGE
+		"storm": return Combat.storm_damage(c.hazards.size(), landed)
 		"roost": return Balance.ROOST_LAND_DAMAGE if landed and not c.roosts_used.has(e["id"]) else 0
 	return 0
+
+## What a move the monster loses is worth, and a trap gone from the ring.
+const FROST_WORTH := 5.0
+const TRAP_WORTH := 2.0
+
+## What landing on corner i is worth, for a Portal that leads there. Roughly as in _score.
+func _corner_worth(c: Combat, i: int, hp_frac: float, ch: int) -> float:
+	var e: Dictionary = c.run.board.entry(i)
+	match e["type"]:
+		"start": return 16.0 if hp_frac < 0.6 else 11.0   # a level as well
+		"shrine": return 10.0 if hp_frac < 0.7 else 2.0
+		"forge": return 6.0
+		"battery": return _battery_damage(c, i, true)
+		"banner": return 0.0 if c.banner_ready else 8.0
+		"frost": return FROST_WORTH * Balance.FROST_TURNS
+		"catapult": return _tower_damage(c, e, ch, true) + TRAP_WORTH * c.catapult_traps(i, true).size()
+		"wizard", "cauldron", "roost", "storm": return _tower_damage(c, e, ch, true)
+	return 0.0
 
 func _battery_damage(c: Combat, i: int, landed: bool) -> int:
 	return c.battery_shots(i, landed) * (Balance.BATTERY_LAND_DAMAGE if landed else Balance.BATTERY_PASS_DAMAGE)
@@ -222,10 +249,14 @@ func _battery_damage(c: Combat, i: int, landed: bool) -> int:
 ## How much a tower on a corner is worth to this bot, on the scale of _space_value. A Battery is also
 ## worth BATTERY_GUN for each gun it fires, and a Banner the sets it makes.
 const TOWER_WORTH := {"empty": 0.0, "shrine": 10.0, "forge": 6.0, "battery": 5.0, "banner": 2.0,
-	"wizard": 6.0, "cauldron": 6.0, "roost": 6.0}
+	"wizard": 6.0, "cauldron": 6.0, "roost": 6.0,
+	"catapult": 6.0, "frost": 6.0, "storm": 6.0, "portal": 0.0}
 const BATTERY_GUN := 1.5
 
 func _tower_value(b: Board, i: int, piece: String) -> float:
+	if piece == "portal":   # as good as the corner across the ring
+		var across: String = b.entry(b.opposite_corner(i))["type"]
+		return 9.0 if across == "start" else 0.0 if across == "portal" else 1.0 + 0.7 * worth[across]
 	var v: float = worth[piece]
 	if piece == "battery":
 		v += BATTERY_GUN * (b.battery_guns(i, false).size() + b.battery_guns(i, true).size()) / 2.0
@@ -449,6 +480,12 @@ func _init() -> void:
 			worth[kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
 	var only: Array = Array(args[args.find("--towers") + 1].split(",")).map(func(p): return "corner_" + p) \
 		if "--towers" in args else []
+	var unlocks: Array = []
+	if "--unlocks" in args:
+		unlocks = Array(args[args.find("--unlocks") + 1].split(","))
+		if unlocks == ["all"]:
+			unlocks = Milestones.ids()
+	var met := {}           # milestone -> runs that met it
 	var tower_wins := {}    # tower -> [runs that ended with one, how many of those won]
 	var offered := {}       # level-up cards offered and taken
 	var leveled := {}
@@ -487,6 +524,7 @@ func _init() -> void:
 	for seed_i in range(from, from + n):
 		map_rng.seed = seed_i
 		var r := RunState.new(seed_i, hero)
+		r.unlocks_at_start = unlocks
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
 			guard += 1
@@ -576,6 +614,7 @@ func _init() -> void:
 						c._check_over()
 		for id in r.map.path:
 			if r.map.nodes[id]["type"] == "rest": map_rests += 1
+		for id in r.milestones: met[id] = met.get(id, 0) + 1
 		if r.map.path[-1] == r.map.boss_id(): reached_boss += 1
 		if r.phase == "victory":
 			wins += 1
@@ -629,6 +668,7 @@ func _init() -> void:
 	for piece in tower_wins:
 		tws += "  %s %.1f%% of %d" % [piece, 100.0 * tower_wins[piece][1] / tower_wins[piece][0], tower_wins[piece][0]]
 	print("wins of the runs that ended with a tower:" + tws)
+	print("runs that met a milestone not unlocked yet: ", met)
 	print("timeouts (turn cap): %d" % timeouts)
 	print("rerolls per fight: %.2f; turns that started with no token: %.0f%%" % [rerolls / f, 100.0 * no_token / maxi(turns_total, 1)])
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])

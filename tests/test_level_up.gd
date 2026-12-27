@@ -22,7 +22,7 @@ func test_one_card_per_kind() -> bool:
 	var rng := _rng(9)
 	var seen := {}
 	for i in 100:
-		var o := LevelUp.offer(b, rng, b.player_id)
+		var o := LevelUp.offer(b, rng, b.player_id, Milestones.ids())
 		t.check(o.size() == 3 and (o[0] == "upgrade" or LevelUp.RECRUITS.has(o[0])) and o[1] in LevelUp.REARRANGE and LevelUp.TOWERS.has(o[2]),
 			"one per kind: %s" % str(o))
 		for r in o:

@@ -10,6 +10,7 @@ var saved: RunState = null   # the run Continue goes on with, or null
 
 const COL_X := 72.0
 const COL_W := 300.0
+const ROW := 68.0
 const SCENE_RECT := Rect2(440, 60, 820, 600)   # where the ring goes
 const SEED_AT := Vector2(1062, 660)
 const FOES := ["Warden", "Slime", "Shover", "Hexer", "Brute"]
@@ -40,11 +41,13 @@ func _ready() -> void:
 		first = UI.button(self, "New run", Rect2(COL_X, y, COL_W, 68), _new_run)
 		first.add_theme_font_size_override("font_size", 28)
 		y += 12
-	y += 72
+	y += ROW
+	ToyTheme.plain(UI.button(self, "Unlocks", Rect2(COL_X, y, COL_W, 58), func(): add_child(UnlocksPanel.new())))
+	y += ROW
 	ToyTheme.plain(UI.button(self, "How to play", Rect2(COL_X, y, COL_W, 58), _how_to_play))
-	y += 72
+	y += ROW
 	ToyTheme.plain(UI.button(self, "Options", Rect2(COL_X, y, COL_W, 58), main.open_options.bind(self)))
-	y += 72
+	y += ROW
 	if not OS.has_feature("web"):   # a browser tab has no way out of its own
 		ToyTheme.plain(UI.button(self, "Quit", Rect2(COL_X, y, COL_W, 58), func(): get_tree().quit()))
 	field = LineEdit.new()

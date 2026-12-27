@@ -124,7 +124,7 @@ func _settle() -> void:
 func _snap_shown() -> void:
 	shown = {"hp": run.hp, "max_hp": run.max_hp, "block": run.block, "charge": run.charge, "tokens": run.tokens,
 		"enemy_hp": maxi(c.enemy_hp, 0), "banked": c.banked, "level": run.level, "banner": c.banner_ready,
-		"burn": c.burn}
+		"burn": c.burn, "frozen": c.frozen}
 	bar_trail["you"] = float(run.hp) / run.max_hp
 	bar_trail["enemy"] = float(maxi(c.enemy_hp, 0)) / c.enemy_max
 	if instant:
@@ -226,13 +226,17 @@ func _card_title(r: String) -> String:
 		"corner_wizard": return "Wizard Tower"
 		"corner_cauldron": return "Oil Cauldron"
 		"corner_roost": return "Dragon Roost"
+		"corner_catapult": return "Catapult"
+		"corner_frost": return "Frost Tower"
+		"corner_storm": return "Storm Spire"
+		"corner_portal": return "Portal"
 	return LevelUp.label(r)
 
 ## Win cards are space types ("A", "D+"); level-up rewards have longer names.
 static func _is_win_card(r: String) -> bool:
 	return WinPick.type_of(r) in Board.FILLABLE
 
-func _win_card_text(r: String) -> String:
+static func _win_card_text(r: String) -> String:
 	var up := WinPick.is_up(r)
 	match WinPick.type_of(r):
 		"A":
@@ -251,7 +255,7 @@ func _win_card_text(r: String) -> String:
 		"L": return "Land: %d damage per space moved." % Balance.BALLISTA_PER_SPACE
 	return ""
 
-func _card_text(r: String) -> String:
+static func card_text(r: String) -> String:
 	if _is_win_card(r):
 		return _win_card_text(r)
 	match r:
@@ -273,6 +277,10 @@ func _card_text(r: String) -> String:
 		"corner_cauldron": return "Pass: %d damage. Land: fire, %d a turn for %d turns." % [
 			Balance.CAULDRON_PASS_DAMAGE, Balance.BURN_DAMAGE, Balance.BURN_TURNS]
 		"corner_roost": return "Land: %d damage, once per fight." % Balance.ROOST_LAND_DAMAGE
+		"corner_catapult": return "Pass: hurls back 1 trap for %d. Land: all beside it." % Balance.CATAPULT_DAMAGE
+		"corner_frost": return "Pass: %d damage. Land: the monster loses %d turns." % [Balance.FROST_PASS_DAMAGE, Balance.FROST_TURNS]
+		"corner_storm": return "Per trap on the ring. Pass: %d damage. Land: %d." % [Balance.STORM_PASS_DAMAGE, Balance.STORM_LAND_DAMAGE]
+		"corner_portal": return "Land: jump to the corner across the ring and use it."
 	return ""
 
 func _on_roll() -> void:
@@ -597,9 +605,12 @@ func _apply(e: Dictionary) -> void:
 			shown["banner"] = e["on"]
 		"burn":
 			shown["burn"] = e["n"]
+		"freeze", "frozen":
+			shown["frozen"] = e["n"]
 		"clear":
 			shown["banner"] = false
 			shown["burn"] = 0
+			shown["frozen"] = 0
 		"card":
 			cards_shown.append(e["card"])
 			if not instant:
@@ -687,7 +698,7 @@ func _play_one(e: Dictionary) -> void:
 				_cannon_at = _idx(e)
 			elif e["src"] == "ballista" or e["src"] == "attack" and e.get("again", false):
 				_cannon_at = _idx(e)
-			var big: bool = e["src"] in ["attack", "cannon", "ballista", "dragon", "keg"] or e["src"] == "wizard" and e.get("land", false)
+			var big: bool = e["src"] in ["attack", "cannon", "ballista", "dragon", "keg"] or e["src"] in ["wizard", "storm"] and e.get("land", false)
 			var used: int = e.get("charge_used", 0) if big else 0
 			var kept: int = mini(used, Balance.PRIMED_KEEP) if e.get("primed", false) else 0
 			if e["src"] in ["attack", "attack_up", "battery", "ballista"] and _cannon_at >= 0:
@@ -706,7 +717,9 @@ func _play_one(e: Dictionary) -> void:
 					b3.shake(2.0 + 1.5 * used)
 					await _wait(fly * speed / s)
 			elif TOWER_COL.has(TOWER_SRC.get(e["src"], "")):   # a spell, a splash of oil or a breath of fire
-				Sfx.play({"wizard": "magic", "cauldron": "oil", "dragon": "dragon"}[e["src"]])
+				Sfx.play({"wizard": "magic", "cauldron": "oil", "dragon": "dragon", "catapult": "ballista", "frost": "freeze", "storm": "thunder"}[e["src"]])
+				for id in e.get("traps", []):   # the traps feed the Storm Spire
+					b3.burst(b3.space_top(run.board.index_of(id)) + Vector3(0, 0.3, 0), [TOWER_COL["storm"], Color.WHITE], 5, 1.4)
 				await _wait(b3.throw_from(b3.space_top(_idx(e)) + Vector3(0, 1.3, 0), TOWER_COL[TOWER_SRC[e["src"]]], big, speed))
 			elif e["src"] == "keg":
 				await _wait(b3.throw_from(b3.space_top(_idx(e)) + Vector3(0, 0.4, 0), KEG_COL, true, speed))
@@ -762,6 +775,29 @@ func _play_one(e: Dictionary) -> void:
 			b3.burst(b3.enemy_mid(), FIRE, 16, 1.6)
 			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), "{fire}%d" % e["n"], UI.HURT_INK, 34)
 			await _wait(0.3)
+		"freeze":
+			Sfx.play("freeze")
+			await _wait(b3.throw_from(b3.space_top(_idx(e)) + Vector3(0, 1.3, 0), TOWER_COL["frost"], true, speed))
+			b3.set_frozen(true)
+			b3.burst(b3.enemy_mid(), [TOWER_COL["frost"], Color.WHITE], 16, 1.6)
+			_float_at(b3.enemy_head() + Vector3(0, 0.1, 0), "{ice}%d" % e["n"], UI.BLOCK_INK, 34)
+			await _wait(0.3)
+		"frozen":
+			Sfx.play("freeze")
+			b3.flinch_enemy(false, s)
+			_float_at(b3.enemy_head(), "{ice}{no}", UI.BLOCK_INK, 32)
+			await _wait(0.4)
+			b3.set_frozen(e["n"] > 0)
+		"throw":
+			Sfx.play("trap_break")
+			b3.remove_hazard(e["id"], true)
+			await _wait(0.12)
+		"milestone":
+			var m: Dictionary = Unlocks.LIST[e["id"]]
+			Sfx.play("level_up")
+			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [UI.GOLD, Color.WHITE], 16, 1.8)
+			_float_at(b3.knight_head() + Vector3(0, 0.35, 0), "{tower}%s unlocked!" % m["name"], UI.GOLD_INK, 32)
+			await _wait(1.0)
 		"heal":
 			Sfx.play("heal")
 			_float_at(b3.knight_head(), "+%d{heart}" % e["n"], UI.GOOD_INK, 26)
@@ -926,8 +962,10 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.2)
 
 const TOWER_COL := {"battery": Color("#6b7284"), "banner": Color("#b5369c"), "wizard": Color("#7a5cf0"),
-	"cauldron": Color("#ff9a2e"), "roost": Color("#d8432f")}
-const TOWER_SRC := {"wizard": "wizard", "cauldron": "cauldron", "dragon": "roost"}   # damage source -> its tower
+	"cauldron": Color("#ff9a2e"), "roost": Color("#d8432f"),
+	"catapult": Color("#8a5a33"), "frost": Color("#6fd0f5"), "storm": Color("#ffe45e"), "portal": Color("#b14cf0")}
+const TOWER_SRC := {"wizard": "wizard", "cauldron": "cauldron", "dragon": "roost", "catapult": "catapult",
+	"frost": "frost", "storm": "storm"}   # damage source -> its tower
 const FIRE := [Color("#ff8a2a"), Color("#ffd45e"), Color("#e0523f")]
 
 func _play_pass(e: Dictionary) -> void:
@@ -950,7 +988,7 @@ func _play_pass(e: Dictionary) -> void:
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [Color("#8ff0d0"), Color.WHITE], 8, 1.2)
 		"forge":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [Color("#ff8a2a"), Color("#ffd45e")], 8, 1.2)
-		"battery", "banner", "wizard", "cauldron":
+		"battery", "banner", "wizard", "cauldron", "catapult", "frost", "storm":
 			b3.burst(b3.knight.position + Vector3(0, 0.5, 0), [TOWER_COL[e["what"]], Color.WHITE], 8, 1.2)
 
 func _play_land(e: Dictionary) -> void:
@@ -960,13 +998,12 @@ func _play_land(e: Dictionary) -> void:
 			b3.lunge_knight(speed)
 			_cannon_at = _idx(e)
 			await _wait(0.12)
-		"D", "C", "R", "X", "K", "H", "L", "start", "shrine", "forge", "battery", "banner", "wizard", "cauldron", "roost":
+		"D", "C", "R", "X", "K", "H", "L", "start", "shrine", "forge", "battery", "banner", "wizard", "cauldron", "roost", "catapult", "frost", "storm", "portal":
 			b3.stomp_knight(speed)
 			if w == "forge":
 				Sfx.play("hammer")
-			var col: Color = {"D": UI.COL_D, "C": UI.COL_C, "start": UI.GOLD, "shrine": Color("#8ff0d0"), "forge": Color("#ff8a2a"),
-				"battery": TOWER_COL["battery"], "banner": TOWER_COL["banner"], "wizard": TOWER_COL["wizard"],
-				"cauldron": TOWER_COL["cauldron"], "roost": TOWER_COL["roost"], "L": BoardLayout.space_colour("L"), "R": BoardLayout.space_colour("R"), "X": BoardLayout.space_colour("X"), "K": BoardLayout.space_colour("K"),
+			var col: Color = TOWER_COL[w] if TOWER_COL.has(w) else {"D": UI.COL_D, "C": UI.COL_C, "start": UI.GOLD, "shrine": Color("#8ff0d0"), "forge": Color("#ff8a2a"),
+				"L": BoardLayout.space_colour("L"), "R": BoardLayout.space_colour("R"), "X": BoardLayout.space_colour("X"), "K": BoardLayout.space_colour("K"),
 				"H": BoardLayout.space_colour("H")}[w]
 			b3.burst(b3.knight.position + Vector3(0, 0.3, 0), [col, Color.WHITE], 8, 1.3)
 			await _wait(0.1)
@@ -1089,6 +1126,17 @@ func _draw_board_tags(cam: IsoCam) -> void:
 			"roost":
 				_court_badge(cam, i, land.has(i), "{no}" if c.roosts_used.has(e["id"]) else "%d{hit}" % Balance.ROOST_LAND_DAMAGE,
 					UI.HURT_INK, Color("#fffdf6"))
+			"catapult":
+				_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [c.catapult_traps(i, true).size() * Balance.CATAPULT_DAMAGE,
+					c.catapult_traps(i, false).size() * Balance.CATAPULT_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
+			"frost":
+				_court_badge(cam, i, land.has(i), "%d{ice}  {pass}%d" % [Balance.FROST_TURNS, Balance.FROST_PASS_DAMAGE],
+					UI.BLOCK_INK, Color("#fffdf6"))
+			"storm":
+				_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [Combat.storm_damage(c.hazards.size(), true),
+					Combat.storm_damage(c.hazards.size(), false)], UI.HURT_INK, Color("#fffdf6"))
+			"portal":
+				_court_badge(cam, i, land.has(i), "{portal}{go}", UI.CHARGE_INK, Color("#fffdf6"))
 		if e["type"] == "battery":   # its damage changes with the guns beside it
 			_court_badge(cam, i, land.has(i), "%d{hit}  {pass}%d" % [c.battery_shots(i, true) * Balance.BATTERY_LAND_DAMAGE,
 				c.battery_shots(i, false) * Balance.BATTERY_PASS_DAMAGE], UI.HURT_INK, Color("#fffdf6"))
@@ -1301,6 +1349,11 @@ func _space_name(i: int) -> String:
 				Balance.CAULDRON_PASS_DAMAGE, Balance.BURN_DAMAGE, Balance.BURN_TURNS]
 			"roost": return "Dragon Roost: land %d damage, once per fight" % Balance.ROOST_LAND_DAMAGE \
 				+ ("  USED" if c.roosts_used.has(e["id"]) else "")
+			"catapult": return "Catapult: throws traps at the monster, %d damage each. Pass: the next one ahead, land: all on both sides" % Balance.CATAPULT_DAMAGE
+			"frost": return "Frost Tower: pass %d damage, land = the monster loses %d turns" % [Balance.FROST_PASS_DAMAGE, Balance.FROST_TURNS]
+			"storm": return "Storm Spire: pass %d damage per trap on the ring, land %d per trap" % [
+				Balance.STORM_PASS_DAMAGE, Balance.STORM_LAND_DAMAGE]
+			"portal": return "Portal: land = jump to the corner across the ring (%s) and use it" % run.board.corner_data(run.board.opposite_corner(i))["name"]
 	if c.hazards.has(e["id"]) and e["type"] != "P":
 		return _plain_name(i) + "  ·  " + Enemies.hazard_words(c.hazards[e["id"]])
 	var nm := _plain_name(i)
@@ -1365,8 +1418,13 @@ func _draw_foe_plate(col: Color) -> void:
 	UI.text(self, nm, Vector2(FOE_BAR.position.x + 6, KEG_Y - 11), 18, col.darkened(0.35))
 	if c.is_boss or c.is_elite:
 		UI.text(self, "{crown}" if c.is_boss else "{elite}", Vector2(FOE_BAR.position.x + 14 + UI.text_w(nm, 18), KEG_Y - 14), 22)
-	if shown.get("burn", 0) > 0:   # fire damage before each of its next moves
-		var fire := "%d{fire} %d{turn}" % [Balance.BURN_DAMAGE, shown["burn"]]
+	if shown.get("burn", 0) > 0 or shown.get("frozen", 0) > 0:   # fire damage before each of its next moves, and turns it loses
+		var fire := ""
+		if shown.get("frozen", 0) > 0:
+			fire = "%d{ice}  " % shown["frozen"]
+		if shown.get("burn", 0) > 0:
+			fire += "%d{fire} %d{turn}" % [Balance.BURN_DAMAGE, shown["burn"]]
+		fire = fire.strip_edges()
 		UI.text(self, fire, Vector2(FOE.end.x - 18 - UI.text_w(fire, 20), KEG_Y - 13), 20, UI.HURT_INK)
 
 func _intent_badge(center: Vector2, col: Color) -> Rect2:
@@ -1722,7 +1780,7 @@ func _draw_reward_card(rc: Rect2, r: String, lit: bool, k: float, alpha: float =
 	_reward_icon(icon_at, r, k)
 	UI.text_c(self, _card_title(r), Vector2(rc.get_center().x, rc.position.y + rc.size.y * 0.58), maxi(int(26 * k), 8), UI.TEXT)
 	if k > 0.8:
-		UI.wrapped(self, _card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
+		UI.wrapped(self, card_text(r), Rect2(rc.position.x + 16, rc.position.y + rc.size.y * 0.70, rc.size.x - 32, rc.size.y * 0.28), 17, UI.DIM)
 	Pnt.rect(self, Rect2(rc.position.x + 3, rc.position.y + line, rc.size.x - 6, 4), Color(col, alpha))
 
 func _draw_cards() -> void:
@@ -1778,7 +1836,8 @@ func _reward_colour(r: String) -> Color:
 const CARD_MODEL := {"A": "cannon_siege", "D": "icon_shield", "C": "icon_crystal", "R": "icon_archer", "X": "icon_amp",
 	"K": "mortar_siege", "H": "icon_pot", "corner_shrine": "tower_shrine", "corner_forge": "tower_forge",
 	"corner_battery": "tower_battery", "corner_banner": "tower_banner", "corner_wizard": "tower_wizard",
-	"corner_cauldron": "tower_cauldron", "corner_roost": "tower_roost", "L": "icon_ballista",
+	"corner_cauldron": "tower_cauldron", "corner_roost": "tower_roost",
+	"corner_catapult": "tower_catapult", "corner_frost": "tower_frost", "corner_storm": "tower_storm", "corner_portal": "tower_portal", "L": "icon_ballista",
 	"recruit_archer": "icon_archer", "recruit_cannon": "mortar_siege"}
 const CARD_GLYPH := {"upgrade": "plus", "expand": "plot", "demolish": "no", "swap": "swap"}
 

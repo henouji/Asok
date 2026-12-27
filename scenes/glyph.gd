@@ -51,6 +51,8 @@ const ART := {
 	"start": "<path d='M8 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M9 4h19l-5 6.500 5 6.500H9z' fill='#d1483a'" + O + "/>",
 	"banner": "<path d='M16 30V3' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/><path d='M6 5h20v19l-5-4-5 5-5-5-5 4z' fill='#b5369c'" + O + "/><path d='M16 8v9M11.500 12.500h9' stroke='#ffd45e' stroke-width='3'/>",
 	"fire": "<path d='M17 2q10 9 9 18-2 10-10 10T6 21q-1-5 4-10 0 4 3 5 4-7 4-14z' fill='#ff8a2a'" + O + "/><path d='M16 16q5 5 4 9-1 3-4 3t-4-3q-1-4 4-9z' fill='#ffd45e'/>",
+	"ice": "<path d='M16 2v28M4 9l24 14M28 9L4 23' stroke='#3a3550' stroke-width='7.500' stroke-linecap='round'/><path d='M16 2v28M4 9l24 14M28 9L4 23' stroke='#8fdcf7' stroke-width='3.600' stroke-linecap='round'/>",
+	"portal": "<ellipse cx='16' cy='16' rx='10' ry='14' fill='#b14cf0'" + O + "/><path d='M16 7q7 2 5 10-3 7-8 3-3-6 3-7 3 1 1 4' stroke='#ffd9f6' stroke-width='2.600' fill='none' stroke-linecap='round'/>",
 	# the run
 	"wins": "<path d='M8 4h16v7q0 9-8 9t-8-9z' fill='#f2b724'" + O + "/><path d='M8 7H3q0 8 7 8M24 7h5q0 8-7 8' fill='none'" + O + "/><path d='M16 20v5M10 28h12' stroke='#3a3550' stroke-width='3.500' stroke-linecap='round'/>",
 	"turn": "<path d='M7 4h18v3q0 5-6 9 6 4 6 9v3H7v-3q0-5 6-9-6-4-6-9z' fill='#dff3ff'" + O + "/><path d='M10 26q1-5 6-6 5 1 6 6zM11 9h10q-1 4-5 6-4-2-5-6z' fill='#f2b724'/>",
@@ -78,7 +80,8 @@ const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["
 	["heart", "HP"], ["keg", "Charge"], ["token", "reroll token"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
 	["turn", "turns"], ["crown", "boss"], ["elite", "Elite"], ["tower", "tower"], ["seed", "seed"],
-	["banner", "next space x2"], ["fire", "burning"], ["boom", "thrown keg"]]
+	["banner", "next space x2"], ["fire", "burning"], ["boom", "thrown keg"],
+	["ice", "frozen"], ["portal", "to the corner across"]]
 
 static var _cache := {}
 static var _token: RegEx = null
