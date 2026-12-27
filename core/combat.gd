@@ -34,6 +34,8 @@ var moved: int = 0              # spaces of the current move, up to where it sto
 var legs_left: int = 0          # Double Step: moves still to come after this one
 var phase: String = "roll"
 var hazards: Dictionary = {}    # id -> {kind, pass, land, level}; on plots, but Ooze spreads to spaces
+var kegs: Dictionary = {}       # the witch's: id of the space -> damage it would do now
+var threw: bool = false         # she has thrown one this turn
 var depth: int = 0              # rows of the map behind you: the traps get stronger with it
 var brace: int = 0              # damage that still cancels a wound-up Brute's next move (0 = nothing to cancel)
 var staggered: bool = false     # ... and it was dealt
@@ -69,6 +71,8 @@ func _init(r: RunState, name: String, depth_in: int, elite: bool = false) -> voi
 	tower_due = elite
 	enemy_max = Enemies.max_hp(name, depth, elite)
 	enemy_hp = enemy_max
+	if run.hero == "witch":
+		run.charge = Balance.WITCH_START_CHARGE
 	if elite:
 		for k in Balance.ELITE_TRAPS:
 			var id := _choose_plot()
@@ -215,6 +219,54 @@ func route_to(target: int) -> Dictionary:
 			best = o
 	return best
 
+# ---- the witch's kegs ----
+
+## The Charge an Attack fires when `ch` is held: all of it, but the witch keeps hers for throwing.
+func attack_charge(ch: int) -> int:
+	return 0 if run.hero == "witch" else ch
+
+## Spaces and plots a keg can go on: all but the one she stands on and those that hold one. No corners.
+func keg_targets() -> Array:
+	var out: Array = []
+	for e in run.board.entries:
+		if not e["corner"] and e["id"] != run.board.player_id and not kegs.has(e["id"]):
+			out.append(e["id"])
+	return out
+
+func can_throw() -> bool:
+	return run.hero == "witch" and phase in ["roll", "pick"] and not threw \
+		and run.charge >= Balance.KEG_COST and not keg_targets().is_empty()
+
+## Once a turn, before the move. Returns false if illegal (nothing changes).
+func throw_keg(id: int) -> bool:
+	if not can_throw() or not id in keg_targets():
+		return false
+	threw = true
+	run.charge -= Balance.KEG_COST
+	kegs[id] = Balance.KEG_DAMAGE
+	log = "You throw a keg."
+	_ev({"t": "charge", "n": -Balance.KEG_COST, "total": run.charge, "why": "throw"})
+	_ev({"t": "keg", "at": run.board.index_of(id), "id": id, "dmg": kegs[id]})
+	return true
+
+## A keg on index i blows up: it hits the monster and takes a trap there along before the trap does anything.
+func _blow(i: int) -> void:
+	var id := run.board.id_at(i)
+	if not kegs.has(id):
+		return
+	var dmg: int = kegs[id]
+	kegs.erase(id)
+	var trap: String = hazards.get(id, {}).get("kind", "")
+	hazards.erase(id)
+	_ev({"t": "boom", "at": i, "id": id, "trap": trap})
+	_hit(dmg, "keg", {"at": i, "id": id})
+	_say("Keg: %d damage%s." % [dmg, "" if trap == "" else ", and the %s is gone" % Balance.HAZARDS[trap]["name"]])
+
+## The trap that index i holds for a move: none if a keg there clears it first.
+func _trap_at(i: int) -> Variant:
+	var id := run.board.id_at(i)
+	return null if kegs.has(id) else hazards.get(id)
+
 func _stagger_damage() -> int:
 	return Balance.STAGGER_DAMAGE + depth * Balance.STAGGER_PER_ROW
 
@@ -225,7 +277,7 @@ func path_of(from: int, steps: int) -> Dictionary:
 	var passed: Array = []
 	for k in range(1, steps):
 		var i := (from + k) % n
-		var h = hazards.get(b.id_at(i))
+		var h = _trap_at(i)
 		if h != null and h["kind"] == "wall":
 			return {"passed": passed, "landed": i, "wall": true}
 		passed.append(i)
@@ -245,14 +297,14 @@ func preview(steps: int) -> Dictionary:
 			block += Balance.BANNER_PASS_BLOCK
 		elif b.up_at(i) and e["type"] == "D":
 			block += Balance.DEFEND_UP_PASS_BLOCK
-		var h = hazards.get(e["id"])
+		var h = _trap_at(i)
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
 			blocked += s
 			lost_pass += h["pass"] - s
 	var lost_land := 0
-	var hl = hazards.get(b.id_at(p["landed"]))
+	var hl = _trap_at(p["landed"])
 	if hl != null and hl["land"] > 0:
 		lost_land = hl["land"] - mini(block, hl["land"])
 		blocked += hl["land"] - lost_land
@@ -277,6 +329,7 @@ func forecast(o: Dictionary) -> Dictionary:
 	var bites := b.has_set("D")
 	for i in p["passed"]:
 		var e: Dictionary = b.entry(i)
+		dealt += kegs.get(e["id"], 0)
 		if e["corner"]:
 			match b.corner_data(i)["pass"]:
 				"level_up", "level_up_heal":
@@ -298,7 +351,7 @@ func forecast(o: Dictionary) -> Dictionary:
 				"A": dealt += Balance.ATTACK_UP_PASS_DAMAGE
 				"D": block += Balance.DEFEND_UP_PASS_BLOCK
 				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
-		var h = hazards.get(e["id"])
+		var h = _trap_at(i)
 		if h != null and h["pass"] > 0:
 			var s := mini(block, h["pass"])
 			block -= s
@@ -307,7 +360,8 @@ func forecast(o: Dictionary) -> Dictionary:
 			if bites: dealt += s
 	var li: int = p["landed"]
 	var le: Dictionary = b.entry(li)
-	var hl = hazards.get(le["id"])
+	var hl = _trap_at(li)
+	dealt += kegs.get(le["id"], 0)
 	if hl != null:
 		if hl["kind"] == "rot":
 			ch = 0
@@ -341,8 +395,8 @@ func forecast(o: Dictionary) -> Dictionary:
 			var up := b.up_at(li)
 			match le["type"]:
 				"A":
-					dealt += times * ((Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * ch)
-					ch = mini(ch, Balance.PRIMED_KEEP) if b.primed(li) else 0
+					dealt += times * ((Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE) + Balance.ATTACK_PER_CHARGE * attack_charge(ch))
+					ch -= attack_charge(ch) if not b.primed(li) else maxi(0, attack_charge(ch) - Balance.PRIMED_KEEP)
 				"D": block += times * (Balance.DEFEND_UP_BLOCK if up else Balance.DEFEND_BLOCK)
 				"C": ch = mini(cap, ch + times * (Balance.CHARGE_UP_GAIN if up else Balance.CHARGE_GAIN))
 				"R": dealt += times * archer_damage(up, true)
@@ -359,7 +413,7 @@ func forecast(o: Dictionary) -> Dictionary:
 	var shove := 0
 	if intent()[0] == "shove" and legs_left == 0 and not card and hp > 0:
 		var to := b.back_target(li, Balance.SHOVE_STEPS)
-		var ht = hazards.get(b.id_at(to)) if to != li else null
+		var ht = _trap_at(to) if to != li else null
 		if ht != null and dealt + (Balance.BURN_DAMAGE if fire > 0 else 0) < enemy_hp:
 			if ht["kind"] == "rot":
 				ch = 0
@@ -438,6 +492,7 @@ func _back_to(to: int) -> void:
 	b.player_id = b.id_at(to)
 
 func _pass(i: int) -> void:
+	_blow(i)
 	var b := run.board
 	var e: Dictionary = b.entry(i)
 	if e["corner"]:
@@ -507,6 +562,7 @@ func _spring(i: int) -> void:
 ## Land on index i: hazard first (through the move's Block), half the Block is lost, then the space's
 ## own effect (or the event card). Returns true if it paused for a choice.
 func _land(i: int, allow_event: bool) -> bool:
+	_blow(i)
 	var b := run.board
 	var e: Dictionary = b.entry(i)
 	var id: int = e["id"]
@@ -551,12 +607,13 @@ func _land(i: int, allow_event: bool) -> bool:
 		match e["type"]:
 			"A":
 				var base: int = Balance.ATTACK_UP_BASE if up else Balance.ATTACK_BASE
-				var ch := run.charge
+				var ch := attack_charge(run.charge)
 				var dmg: int = base + Balance.ATTACK_PER_CHARGE * ch
 				var primed := b.primed(i)
-				run.charge = mini(ch, Balance.PRIMED_KEEP) if primed else 0
+				if ch > 0:
+					run.charge = mini(ch, Balance.PRIMED_KEEP) if primed else 0
 				_hit(dmg, "attack", {"charge_used": ch, "primed": primed})
-				if run.charge != ch:
+				if ch > 0 and run.charge != ch:
 					_ev({"t": "charge", "n": run.charge - ch, "total": run.charge, "why": "attack"})
 				_say("Attack: %d damage (%d Charge)%s." % [dmg, ch,
 					", primed: kept %d" % run.charge if primed and run.charge > 0 else ""])
@@ -849,6 +906,11 @@ func _enemy_act(extra: bool) -> void:
 		_tick_burn()
 		if _check_over():
 			return
+		threw = false
+		if not kegs.is_empty():
+			for id in kegs:
+				kegs[id] = mini(Balance.KEG_MAX, kegs[id] + Balance.KEG_GROW)
+			_ev({"t": "keg_tick", "kegs": kegs.duplicate()})
 	var mv := intent()
 	move_index += 1
 	brace = 0
@@ -875,6 +937,8 @@ func _enemy_act(extra: bool) -> void:
 			_ev({"t": "shove", "from": from, "to": ni})
 			_back_to(ni)
 			t += "shoves you back."
+			if ni != from:
+				_blow(ni)
 			if ni != from and hazards.has(run.board.id_at(ni)):
 				_say(t)
 				t = ""
@@ -1039,6 +1103,7 @@ func _end(p: String) -> void:
 	burn = 0
 	hazards_at_end = hazards.size()
 	hazards.clear()
+	kegs.clear()
 	lock.clear()
 	run.board.jam.clear()
 	event_id = -1

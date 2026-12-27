@@ -212,24 +212,17 @@ static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 		pts.append(c + Vector2(cos(a), sin(a)) * rad)
 	Pnt.poly(ci, pts, col)
 
-static var _portrait: Image = null
 static var _faces := {}
 
-## The knight's head and shoulders as a small voxel portrait (painted once on the CPU with the
+## The player's head and shoulders as a small voxel portrait (painted once on the CPU with the
 ## same model and cube painter as the board, from a lower, front-on angle).
-static func portrait(px: int = 72) -> Image:
-	if _portrait != null and _portrait.get_width() == px:
-		return _portrait
-	var full := Vox.grid("knight")
-	var cells := {}
-	for p in full["cells"]:
-		if p.y >= 6 and p.z <= 2:   # helmet, plume and shoulders; no sword
-			cells[p] = full["cells"][p]
-	_portrait = _paint_face(cells, Vector3(2.5, 0, 2), px)
-	return _portrait
+static func portrait(px: int = 72, hero: String = "knight") -> Image:
+	return _face(Heroes.DATA[hero]["model"], Color.WHITE, px)
 
-## The part of each monster's model that makes its portrait: the lowest and highest cube kept.
+## The part of each model that makes its portrait: the lowest and highest cube kept.
 const FACES := {
+	"knight": [Vector3i(0, 6, 0), Vector3i(9, 30, 2)],   # helmet, plume and shoulders; no sword
+	"witch": [Vector3i(0, 5, 0), Vector3i(7, 16, 3)],    # hat and hair; no flask
 	"enemy_slime": [Vector3i(0, 0, 0), Vector3i(16, 12, 14)],
 	"enemy_brute": [Vector3i(6, 10, 3), Vector3i(16, 18, 12)],
 	"enemy_hexer": [Vector3i(3, 10, 0), Vector3i(14, 23, 14)],
@@ -241,7 +234,9 @@ const FACES := {
 ## The enemy's face, painted the same way as the knight's portrait. col tints a monster that has
 ## no model of its own.
 static func enemy_portrait(nm: String, col: Color, px: int = 72) -> Image:
-	var model := Board3D.enemy_model(nm)
+	return _face(Board3D.enemy_model(nm), col, px)
+
+static func _face(model: String, col: Color, px: int) -> Image:
 	var key := "%s|%s|%d" % [model, col.to_html(), px]
 	if _faces.has(key):
 		return _faces[key]

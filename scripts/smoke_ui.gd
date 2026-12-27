@@ -8,6 +8,8 @@ var swaps := 0
 var swap_bad := 0
 var resumed := 0
 var resume_bad := 0
+var thrown := 0
+var keg_bad := 0
 
 ## A left click, the way the mouse would.
 func _click_at(p: Vector2) -> InputEventMouseButton:
@@ -27,7 +29,7 @@ func _init() -> void:
 func _run() -> void:
 	var finished := 0
 	for sd in [1, 2, 3, 4, 5, 6]:
-		main.start_run(str(sd))
+		main.start_run(str(sd), "witch" if sd % 2 == 0 else "knight")
 		if sd > 2:   # the new towers from the first fight on
 			var tb: Board = main.run.board
 			tb.build_tower(tb.id_at(6), "battery" if sd % 2 == 0 else "banner")
@@ -56,6 +58,17 @@ func _run() -> void:
 					r.continue_after_rest(); main.refresh()
 				"fight":
 					var c: Combat = r.combat
+					if c.can_throw() and guard % 2 == 0:   # the witch: the button, then a space
+						s._on_throw()
+						var had := c.kegs.size()
+						var on: int = c.keg_targets()[guard % c.keg_targets().size()]
+						s._gui_input(_click_at(s.screen_pos_of(r.board.index_of(on))))
+						thrown += 1
+						if c.kegs.size() != had + 1 or s.throwing:
+							keg_bad += 1
+							printerr("throwing a keg at index %d went wrong" % r.board.index_of(on))
+							s.throwing = false
+						continue
 					if c.phase == "roll": s._on_roll()
 					elif c.phase == "pick":
 						var pick: Dictionary = c.options()[0]
@@ -114,5 +127,6 @@ func _run() -> void:
 	print("new spaces after wins: %d offered" % wins)
 	print("swaps: %d picked with an undo first, %d wrong" % [swaps, swap_bad])
 	print("continue: %d times, %d wrong" % [resumed, resume_bad])
+	print("kegs: %d thrown, %d wrong" % [thrown, keg_bad])
 	SaveFile.clear()
-	quit(0 if resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)
+	quit(0 if thrown > 0 and keg_bad == 0 and resume_bad == 0 and finished == 6 and wins > 0 and swaps > 0 and swap_bad == 0 and ghost_bad == 0 else 1)

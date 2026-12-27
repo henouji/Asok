@@ -43,6 +43,21 @@ const MODELS := {
 			["........", "........", "........", "........", "...d....", "........", "........", "........"],
 		],
 	},
+	"keg": {
+		# Keg: the witch's barrel of powder, two iron hoops and a lit fuse.
+		"palette": {"w": "#b5773c", "W": "#8c5527", "i": "#3f3a4c", "t": "#d89b5a", "f": "#efe6cf", "l": "#ffd45e"},
+		"glow": ["l"],
+		"layers": [
+			[".wWw.", "wwwww", "WwwwW", "wwwww", ".wWw."],
+			["iiiii", "iwwwi", "iwwwi", "iwwwi", "iiiii"],
+			["wWwWw", "WwwwW", "wwwww", "WwwwW", "wWwWw"],
+			["wWwWw", "WwwwW", "wwwww", "WwwwW", "wWwWw"],
+			["iiiii", "iwwwi", "iwwwi", "iwwwi", "iiiii"],
+			[".ttt.", "ttttt", "ttttt", "ttttt", ".ttt."],
+			[".....", ".....", "..f..", ".....", "....."],
+			[".....", ".....", "...l.", ".....", "....."],
+		],
+	},
 	"ooze": {
 		# Ooze: a purple puddle in a few layers.
 		"palette": {"o": "#7a2fb0", "O": "#a256e0", "q": "#e0b8ff"},

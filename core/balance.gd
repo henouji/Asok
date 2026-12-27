@@ -3,6 +3,14 @@ extends RefCounted
 ## Every number of the game in one place.
 
 const PLAYER_HP := 30
+## The witch starts each fight with some Charge, and her Attacks don't use any. Once a turn she can throw a keg (1 Charge) onto a space. It does KEG_DAMAGE when she
+## passes or lands there, KEG_GROW more for each turn it has waited, up to KEG_MAX.
+const WITCH_HP := 20
+const WITCH_START_CHARGE := 1
+const KEG_COST := 1
+const KEG_DAMAGE := 3
+const KEG_GROW := 3
+const KEG_MAX := 12
 const LEVEL_MAX_HP := 5
 const LEVEL_HEAL := 0
 const START_LAND_HEAL_PCT := 20

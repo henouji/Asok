@@ -35,9 +35,9 @@ func _ready() -> void:
 		first = UI.button(self, "Continue", Rect2(COL_X, y, COL_W, 68), main.continue_run)
 		first.add_theme_font_size_override("font_size", 28)
 		y += 118
-		ToyTheme.plain(UI.button(self, "New run", Rect2(COL_X, y, COL_W, 58), _confirm_new))
+		ToyTheme.plain(UI.button(self, "New run", Rect2(COL_X, y, COL_W, 58), _new_run))
 	else:
-		first = UI.button(self, "New run", Rect2(COL_X, y, COL_W, 68), _go)
+		first = UI.button(self, "New run", Rect2(COL_X, y, COL_W, 68), _new_run)
 		first.add_theme_font_size_override("font_size", 28)
 		y += 12
 	y += 72
@@ -130,29 +130,8 @@ func _how_to_play() -> void:
 	h.main = main
 	add_child(h)
 
-func _go() -> void:
-	main.start_run(field.text)
-
 func _new_run() -> void:
-	if saved != null:
-		_confirm_new()
-	else:
-		_go()
-
-## A new run ends the saved one, so ask first.
-func _confirm_new() -> void:
-	var o := Overlay.new()
-	o.title = "New run?"
-	o.box = Rect2(400, 230, 480, 250)
-	add_child(o)
-	var lb := Label.new()
-	lb.text = "The run you have going will be lost."
-	lb.position = Vector2(400, 318)
-	lb.size = Vector2(480, 40)
-	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	o.add_child(lb)
-	ToyTheme.plain(UI.button(o, "New run", Rect2(430, 390, 200, 60), _go))
-	UI.button(o, "Keep it", Rect2(650, 390, 200, 60), o.close)
+	main.new_run(self, field.text)
 
 func _unhandled_input(ev: InputEvent) -> void:
 	Overlay.start_keys(self, ev)

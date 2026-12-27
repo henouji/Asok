@@ -4,6 +4,7 @@ extends RefCounted
 
 var seed_value: int
 var rng := RandomNumberGenerator.new()
+var hero: String = "knight"   # the character (see Heroes)
 var hp: int = Balance.PLAYER_HP
 var max_hp: int = Balance.PLAYER_HP
 var level: int = 1
@@ -26,10 +27,14 @@ var death_landed: bool = false   # landed on it, or passed it
 var training: bool = false   # the practice game (see Training)
 var lessons: Array = []      # what the tutorial has said already
 var loaded_dice: Array = []  # the next dice, set in advance; the event space waits until they are used up
+var unlocked: Array = []     # what winning this run unlocked for the first time (see Unlocks)
 var event_deck: Array = []   # event cards left to draw; refilled and shuffled when empty
 
-func _init(seed_in: int = 0) -> void:
+func _init(seed_in: int = 0, hero_in: String = "knight") -> void:
 	seed_value = seed_in
+	hero = hero_in
+	max_hp = Heroes.DATA[hero]["hp"]
+	hp = max_hp
 	rng.seed = seed_in
 	board = Board.new()
 	map = MapBoard.new(rng)

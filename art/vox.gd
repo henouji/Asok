@@ -13,6 +13,7 @@ const SOURCES := [
 	preload("res://art/models/markers.gd"),
 	preload("res://art/models/actors.gd"),
 	preload("res://art/models/siege.gd"),
+	preload("res://art/models/heroes.gd"),
 ]
 
 static var _defs: Dictionary = {}

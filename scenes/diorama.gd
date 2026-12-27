@@ -7,6 +7,7 @@ const ISLAND_CUBE := 0.5
 const TOP := 5          # cubes of ground under the grass
 
 var kind := "camp"      # or "podium"
+var hero := "knight"    # who sits or stands there (see Heroes)
 var fit_rect := Rect2(240, 120, 800, 420)
 var radius := 4.2       # of the island
 var cam := IsoCam.new()
@@ -108,7 +109,7 @@ func _camp() -> void:
 	_flame = _put("mcampfire", Map3D._campfire_grid(), Vector3(3.5, 0, 3.5), Vector3.ZERO, 0.0, 1.7)
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # the light sits in it
 	_put("log", _log_grid(), Vector3(5, 0, 1.5), Vector3(0.45, 0, -2.2), 0.0, 1.3)
-	player = _model("knight", Vector3(0.45, 0, -1.6), -15.0, 1.35)
+	player = _model(Heroes.DATA[hero]["model"], Vector3(0.45, 0, -1.6), -15.0, 1.35)
 	_fire = OmniLight3D.new()
 	_fire.light_color = Color("#ff9a45")
 	_fire.omni_range = 5.5
@@ -127,7 +128,7 @@ func _podium() -> void:
 	for k in 2:   # a banner on each side
 		var at := Vector3(-1.9, 0, 1.0) if k == 0 else Vector3(1.0, 0, -1.9)
 		_put("vbanner", _banner_grid(), Vector3(2.5, 0, 0.5), at, 45.0, 1.5)
-	player = _model("knight", Vector3(0, PODIUM_H, 0), 45.0, 1.5)
+	player = _model(Heroes.DATA[hero]["model"], Vector3(0, PODIUM_H, 0), 45.0, 1.5)
 	var w := Board3D.enemy_model(Enemies.BOSS)
 	var boss := _model(w, Vector3(2.5, 0.75, 0.9), 0.0, 0.8, Board3D.ENEMY_COL[Enemies.BOSS])
 	boss.basis = (Basis(Vector3.UP, deg_to_rad(130.0)) * Basis(Vector3.RIGHT, -PI / 2.0)).scaled(Vector3.ONE * 0.7)

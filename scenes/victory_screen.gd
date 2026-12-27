@@ -9,10 +9,11 @@ const STATS := Rect2(800, 220, 400, 330)
 func _ready() -> void:
 	Sfx.play("victory")
 	var d := Diorama.new()
+	d.hero = run.hero
 	d.kind = "podium"
 	d.fit_rect = Rect2(60, 200, 700, 440)
 	Daylight.view(self).add_child(d)
-	UI.button(self, "Play again", Rect2(800, 584, 190, 66), func(): main.start_run(""))
+	UI.button(self, "Play again", Rect2(800, 584, 190, 66), func(): main.new_run(self))
 	ToyTheme.plain(UI.button(self, "Main menu", Rect2(1010, 584, 190, 66), func(): main.show_start()))
 
 func refresh() -> void:

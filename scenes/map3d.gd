@@ -33,6 +33,7 @@ var toward := Vector3.BACK   # towards the camera (screen down), on the ground
 var map: MapBoard
 var tiles: Dictionary = {}   # node id -> Node3D (slab + what stands on it)
 var knight: Node3D
+var hero := "knight"   # whose model marches (see Heroes); set it before the map is added
 var hover := -1
 var instant := false
 var _ground: Node3D
@@ -53,8 +54,10 @@ func _ready() -> void:
 	add_child(_path)
 	knight = Node3D.new()
 	var km := MeshInstance3D.new()
-	km.mesh = VoxelMesh.model("knight")
-	_tag(km, Vox.grid("knight"), Vector3(3, 0, 2))
+	var hm: String = Heroes.DATA[hero]["model"]
+	var hs := Vox.size_of(hm)
+	km.mesh = VoxelMesh.model(hm)
+	_tag(km, Vox.grid(hm), Vector3(hs.x / 2.0, 0, hs.z / 2.0))
 	knight.add_child(km)
 	knight.scale = Vector3.ONE * 0.8
 	add_child(knight)

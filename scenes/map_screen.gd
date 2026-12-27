@@ -14,6 +14,7 @@ func _ready() -> void:
 	vp = Daylight.view(self)
 	b3 = Map3D.new()
 	b3.instant = instant
+	b3.hero = run.hero
 	vp.add_child(b3)
 	refresh()
 
