@@ -839,6 +839,28 @@ func _play_one(e: Dictionary) -> void:
 				_float_at(b3.enemy_head(), "Frenzy!", UI.HURT_INK, 26)
 			b3.windup_enemy(false, s)
 			await _wait(0.28)
+		"rest":
+			_float_at(b3.enemy_head(), "{dots}", UI.TEXT, 30)
+			await _wait(0.4)
+		"howl":
+			Sfx.play("windup")
+			b3.windup_enemy(true, s)
+			_float_at(b3.knight_head(), "{wind}+%d" % e["n"], UI.NUDGE_INK, 30)
+			await _wait(0.5)
+		"breath":
+			Sfx.play("windup")
+			b3.windup_enemy(true, s)
+			for id in e["ids"]:
+				b3.fly_cubes(id, s)
+			await _wait(0.42)
+			Sfx.play("trap_build")
+			b3.set_board(run.board, true)
+			b3.shake(6.0)
+			await _wait(0.4)
+		"thaw":
+			Sfx.play("unlock")
+			b3.set_board(run.board, true)
+			await _wait(0.2)
 		"windup":
 			Sfx.play("windup")
 			b3.windup_enemy(true, s)
@@ -850,7 +872,7 @@ func _play_one(e: Dictionary) -> void:
 			await _wait(0.42)
 			Sfx.play("goo" if e["hazard"] == "ooze" else "trap_build")
 			b3.add_hazard(e["id"], e["hazard"], 0, true, speed)
-			b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"]})
+			b3.hz[e["id"]]["label"] = Enemies.hazard_glyphs({"kind": e["hazard"], "pass": e["pass"], "land": e["land"], "slide": e.get("slide", 0)})
 			b3.shake(3.0)
 			await _wait(0.4)
 		"strengthen":
@@ -933,6 +955,9 @@ const FIRE := [Color("#ff8a2a"), Color("#ffd45e"), Color("#e0523f")]
 
 func _play_pass(e: Dictionary) -> void:
 	match e["what"]:
+		"crack":
+			Sfx.play("trap_break")
+			b3.jab_hazard(e["id"], speed)
 		"spikes", "big_spikes":
 			Sfx.play("spikes")
 			b3.jab_hazard(e["id"], speed)
@@ -1309,7 +1334,9 @@ func _space_name(i: int) -> String:
 	return nm + ("  ·  set: " + bonus if bonus != "" else "")
 
 func _plain_name(i: int) -> String:
-	return ("Icy: you slide on to the next space  ·  " if run.board.is_icy(i) else "") + _what_name(i)
+	var id: int = run.board.entries[i]["id"]
+	var thaw := "" if run.board.ice.has(id) or not run.board.frost.has(id) else " (%d turns)" % run.board.frost[id]
+	return ("Icy%s: you slide on to the next space  ·  " % thaw if run.board.is_icy(i) else "") + _what_name(i)
 
 func _what_name(i: int) -> String:
 	var e: Dictionary = run.board.entries[i]
@@ -1343,9 +1370,10 @@ func _draw_enemy_hud(cam: IsoCam) -> void:
 	# line goes under the badge)
 	var ic := Vector2(head.x, top + 52)
 	if shown_target >= 0 and run.board.index_of(shown_target) >= 0:
-		var to := cam.project(b3.space_top(run.board.index_of(shown_target)))
-		_dashed(ic, to, col.darkened(0.25), 4.0)
-		Pnt.circle(self, to, 6, col.darkened(0.25))
+		for id in ([shown_target] if playing else c.target_ids()):   # a Frost Dragon points at a whole side
+			var to := cam.project(b3.space_top(run.board.index_of(id)))
+			_dashed(ic, to, col.darkened(0.25), 4.0)
+			Pnt.circle(self, to, 6, col.darkened(0.25))
 	intent_rect = _intent_badge(ic, col)
 	_taken.append(intent_rect)
 
@@ -1421,6 +1449,8 @@ func _draw_die_labels(cam: IsoCam) -> void:
 		for k in c.dice.size():
 			if k < b3.dice.size() and b3.dice[k].visible:
 				var lab := str(c.dice[k]) if c.dice.size() == 1 else ("%d" if k == 0 else "or %d") % c.dice[k]
+				if c.wind > 0:   # the Frost Wolf's
+					lab += "+%d {wind}" % c.wind
 				var dx := 0.0 if c.dice.size() == 1 else (-34.0 if k == 0 else 26.0)   # keep the two apart
 				var r := 0.5 * cam.scale() * Board3D.DIE_SCALE
 				_taken.append(Rect2(b3.die_screen(k) - Vector2(r, r), Vector2(r, r) * 2.0))

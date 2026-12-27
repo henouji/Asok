@@ -98,7 +98,7 @@ func test_monsters_are_on_the_map() -> bool:
 				if e["type"] == "rest":
 					t.check(e["enemy"] == "" and not e["elite"], "a Rest has no monster")
 					continue
-				t.check(e["enemy"] in Enemies.NORMAL and not seen.has(e["enemy"]), "a different monster on each Fight of a row")
+				t.check(e["enemy"] in Enemies.NORMAL["rampart"] and not seen.has(e["enemy"]), "a different monster on each Fight of a row")
 				t.check(r > 1 or not e["enemy"] in Enemies.NOT_FIRST, "no Brute in the first row")
 				seen[e["enemy"]] = true
 	var r := RunState.new(5)

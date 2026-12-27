@@ -1,5 +1,5 @@
 extends SceneTree
-## xvfb-run -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --script res://scripts/shot_ice.gd -- --out=DIR
+## xvfb-run -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --fixed-fps 60 --script res://scripts/shot_ice.gd -- --out=DIR
 ## Real shots of the Frozen Keep: choosing it, its ring in a fight, and a slide.
 
 var main
@@ -15,8 +15,11 @@ func _init() -> void:
 	_run.call_deferred()
 
 func _shot(name: String, sec: float = 1.0) -> void:
+	RenderingServer.render_loop_enabled = false   # nothing is drawn while it waits (run it with --fixed-fps 60)
 	await create_timer(sec).timeout
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for k in 5:
+		await process_frame
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, name])
 	print("saved ", name)
 

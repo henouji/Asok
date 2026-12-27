@@ -13,7 +13,7 @@ var trail: Array = [0]  # every space you marched over, stops included, in order
 var clears: int = 0
 var flat: bool = false   # monsters and traps stay as weak as in the first row (Training)
 
-func _init(rng: RandomNumberGenerator) -> void:
+func _init(rng: RandomNumberGenerator, world: String = "rampart") -> void:
 	var widths: Array = [1]
 	for r in range(1, Balance.MAP_ROWS + 1):
 		widths.append(2 if r % 2 == 1 else 3)
@@ -35,14 +35,14 @@ func _init(rng: RandomNumberGenerator) -> void:
 	for e in nodes:
 		if e["type"] == "fight":
 			e["kind"] = WinPick.roll_kind(rng)
-	_place_enemies(rng)
+	_place_enemies(rng, world)
 	_place_elites(rng)
 
 ## A monster on every Fight, all different within a row, so that a fork is a choice between them.
-func _place_enemies(rng: RandomNumberGenerator) -> void:
-	nodes[-1]["enemy"] = Enemies.BOSS
+func _place_enemies(rng: RandomNumberGenerator, world: String) -> void:
+	nodes[-1]["enemy"] = Enemies.BOSSES[world]
 	for r in range(1, Balance.MAP_ROWS + 1):
-		var pool: Array = Enemies.NORMAL.filter(func(n): return r > 1 or not n in Enemies.NOT_FIRST)
+		var pool: Array = Enemies.NORMAL[world].filter(func(n): return r > 1 or not n in Enemies.NOT_FIRST)
 		for id in rows[r]:
 			if nodes[id]["type"] == "fight":
 				nodes[id]["enemy"] = pool.pop_at(rng.randi_range(0, pool.size() - 1))

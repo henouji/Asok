@@ -8,6 +8,8 @@ const TOP := 5          # cubes of ground under the grass
 
 var kind := "camp"      # or "podium"
 var hero := "knight"    # who sits or stands there (see Heroes)
+var winter := false   # the Frozen Keep: snow on the land
+var boss_name: String = Enemies.BOSSES["rampart"]   # who lies beaten beside the podium
 var fit_rect := Rect2(240, 120, 800, 420)
 var radius := 4.2       # of the island
 var cam := IsoCam.new()
@@ -50,6 +52,9 @@ func _process(dt: float) -> void:
 		_sparks[k].scale = Vector3.ONE * 0.6 * (1.0 - u)
 
 func _put(key: String, g: Dictionary, origin: Vector3, at: Vector3, yaw: float = 0.0, size: float = 1.0) -> MeshInstance3D:
+	if winter and (key.begins_with("dioisland") or key.begins_with("tree")):
+		g = Winter.grid(g)
+		key += "|snow"
 	var m := MeshInstance3D.new()
 	m.mesh = VoxelMesh.build(key, g, origin)
 	m.position = at
@@ -90,6 +95,8 @@ func _island() -> void:
 		var p := Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (radius - 0.5) * sqrt((i + 6) / 40.0)
 		if p.length() > 1.7:
 			spots.append(p)
+	if winter:
+		return
 	var tufts := Board3D.meadow(spots, "dio%.1f" % radius)
 	tufts.position.y = 0.0
 	add_child(tufts)
@@ -129,8 +136,8 @@ func _podium() -> void:
 		var at := Vector3(-1.9, 0, 1.0) if k == 0 else Vector3(1.0, 0, -1.9)
 		_put("vbanner", _banner_grid(), Vector3(2.5, 0, 0.5), at, 45.0, 1.5)
 	player = _model(Heroes.DATA[hero]["model"], Vector3(0, PODIUM_H, 0), 45.0, 1.5)
-	var w := Board3D.enemy_model(Enemies.BOSS)
-	var boss := _model(w, Vector3(2.5, 0.75, 0.9), 0.0, 0.8, Board3D.ENEMY_COL[Enemies.BOSS])
+	var w := Board3D.enemy_model(boss_name)
+	var boss := _model(w, Vector3(2.5, 0.75, 0.9), 0.0, 0.8, Board3D.ENEMY_COL[boss_name])
 	boss.basis = (Basis(Vector3.UP, deg_to_rad(130.0)) * Basis(Vector3.RIGHT, -PI / 2.0)).scaled(Vector3.ONE * 0.7)
 
 ## A ridge tent, open at the front (+z).

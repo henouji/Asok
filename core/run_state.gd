@@ -39,7 +39,7 @@ func _init(seed_in: int = 0, hero_in: String = "knight", world_in: String = "ram
 	hp = max_hp
 	rng.seed = seed_in
 	board = Board.new()
-	map = MapBoard.new(rng)
+	map = MapBoard.new(rng, world)
 	board.freeze_sides(Worlds.DATA[world]["ice"], rng)
 
 static func random_seed() -> int:
@@ -105,10 +105,10 @@ func _start_fight(name: String, elite: bool = false) -> void:
 	if training:
 		loaded_dice = Training.DICE.get(map.row_of(map.pos), []).duplicate()
 	combat = Combat.new(self, name, map.depth(map.pos), elite)
-	if name == Enemies.BOSS:
-		combat.log = "The Warden blocks the way! Roll the die."
+	if combat.is_boss:
+		combat.log = "The %s blocks the way! Roll the die." % name
 	else:
-		combat.log = "%s %s appears. Roll the die." % ["An Elite" if elite else "A", name]
+		combat.log = "%s %s appears. Roll the die." % ["An Elite" if elite else "An" if name[0] in "AEIOU" else "A", name]
 	last_enemy = name
 	phase = "fight"
 

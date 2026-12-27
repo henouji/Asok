@@ -635,7 +635,7 @@ func _init() -> void:
 	print("map per run: %.2f moves, %.2f rests; reached the boss %d of %d" % [float(map_moves) / n, float(map_rests) / n, reached_boss, n])
 	print("elites per run: %.2f; %d fought, %d of those lost" % [float(elites) / n, elites, elite_deaths])
 	print("deaths: %d, by enemy: %s" % [dead, str(deaths_enemy)])
-	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get("Warden", 0) / max(dead, 1)))
+	print("boss share of deaths: %.0f%%" % (100.0 * deaths_enemy.get(Enemies.BOSSES[world], 0) / max(dead, 1)))
 	print("deaths by enemy/fight: ", deaths)
 	var pe_s := ""
 	for k in per_enemy:

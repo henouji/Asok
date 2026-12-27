@@ -30,6 +30,7 @@ var entries: Array = []
 var player_id: int = 0
 var _next_id: int = 0
 var ice: Dictionary = {}   # ids of the icy spots (id -> true). They belong to the place: what stands there can change
+var frost: Dictionary = {}   # id -> enemy moves left of the Frost Dragon's ice (set by Combat)
 var jam: Dictionary = {}   # Amplifier id -> enemy turns left jammed (set by Combat)
 
 func _init(sides: Array = Balance.START_SIDES) -> void:
@@ -106,7 +107,7 @@ func back_target(from: int, steps: int) -> int:
 # ---- ice: nobody can stop on it ----
 
 func is_icy(i: int) -> bool:
-	return ice.has(id_at(i))
+	return ice.has(id_at(i)) or frost.has(id_at(i))
 
 ## Makes n ordinary entries of every side icy, plots and spaces alike.
 func freeze_sides(n: int, rng: RandomNumberGenerator) -> void:
@@ -293,6 +294,7 @@ func remove(id: int, protected_id: int = -1) -> bool:
 		return false
 	entries.remove_at(index_of(id))
 	ice.erase(id)
+	frost.erase(id)
 	return true
 
 func can_upgrade(id: int) -> bool:

@@ -37,6 +37,7 @@ var hazards: Dictionary = {}    # id -> {kind, pass, land, level}; on plots, but
 var kegs: Dictionary = {}       # the witch's: id of the space -> damage it would do now
 var threw: bool = false         # she has thrown one this turn
 var depth: int = 0              # rows of the map behind you: the traps get stronger with it
+var wind: int = 0               # the Frost Wolf: your next move goes this much further
 var brace: int = 0              # damage that still cancels a wound-up Brute's next move (0 = nothing to cancel)
 var staggered: bool = false     # ... and it was dealt
 var lock: Dictionary = {}       # id -> landings left
@@ -66,7 +67,7 @@ func _init(r: RunState, name: String, depth_in: int, elite: bool = false) -> voi
 	run = r
 	depth = depth_in
 	enemy_name = name
-	is_boss = name == Enemies.BOSS
+	is_boss = name in Enemies.BOSSES.values()
 	is_elite = elite
 	tower_due = elite
 	enemy_max = Enemies.max_hp(name, depth, elite)
@@ -90,7 +91,34 @@ func intent() -> Array:
 		return ["build", "spikes"]   # no working Amplifier to jam: build instead
 	if mv[0] == "spread" and _spread_targets().is_empty():
 		return ["build", "ooze"]
+	if mv[0] == "web" and _web_targets().is_empty():
+		return ["build", "spikes"]
+	if mv[0] == "crack" and _crack_targets().is_empty():   # all the ice is cracked
+		return ["build", "spikes"]
 	return mv
+
+## Where a slide ends, if nothing is built there yet. Never a corner.
+func _web_targets() -> Array:
+	var b := run.board
+	var r: Array = []
+	for i in b.size():
+		var e: Dictionary = b.entries[i]
+		if b.is_icy(i - 1) and not b.is_icy(i) and not e["corner"] and e["id"] != b.player_id and not hazards.has(e["id"]):
+			r.append(e["id"])
+	return r
+
+func _crack_targets() -> Array:
+	return run.board.ice.keys().filter(func(id): return not hazards.has(id) and id != run.board.player_id)
+
+## Ordinary entries a little way ahead, where nobody slides past, with nothing built there.
+func _snow_targets(from: int, to: int) -> Array:
+	var b := run.board
+	var r: Array = []
+	for k in range(from, mini(to, b.size() - 1) + 1):
+		var i := b.player_index() + k
+		if not b.entry(i)["corner"] and not b.is_icy(i) and not hazards.has(b.id_at(i)):
+			r.append(b.id_at(i))
+	return r
 
 ## Ordinary entries next to an Ooze that it can spread to.
 func _spread_targets() -> Array:
@@ -130,6 +158,12 @@ func intent_text() -> String:
 		"staggered": return "Staggered: does nothing"
 		"spread": return "Ooze spreads to a space beside it"
 		"curse": return "Curse the space you end on: it does nothing for %d landings" % Balance.CURSE_LANDINGS
+		"web": return "%s where a slide ends" % Enemies.hazard_label(Enemies.new_hazard("web", depth))
+		"breath": return "Breathe frost: this whole side is ice for %d turns" % Balance.BREATH_TURNS
+		"howl": return "Howl up a wind: your next move goes %d further" % Balance.WIND_STEPS
+		"snow": return "Snow Wall: stops you, melts after %d turns" % Balance.SNOW_MELT
+		"crack": return "%s on an icy spot" % Enemies.hazard_label(Enemies.new_hazard("crack", depth))
+		"rest": return "Catches its breath: does nothing"
 		"shove": return "Shove you back %d, and set off a trap there" % Balance.SHOVE_STEPS
 		"lock": return "Lock a space (%d landings)" % Balance.LOCK_LANDINGS
 		"jam": return "Jam an Amplifier (%d turns)" % Balance.JAM_TURNS
@@ -153,6 +187,12 @@ func intent_glyphs() -> String:
 		"spread": return "{ooze}{go}"
 		"curse": return "{lock}{land}"
 		"windup": return "{dots}"
+		"web": return "{web} " + Enemies.hazard_glyphs(Enemies.new_hazard("web", depth))
+		"breath": return "{ice}%d" % Balance.BREATH_TURNS
+		"howl": return "{wind}+%d" % Balance.WIND_STEPS
+		"snow": return "{snow_wall} {stop}"
+		"crack": return "{crack} " + Enemies.hazard_glyphs(Enemies.new_hazard("crack", depth))
+		"rest": return "{dots}"
 		"shove": return "{shove}%d" % Balance.SHOVE_STEPS
 		"lock": return "{lock}%d" % Balance.LOCK_LANDINGS
 		"jam": return "{nobolt}%d" % Balance.JAM_TURNS
@@ -204,7 +244,7 @@ func options() -> Array:
 			var cost: int = 0 if nudge == 0 else Balance.NUDGE_COST
 			if nudge != 0 and not can_nudge():
 				continue
-			var steps: int = dice[di] + nudge
+			var steps: int = dice[di] + nudge + wind
 			if steps < 1:
 				continue
 			out.append({"die": di, "nudge": nudge, "steps": steps, "cost": cost,
@@ -279,14 +319,14 @@ func path_of(from: int, steps: int) -> Dictionary:
 	for k in range(1, steps):
 		var i := (from + k) % n
 		var h = _trap_at(i)
-		if h != null and h["kind"] == "wall":
+		if h != null and Enemies.stops(h["kind"]):
 			return {"passed": passed, "landed": i, "wall": true, "slid": 0}
 		passed.append(i)
 	var to := (from + steps) % n
 	var slid := 0
 	while b.is_icy(to):
 		var h = _trap_at(to)
-		if h != null and h["kind"] == "wall":   # it stops a slide too
+		if h != null and Enemies.stops(h["kind"]):   # it stops a slide too
 			break
 		passed.append(to)
 		to = (to + 1) % n
@@ -301,18 +341,20 @@ func preview(steps: int) -> Dictionary:
 	var block := run.block
 	var lost_pass := 0
 	var blocked := 0
-	for i in p["passed"]:
+	for k in p["passed"].size():
+		var i: int = p["passed"][k]
 		var e: Dictionary = b.entry(i)
 		if e["corner"] and b.corner_data(i)["pass"] == "banner_block":
 			block += Balance.BANNER_PASS_BLOCK
 		elif b.up_at(i) and e["type"] == "D":
 			block += Balance.DEFEND_UP_PASS_BLOCK
 		var h = _trap_at(i)
-		if h != null and h["pass"] > 0:
-			var s := mini(block, h["pass"])
+		var toll := _toll(h, _slides_over(k, p))
+		if toll > 0:
+			var s := mini(block, toll)
 			block -= s
 			blocked += s
-			lost_pass += h["pass"] - s
+			lost_pass += toll - s
 	var lost_land := 0
 	var hl = _trap_at(p["landed"])
 	if hl != null and hl["land"] > 0:
@@ -337,7 +379,8 @@ func forecast(o: Dictionary) -> Dictionary:
 	var cap := maxi(run.charge, b.charge_cap())
 	var tk := run.tokens
 	var bites := b.has_set("D")
-	for i in p["passed"]:
+	for k in p["passed"].size():
+		var i: int = p["passed"][k]
 		var e: Dictionary = b.entry(i)
 		dealt += kegs.get(e["id"], 0)
 		if e["corner"]:
@@ -362,11 +405,12 @@ func forecast(o: Dictionary) -> Dictionary:
 				"D": block += Balance.DEFEND_UP_PASS_BLOCK
 				"C": ch = mini(cap, ch + Balance.CHARGE_UP_PASS_GAIN)
 		var h = _trap_at(i)
-		if h != null and h["pass"] > 0:
-			var s := mini(block, h["pass"])
+		var toll := _toll(h, _slides_over(k, p))
+		if toll > 0:
+			var s := mini(block, toll)
 			block -= s
 			soaked += s
-			hp -= h["pass"] - s
+			hp -= toll - s
 			if bites: dealt += s
 	var li: int = p["landed"]
 	var le: Dictionary = b.entry(li)
@@ -444,6 +488,7 @@ func play(o: Dictionary) -> void:
 		_ev({"t": "charge", "n": -o["cost"], "total": run.charge, "why": "nudge"})
 	_ev({"t": "move", "die": o["die"], "nudge": o["nudge"], "steps": o["steps"]})
 	dice = []
+	wind = 0
 	phase = "resolving"
 	log = ""
 	if _move(o["steps"], true):
@@ -483,7 +528,7 @@ func _move(steps: int, allow_event: bool) -> bool:
 	for k in p["passed"].size():
 		var i: int = p["passed"][k]
 		_ev(_step_to(k, p))
-		_pass(i)
+		_pass(i, _slides_over(k, p))
 		if _check_over():
 			return false
 	b.player_id = b.id_at(p["landed"])
@@ -512,7 +557,15 @@ func _back_to(to: int) -> void:
 		_ev({"t": "step", "to": i, "id": b.id_at(i), "back": true})
 	b.player_id = b.id_at(to)
 
-func _pass(i: int) -> void:
+## True if space k of the path p is ice that carries you on, not ice you walk over.
+func _slides_over(k: int, p: Dictionary) -> bool:
+	return k >= p["passed"].size() - p["slid"]
+
+## The damage of a trap (or null) for going past it.
+func _toll(h: Variant, slides: bool) -> int:
+	return 0 if h == null else h["pass"] + (h.get("slide", 0) if slides else 0)
+
+func _pass(i: int, slides: bool = false) -> void:
 	_blow(i)
 	var b := run.board
 	var e: Dictionary = b.entry(i)
@@ -545,11 +598,16 @@ func _pass(i: int) -> void:
 				_add_charge(Balance.CHARGE_UP_PASS_GAIN)
 				_say("Charge+ pass: +%d Charge." % Balance.CHARGE_UP_PASS_GAIN)
 	var h = hazards.get(e["id"])
-	if h != null and h["pass"] > 0:
-		_ev({"t": "pass", "at": i, "id": e["id"], "what": h["kind"], "dmg": h["pass"]})
-		var lost := _hurt(h["pass"], i, h["kind"], false)
+	var toll := _toll(h, slides)
+	if toll > 0:
+		_ev({"t": "pass", "at": i, "id": e["id"], "what": h["kind"], "dmg": toll})
+		var lost := _hurt(toll, i, h["kind"], false)
 		dmg_pass += lost[0]
 		_say("Passed %s: %d damage%s." % [Balance.HAZARDS[h["kind"]]["name"], lost[0], _blocked(lost)])
+		if h.get("slide", 0) > 0:
+			hazards.erase(e["id"])
+			_say("The ice closes again.")
+			_ev({"t": "trap_break", "at": i, "id": e["id"], "hazard": h["kind"]})
 
 func _blocked(lost: Array) -> String:
 	return "" if lost[1] == 0 else " (%d blocked)" % lost[1]
@@ -936,6 +994,8 @@ func _enemy_act(extra: bool) -> void:
 	move_index += 1
 	brace = 0
 	staggered = false
+	if not extra:
+		_melt()
 	_ev({"t": "enemy", "name": enemy_name, "move": mv[0], "frenzy": extra})
 	var t := enemy_name + (" (Frenzy): " if extra else ": ")
 	match mv[0]:
@@ -952,6 +1012,24 @@ func _enemy_act(extra: bool) -> void:
 			t += _spread()
 		"curse":
 			t += _curse()
+		"web":
+			t += _set_trap("web", _web_targets(), "spins a Frost Web.")
+		"crack":
+			t += _set_trap("crack", _crack_targets(), "cracks the ice.")
+		"snow":
+			t += _set_trap("snow_wall", _snow_targets(1, 6), "rolls up a Snow Wall.")
+		"breath":
+			for i in run.board.side_indices(run.board.index_of(target_id)):
+				run.board.frost[run.board.id_at(i)] = Balance.BREATH_TURNS
+			_ev({"t": "breath", "ids": run.board.frost.keys()})
+			t += "freezes a whole side of the wall."
+		"howl":
+			wind = Balance.WIND_STEPS
+			_ev({"t": "howl", "n": wind})
+			t += "howls. The wind takes your next move %d further." % wind
+		"rest":
+			_ev({"t": "rest"})
+			t += "catches its breath."
 		"shove":
 			var from := run.board.player_index()
 			var ni := run.board.back_target(from, Balance.SHOVE_STEPS)
@@ -986,7 +1064,8 @@ func _choose_plot() -> int:
 		if id == run.board.player_id:
 			continue
 		if hazards.has(id):
-			taken.append(id)
+			if not hazards[id]["kind"] in ["snow_wall", "crack"]:   # these don't get stronger
+				taken.append(id)
 		else:
 			free.append(id)
 	var pool := free if not free.is_empty() else taken
@@ -999,9 +1078,61 @@ func _pick_target() -> void:
 	match intent()[0]:
 		"build": target_id = _choose_plot()
 		"spread": target_id = _any(_spread_targets())
+		"breath": target_id = _middle(run.rng.randi_range(0, 3))
+		"web": target_id = _any(_web_targets())
+		"crack": target_id = _any(_crack_targets())
+		"snow": target_id = _any(_snow_targets(Balance.SNOW_AHEAD[0], Balance.SNOW_AHEAD[1]))
+
+## The middle entry of side 0 to 3, which stands for the whole side.
+func _middle(side: int) -> int:
+	var corners := range(run.board.size()).filter(func(i): return run.board.entries[i]["corner"])
+	var ids: Array = run.board.side_indices(corners[side] + 1)
+	return run.board.id_at(ids[ids.size() / 2]) if not ids.is_empty() else -1
+
+## The entries the shown move is about: the plot it builds on, or the side a Frost Dragon will freeze.
+func target_ids() -> Array:
+	if target_id < 0:
+		return []
+	if intent()[0] == "breath":
+		return run.board.side_indices(run.board.index_of(target_id)).map(func(i): return run.board.id_at(i))
+	return [target_id]
 
 func _any(ids: Array) -> int:
 	return -1 if ids.is_empty() else ids[run.rng.randi_range(0, ids.size() - 1)]
+
+## Builds a trap that isn't tied to plots on the shown target, or on another of `spots` if that one is taken by now.
+func _set_trap(kind: String, spots: Array, what: String) -> String:
+	var id := target_id
+	if id < 0 or hazards.has(id) or id == run.board.player_id:
+		id = _any(spots)
+	if id < 0:
+		_ev({"t": "build_fail"})
+		return "finds no place to build."
+	hazards[id] = Enemies.new_hazard(kind, depth)
+	var ev: Dictionary = hazards[id].duplicate()
+	ev.merge({"t": "build", "at": run.board.index_of(id), "id": id, "hazard": kind})
+	_ev(ev)
+	return what
+
+## Snow Walls melt, and so does the Frost Dragon's ice.
+func _melt() -> void:
+	var f := run.board.frost
+	var had := f.size()
+	for id in f.keys():
+		f[id] -= 1
+		if f[id] <= 0:
+			f.erase(id)
+	if f.size() < had:
+		_ev({"t": "thaw"})
+	var gone: Array = []
+	for id in hazards.keys():
+		if hazards[id].has("melt"):
+			hazards[id]["melt"] -= 1
+			if hazards[id]["melt"] <= 0:
+				hazards.erase(id)
+				gone.append(id)
+	if not gone.is_empty():
+		_ev({"t": "sweep", "ids": gone})
 
 func _spread() -> String:
 	var spots := _spread_targets()
@@ -1085,7 +1216,7 @@ func _do_lock() -> String:
 func event_spots() -> Array:
 	var out: Array = []
 	for e in run.board.entries:
-		if e["corner"] or e["id"] == run.board.player_id or hazards.has(e["id"]) or run.board.ice.has(e["id"]):
+		if e["corner"] or e["id"] == run.board.player_id or hazards.has(e["id"]) or run.board.is_icy(run.board.index_of(e["id"])):
 			continue
 		out.append(e["id"])
 	return out
@@ -1127,6 +1258,7 @@ func _end(p: String) -> void:
 	kegs.clear()
 	lock.clear()
 	run.board.jam.clear()
+	run.board.frost.clear()
 	event_id = -1
 	target_id = -1
 	_ev({"t": "clear"})

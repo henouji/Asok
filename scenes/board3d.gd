@@ -9,6 +9,8 @@ extends Node3D
 const ENEMY_COL := {
 	"Slime": Color("#4fb85f"), "Brute": Color("#d0742f"), "Hexer": Color("#8a55d4"),
 	"Shover": Color("#d29a1e"), "Warden": Color("#5c6b8a"),
+	"Ice Spider": Color("#3f6fb5"), "Frost Wolf": Color("#6f8bb0"), "Snowman": Color("#5fb4d8"), "Mammoth": Color("#a06238"),
+	"Frost Dragon": Color("#3a8fc9"),
 }
 const DIE_SCALE := 0.62
 const ENEMY_SCALE := 0.85
@@ -160,12 +162,17 @@ func _tag(n: MeshInstance3D, g: Dictionary, origin: Vector3) -> void:
 
 # ---------------------------------------------------------------- board
 
-func set_board(b: Board, animate: bool = false) -> void:
-	board = b
+## Everything about the ring that the models show: when it changes they are built again.
+func board_sig(b: Board) -> String:
 	var sig := str(b.size())
 	for i in b.size():
 		var e: Dictionary = b.entries[i]
 		sig += "|%d%s%s%s%s%s%s" % [e["id"], e["type"], b.up_at(i), b.primed(i), b.jam.has(e["id"]), "".join(b.sets_at(i)), b.is_icy(i)]
+	return sig
+
+func set_board(b: Board, animate: bool = false) -> void:
+	board = b
+	var sig := board_sig(b)
 	if sig == _sig:
 		return
 	var first := _sig == ""
@@ -236,7 +243,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 		cam.copy_from(view_goal())
 	enemy.position = lay["center"]
 	for id in hz.keys():
-		_place_on(hz[id]["node"], id, _hazard_height(id))
+		_place_on(hz[id]["node"], id, _hazard_height(id, hz[id]["kind"]))
 	for id in locks.keys():
 		_place_on(locks[id], id, 8)
 	if banner_id >= 0:
@@ -702,7 +709,7 @@ func hazard_top(id: int) -> Vector3:
 
 ## The model of a monster; the tinted "enemy" figure stands in for one that has none yet.
 static func enemy_model(nm: String) -> String:
-	var key := "enemy_" + nm.to_lower()
+	var key := "enemy_" + nm.to_lower().replace(" ", "_")
 	return key if Vox.has(key) else "enemy"
 
 func set_enemy(nm: String) -> void:
@@ -780,7 +787,9 @@ func _hz_scale(lvl: int) -> Vector3:
 ## Height, in cubes, of Ooze that spread to a space: on top of its gun or shield, so that both show.
 const OOZE_ON_TOP := 9
 
-func _hazard_height(id: int) -> int:
+func _hazard_height(id: int, kind: String = "") -> int:
+	if kind in ["web", "snow_wall", "crack"] and not board.is_plot(board.index_of(id)):
+		return 7   # round the gun, not over it
 	return 4 if board.is_plot(board.index_of(id)) else OOZE_ON_TOP
 
 func _place_on(n: Node3D, id: int, y_cubes: int) -> void:
@@ -798,7 +807,7 @@ func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1
 	var sz := Vox.size_of(kind)
 	_tag(n, Vox.grid(kind), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
 	deco.add_child(n)
-	_place_on(n, id, _hazard_height(id))
+	_place_on(n, id, _hazard_height(id, kind))
 	var target_scale := _hz_scale(lvl)
 	hz[id] = {"node": n, "kind": kind, "level": lvl}
 	if not animate:
@@ -806,10 +815,10 @@ func add_hazard(id: int, kind: String, lvl: int, animate: bool, speed: float = 1
 		return
 	var tw := create_tween().set_speed_scale(speed)
 	match kind:
-		"wall":   # a Wall rises
+		"wall", "snow_wall", "crack":   # a Wall rises
 			n.scale = Vector3(1, 0.02, 1)
 			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		"rot", "ooze":   # spreads over the space
+		"rot", "ooze", "web":   # spreads over the space
 			n.scale = Vector3(0.05, 1, 0.05)
 			tw.tween_property(n, "scale", target_scale, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_:   # drops in from above
