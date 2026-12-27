@@ -63,6 +63,8 @@ const ART := {
 	"chest": "<path d='M4 14q0-8 6-8h12q6 0 6 8v13H4z' fill='#b5773c'" + O + "/><path d='M4 15h24' stroke='#3a3550' stroke-width='2.400'/><rect x='13' y='12' width='6' height='8' rx='1' fill='#f2b724'" + O + "/>",
 	"rest": "<path d='M16 3q9 8 7 15-2 5-7 5t-7-5q-1-4 3-7 0 3 2 4 3-5 2-12z' fill='#ff8a2a'" + O + "/><path d='M5 28l22-5M5 23l22 5' stroke='#3a3550' stroke-width='5' stroke-linecap='round'/><path d='M5 28l22-5M5 23l22 5' stroke='#b5773c' stroke-width='2.200' stroke-linecap='round'/>",
 	# doing things
+	"throw": "<path d='M4 17Q9 3 21 8' stroke='#3a3550' stroke-width='6' fill='none' stroke-linecap='round'/><path d='M19 1l10 8-11 6z' fill='#fffdf6'" + O + "/><path d='M4 17Q9 3 21 8' stroke='#fffdf6' stroke-width='2.600' fill='none' stroke-linecap='round'/><path d='M12 18h12q4 5 0 11H12q-4-6 0-11z' fill='#b5773c'" + O + "/><path d='M11 21.500h14M11 26h14' stroke='#3a3550' stroke-width='2'/>",
+	"boom": "<path d='M16 1l3 6 7-4-1 8 6 4-6 4 1 8-7-3-3 7-4-7-7 3 1-8-5-4 5-4-1-8 7 4z' fill='#ff8a2a'" + O + "/><path d='M11 8h10q4 7 0 15H11q-4-8 0-15z' fill='#b5773c'" + O + "/><path d='M9.500 12h13M9.500 19h13' stroke='#3a3550' stroke-width='2.200'/>",
 	"die": DIE + PIP,
 	"reroll": "<path d='M26 12A11 11 0 1 0 27 19' stroke='#3a3550' stroke-width='7' fill='none' stroke-linecap='round'/><path d='M29 3v12H17z' fill='#fffdf6'" + O + "/><path d='M25 11A11 11 0 1 0 27 19' stroke='#fffdf6' stroke-width='3' fill='none' stroke-linecap='round'/>",
 	"token": "<circle cx='16' cy='16' r='13' fill='#f2b724'" + O + "/><path d='M22 13A7 7 0 1 0 22.500 18.500' stroke='#3a3550' stroke-width='3.400' fill='none' stroke-linecap='round'/><path d='M25 7v8.500h-8.500z' fill='#3a3550'/>",
@@ -76,7 +78,7 @@ const KEY := [["land", "land on it"], ["pass", "pass it"], ["hit", "damage"], ["
 	["heart", "HP"], ["keg", "Charge"], ["token", "reroll token"], ["set", "set bonus"], ["plus", "upgrade"],
 	["nudge", "nudge by 1"], ["ok", "safe"], ["level", "level"], ["wins", "fights won"],
 	["turn", "turns"], ["crown", "boss"], ["elite", "Elite"], ["tower", "tower"], ["seed", "seed"],
-	["banner", "next space x2"], ["fire", "burning"]]
+	["banner", "next space x2"], ["fire", "burning"], ["boom", "thrown keg"]]
 
 static var _cache := {}
 static var _token: RegEx = null

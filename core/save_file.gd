@@ -49,6 +49,7 @@ static func read() -> RunState:
 	if d["combat"] != null:
 		run.combat = Combat.new(run, d["combat"]["enemy_name"], 0)
 		_fill(run.combat, d["combat"])
+		_fill(run, d["run"])   # a new fight sets things in the run, such as the witch's Charge
 		run.combat.events = []   # what was still to be played back is over
 	run.rng.seed = d["rng_seed"]
 	run.rng.state = d["rng_state"]

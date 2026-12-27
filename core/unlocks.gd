@@ -1,11 +1,12 @@
 class_name Unlocks
 extends RefCounted
 ## What the player has unlocked, kept between runs. Unlocks are new ways to play, never extra power.
-## To add one: a line in LIST (model: the voxel model that stands for it) and its condition in _earned(). Then ask Unlocks.has(id) where it matters.
+## To add one: a line in LIST (model: the voxel model that stands for it, text: what to do with it, shown when it is new) and its condition in _earned(). Then ask Unlocks.has(id) where it matters.
 ## A run that ends calls record(), and run.unlocked holds what was new, for the screen to show.
 
 const LIST := {
-	"witch": {"name": "The Witch", "how": "Beat the Warden", "model": "witch"},
+	"witch": {"name": "The Witch", "how": "Beat the Warden", "model": "witch",
+		"text": "Pick her when you start a new run."},
 }
 
 ## Scripts and tests start with nothing unlocked and save nothing, unless they set `path` and `on`.

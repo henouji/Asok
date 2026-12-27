@@ -322,10 +322,25 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 
 ## Unlocks
 
-- Chosen by the user 2026-12-27, from five ideas: **the witch**, a second playable character, on the first win; a second
+- Chosen by the user 2026-12-27, from five ideas: **the witch**, a second playable character (see Characters), on the first win; a second
   world, the **Frozen Keep**; and **new towers**, one per milestone. Unlocks add ways to play, not permanent power.
 - They are kept between runs, apart from the saved run. The practice game unlocks nothing. The list and the
   conditions are in `core/unlocks.gd`.
+- When a run unlocks something, a panel over the end screen says what it is.
+
+## Characters
+
+- New run asks who to play once there is more than the Knight. The list is in `core/heroes.gd`.
+- **The Knight** (30 HP): his Attacks fire all the Charge he holds.
+- **The Witch** (20 HP*), unlocked by the first win. The user's words for her: "She throws powder kegs onto spaces, which
+  blow up when she passes them again. You plan a lap ahead instead of just reacting." The details below are not confirmed yet:
+  - Her Attacks use no Charge and get nothing from it.* Nudges, Cannons and the Wizard Tower work as for the Knight.
+  - She starts each fight with 1 Charge.*
+  - Once a turn, before or after the roll, she can throw a keg for 1 Charge onto any space or plot but a corner, her own space or one that
+    holds a keg.*
+  - It blows up when she passes it, lands on it or is shoved onto it: 3 damage, 3 more for each turn it has waited, 12 at most.*
+  - It takes a trap on that space along before the trap does anything.*
+  - Kegs left over go when the fight ends.*
 
 ## Sound
 

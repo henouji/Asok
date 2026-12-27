@@ -89,15 +89,26 @@ func show_start() -> void:
 	s.main = self
 	_swap(s, "start")
 
+## New run, from the menu or an end screen (`over`): the panel asks for what there is to choose or lose. Without
+## either it starts right away.
+func new_run(over: Control, seed_text: String = "") -> void:
+	if SaveFile.exists() or Heroes.available().size() > 1:
+		var p := NewRunPanel.new()
+		p.main = self
+		p.seed_text = seed_text
+		over.add_child(p)
+	else:
+		start_run(seed_text)
+
 ## seed_text blank or invalid = random. A newcomer gets the practice game first.
-func start_run(seed_text: String) -> void:
+func start_run(seed_text: String, hero: String = "knight") -> void:
 	var typed := seed_text.strip_edges().is_valid_int()
 	if Settings.tutorial and not typed:
 		start_training()
 		return
 	var sd := int(seed_text) if typed else RunState.random_seed()
 	launch_seed = ""
-	run = RunState.new(sd)
+	run = RunState.new(sd, hero)
 	kind = ""   # a new screen, also when it is of the same kind (Skip on the practice map)
 	refresh()
 
@@ -134,11 +145,13 @@ func refresh() -> void:
 		return
 	if run.phase == "victory" or not run.training and (run.fights_won > 0 or run.phase == "defeat"):
 		_not_new()
+	var fresh: Array = []   # unlocked just now
 	if run.training:
 		pass   # never saved
 	elif run.phase in ["victory", "defeat"]:
 		SaveFile.clear()
-		run.unlocked += Unlocks.record(run)
+		fresh = Unlocks.record(run)
+		run.unlocked += fresh
 	else:
 		SaveFile.write(run)
 	var k: String = run.phase
@@ -160,3 +173,14 @@ func refresh() -> void:
 		_swap(s, k)
 	else:
 		screen.refresh()
+	if not fresh.is_empty():
+		_show_unlocks(fresh)
+
+## What this run unlocked, over the end screen, once the player has seen how the run went.
+func _show_unlocks(ids: Array) -> void:
+	var on := screen
+	await get_tree().create_timer(1.6).timeout
+	if is_instance_valid(on) and screen == on:
+		var p := UnlockPanel.new()
+		p.ids = ids
+		on.add_child(p)

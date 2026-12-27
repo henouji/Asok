@@ -69,6 +69,8 @@ var banner_id := -1
 var knight: Node3D
 var knight_mesh: MeshInstance3D
 var knight_i := 0
+var hero := "knight"         # whose model walks the wall (see Heroes); set it before the board is added
+var kegs := {}               # the witch's: entry id -> node
 var enemy: Node3D
 var enemy_mesh: MeshInstance3D
 var enemy_name := ""
@@ -113,8 +115,10 @@ func _ready() -> void:
 	add_child(frames)
 	knight = Node3D.new()
 	knight_mesh = MeshInstance3D.new()
-	knight_mesh.mesh = VoxelMesh.model("knight")
-	_tag(knight_mesh, Vox.grid("knight"), Vector3(3, 0, 2))
+	var hm: String = Heroes.DATA[hero]["model"]
+	var hs := Vox.size_of(hm)
+	knight_mesh.mesh = VoxelMesh.model(hm)
+	_tag(knight_mesh, Vox.grid(hm), Vector3(hs.x / 2.0, 0, hs.z / 2.0))
 	knight.add_child(knight_mesh)
 	add_child(knight)
 	here = MeshInstance3D.new()
@@ -672,7 +676,11 @@ func pick_die(s: Vector2) -> int:
 	return -1
 
 func knight_head() -> Vector3:
-	return knight.position + Vector3(0, 13 * Vox.UNIT, 0)
+	return knight.position + Vector3(0, _hero_top() * Vox.UNIT, 0)
+
+## Just over the player's head, in cubes.
+func _hero_top() -> float:
+	return 13.0 if hero == "knight" else Vox.size_of(Heroes.DATA[hero]["model"]).y + 1.0
 
 func enemy_head() -> Vector3:
 	return enemy.position + Vector3(0, (_enemy_size.y + 0.5) * Vox.UNIT * _enemy_scale, 0)
@@ -734,6 +742,12 @@ func sync(c: Combat) -> void:
 		elif hz[id]["level"] != lvl:
 			hz[id]["level"] = lvl
 			hz[id]["node"].scale = _hz_scale(lvl)
+	for id in kegs.keys():
+		if not c.kegs.has(id):
+			remove_keg(id, false)
+	for id in c.kegs:
+		if not kegs.has(id):
+			add_keg(id)
 	for id in locks.keys():
 		if not c.lock.has(id):
 			locks[id].queue_free()
@@ -832,6 +846,57 @@ func remove_hazard(id: int, with_burst: bool) -> void:
 		burst(n.position + Vector3(0, 0.4, 0), cols, 14, 2.0)
 	n.queue_free()
 	hz.erase(id)
+
+## The witch's keg on a space, beside its gun. With `fly` she throws it there; returns the flight time at speed 1.
+func add_keg(id: int, fly: bool = false, speed: float = 1.0) -> float:
+	var i := board.index_of(id)
+	if i < 0:
+		return 0.0
+	var n := MeshInstance3D.new()
+	var sz := Vox.size_of("keg")
+	n.mesh = VoxelMesh.model("keg")
+	_tag(n, Vox.grid("keg"), Vector3(sz.x / 2.0, 0, sz.z / 2.0))
+	n.scale = Vector3.ONE * KEG_SCALE
+	deco.add_child(n)
+	kegs[id] = n
+	var end := keg_spot(i)
+	n.position = end
+	if not fly:
+		return 0.0
+	var start := knight_head()
+	var dur := 0.42
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_method(func(t: float):
+		n.position = start.lerp(end, t) + Vector3(0, sin(t * PI) * 1.1, 0)
+		n.rotation.x = t * TAU, 0.0, 1.0, dur)
+	tw.tween_callback(func():
+		n.rotation.x = 0.0
+		dust(end))
+	return dur
+
+const KEG_SCALE := 0.75
+
+func keg_spot(i: int) -> Vector3:
+	var p := BoardLayout.stand(lay, i)
+	return p + Vector3(0, 3 * Vox.UNIT, 0) if hz.has(board.id_at(i)) else p
+
+func remove_keg(id: int, boom: bool) -> void:
+	if not kegs.has(id):
+		return
+	var n: Node3D = kegs[id]
+	kegs.erase(id)
+	if boom:
+		var at := n.position + Vector3(0, 0.25, 0)
+		burst(at, [Color("#ff8a2a"), Color("#ffd45e"), Color("#fff3c4")], 18, 2.2)
+		burst(at, [Color("#6b6570"), Color("#c9c4ba"), Color("#b5773c")], 12, 1.5)
+	n.queue_free()
+
+## Every keg swells a little: it does more damage now.
+func grow_kegs(speed: float = 1.0) -> void:
+	for id in kegs:
+		var tw := create_tween().set_speed_scale(speed)
+		tw.tween_property(kegs[id], "scale", Vector3.ONE * KEG_SCALE * 1.3, 0.1)
+		tw.tween_property(kegs[id], "scale", Vector3.ONE * KEG_SCALE, 0.2)
 
 func add_lock(id: int, animate: bool, speed: float = 1.0) -> void:
 	var n := MeshInstance3D.new()
@@ -1279,7 +1344,7 @@ func _process(dt: float) -> void:
 	here.visible = show_here and enemy_alive and knight.visible and knight.rotation.x == 0.0 and lay.size() > 0 \
 		and knight.position.distance_to(BoardLayout.stand(lay, knight_i)) < 0.02
 	here.basis = cam.basis.scaled(Vector3.ONE * 0.6)
-	here.position = knight.position + Vector3(0, 13.0 * Vox.UNIT + 0.05 * sin(_t * 4.0), 0)
+	here.position = knight.position + Vector3(0, _hero_top() * Vox.UNIT + 0.05 * sin(_t * 4.0), 0)
 	for k in _glints.size():
 		var glow := maxf(0.0, sin(_t * (0.9 + 0.13 * (k % 5)) + k * 1.7) - 0.55) / 0.45
 		_glints[k].scale = Vector3(1.5 * glow, 0.2, 1.5 * glow)

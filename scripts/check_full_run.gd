@@ -7,7 +7,7 @@ extends SceneTree
 ## --no-swaps (never take a Swap at a level-up), --towers battery,banner (Tower cards are only these,
 ## to see what each tower is worth), --worth shrine=0,forge=8 (how much the bot likes them),
 ## --from N (first seed, to split a long check over processes), --reroll 5,3,1 (see reroll_min),
-## --map random (see map_policy), --likes D=9 (how much it likes a kind of space, to try a build).
+## --map random (see map_policy), --hero witch, --kegs never|near (see keg_policy), --likes D=9 (how much it likes a kind of space, to try a build).
 
 var worth := TOWER_WORTH.duplicate()
 var likes := {"A": 5.0, "R": 5.5, "X": 4.0, "H": 4.0, "L": 4.5, "K": 3.0, "C": 2.5, "D": 2.0}
@@ -47,6 +47,38 @@ func _should_reroll(c: Combat) -> bool:
 	c.dice = keep
 	return sum / 6.0 - have > reroll_min[c.run.tokens]
 
+## The witch: the space for a keg this turn, or -1. It weighs the move the bot would then make, and what the keg is
+## worth later if that move doesn't set it off, against keeping the Charge.
+var keg_later := 0.7
+var keg_hold := 1.0
+var keg_policy := "plan"   # --kegs: "never", or "near" (only what this move sets off)
+
+func _keg_pick(c: Combat) -> int:
+	if keg_policy == "never" or not c.can_throw():
+		return -1
+	var b := c.run.board
+	var best := -1
+	var bs := _best_score(c) + keg_hold
+	c.run.charge -= Balance.KEG_COST
+	for id in c.keg_targets():
+		var away := posmod(b.index_of(id) - b.player_index(), b.size())
+		c.kegs[id] = Balance.KEG_DAMAGE
+		for o in c.options():
+			var p := c.path_of(b.player_index(), o["steps"])
+			var s := _score(c, o)
+			if p["landed"] != b.index_of(id) and not b.index_of(id) in p["passed"]:
+				if keg_policy == "near":
+					continue
+				var turns := maxi(1, away / 4)
+				var dmg := mini(Balance.KEG_MAX, Balance.KEG_DAMAGE + Balance.KEG_GROW * turns)
+				s += keg_later * minf(dmg, c.enemy_hp) * pow(0.93, turns) * (1.0 if c.enemy_hp > 9 * turns else 0.4)
+			if s > bs:
+				bs = s
+				best = id
+		c.kegs.erase(id)
+	c.run.charge += Balance.KEG_COST
+	return best
+
 func _score(c: Combat, o: Dictionary) -> float:
 	var r := c.run
 	var b := r.board
@@ -59,11 +91,16 @@ func _score(c: Combat, o: Dictionary) -> float:
 	var s := 0.0
 	# damage this move would take: weigh it more when HP is low
 	s -= p["total"] * (1.5 if hp_frac > 0.5 else 3.0)
+	var boom: int = c.kegs.get(id, 0)
+	for i in p["passed"]:
+		boom += c.kegs.get(b.id_at(i), 0)
+	s += boom
+	if boom >= c.enemy_hp: s += 100.0
 	if p["blocked"] > 0 and b.has_set("D"):   # it hits back
 		s += p["blocked"]
 	if p["total"] >= r.hp:
 		s -= 1000.0
-	var h = c.hazards.get(id)
+	var h = null if c.kegs.has(id) else c.hazards.get(id)
 	if h != null:
 		if h["kind"] == "rot": s -= 2.0 * ch
 		if h["kind"] == "ooze": s -= 2.0
@@ -97,10 +134,10 @@ func _score(c: Combat, o: Dictionary) -> float:
 		match e["type"]:
 			"A":
 				var dmg: int = (Balance.ATTACK_UP_BASE if b.up_at(li) else Balance.ATTACK_BASE) \
-					+ Balance.ATTACK_PER_CHARGE * ch
+					+ Balance.ATTACK_PER_CHARGE * c.attack_charge(ch)
 				s += dmg * twice
 				if dmg * twice + extra >= c.enemy_hp: s += 100.0
-				elif ch == 0: s -= 2.0 * twice
+				elif ch == 0 and c.run.hero != "witch": s -= 2.0 * twice
 			"D":
 				s += 3.0 + (2.0 if b.up_at(li) else 0.0) + (2.0 if c.hazards.size() >= 2 else 0.0)
 				s -= 6.0 * (twice - 1)   # Block doesn't last: keep the Banner for more
@@ -397,6 +434,11 @@ func _init() -> void:
 		var m := args[args.find("--reroll") + 1].split(",")
 		for k in 3:
 			reroll_min[k + 1] = float(m[k])
+	var hero := args[args.find("--hero") + 1] if "--hero" in args else "knight"
+	if "--keg-hold" in args:
+		keg_hold = float(args[args.find("--keg-hold") + 1])
+	if "--kegs" in args:
+		keg_policy = args[args.find("--kegs") + 1]
 	if "--map" in args:
 		map_policy = args[args.find("--map") + 1]
 	if "--likes" in args:
@@ -435,6 +477,7 @@ func _init() -> void:
 	var timeouts := 0
 	var rerolls := 0
 	var no_token := 0
+	var thrown := 0
 	var map_moves := 0
 	var map_rests := 0
 	var elites := 0
@@ -443,7 +486,7 @@ func _init() -> void:
 	var per_enemy := {}   # name -> [fights, turns]
 	for seed_i in range(from, from + n):
 		map_rng.seed = seed_i
-		var r := RunState.new(seed_i)
+		var r := RunState.new(seed_i, hero)
 		var guard := 0
 		while r.phase != "victory" and r.phase != "defeat" and guard < 20000:
 			guard += 1
@@ -462,6 +505,10 @@ func _init() -> void:
 						if _should_reroll(c):
 							c.reroll()
 							rerolls += 1
+						var kt := _keg_pick(c)
+						if kt >= 0:
+							c.throw_keg(kt)
+							thrown += 1
 						var best: Dictionary = {}
 						var bs := -1e9
 						for o in c.options():
@@ -558,6 +605,8 @@ func _init() -> void:
 	var dead := n - wins
 	print("runs: %d  seeds %d..%d" % [n, from, from + n - 1])
 	print("win rate: %.1f%%" % (100.0 * wins / n))
+	if hero == "witch":
+		print("kegs thrown per fight: %.2f" % (thrown / f))
 	print("avg turns per fight: %.2f" % (turns_total / f))
 	print("avg level-ups per fight: %.2f" % (levels_total / f))
 	print("avg damage taken per fight: %.2f (passing %.2f, landing %.2f)" % [(dmg_pass + dmg_land) / f, dmg_pass / f, dmg_land / f])

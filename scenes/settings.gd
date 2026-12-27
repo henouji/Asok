@@ -9,6 +9,9 @@ static var reduce_shake := false
 ## skipped, or a real fight is over. "How to play" can start it at any time. Scripts play without it unless they turn it on.
 static var tutorial := not SaveFile.in_script
 
+## The character of the last run, picked again on the next New run.
+static var hero := "knight"
+
 const PATH := "user://settings.cfg"
 
 ## 1.0 = as drawn; lower dims the whole game (0.5 is the floor).
@@ -26,6 +29,7 @@ static func load_saved() -> void:
 	if not SaveFile.in_script:
 		tutorial = is_newcomer(cf, found, SaveFile.exists())
 	if found:
+		hero = str(cf.get_value("game", "hero", "knight"))
 		brightness = clampf(float(cf.get_value("display", "brightness", 1.0)), 0.5, 1.0)
 		reduce_shake = bool(cf.get_value("display", "reduce_shake", false))
 		sound_volume = clampf(float(cf.get_value("audio", "volume", 0.8)), 0.0, 1.0)
@@ -43,6 +47,7 @@ static func save() -> void:
 		return
 	var cf := ConfigFile.new()
 	cf.set_value("game", "tutorial", tutorial)
+	cf.set_value("game", "hero", hero)
 	cf.set_value("display", "brightness", brightness)
 	cf.set_value("display", "reduce_shake", reduce_shake)
 	cf.set_value("audio", "volume", sound_volume)
