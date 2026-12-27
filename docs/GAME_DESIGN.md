@@ -373,6 +373,7 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
     (the ring shows as a diamond) and real light and shadow. The web build uses the
     Compatibility renderer. The build machine has no GPU, so the look is checked in the browser.
   - **Mood: daylight toy.** A bright sky, soft shadows and saturated colours, like a toy on a table.
+    `art/daylight.gd` holds the one light and sky for every 3D view. A model's colours show on screen as written.
 - **Motion and feel** (decided 2026-12-21):
   - **The knight marches**, one stomping step per space, and pass effects go off as it steps over
     each space.
@@ -394,6 +395,9 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
 - **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,
   Brute, Hexer, Shover, Warden), and Attack and Cannon buff spaces have bigger siege guns whose
   barrels reach over the courtyard. The models are in `art/models/siege.gd`.
+
+- **Visual polish** (2026-12-26): shaded nooks, a paved courtyard, flowers and glints, a small arrow over the player's
+  figure while it stands, and small 3D scenes for Rest and Victory (`scenes/diorama.gd`).
 
 Build brief: `docs/pending/003-voxel-look.md`.
 

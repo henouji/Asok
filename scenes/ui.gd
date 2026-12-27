@@ -5,7 +5,6 @@ extends RefCounted
 ## Everything draws through Pnt, so the CPU shots look like the game.
 
 const BG := Color("#a8dcf7")        # daylight sky
-const SKY_TOP := Color("#78c2ef")
 const PANEL := Color("#fff8ea")     # cream panels
 const EDGE := Color("#3a3550")      # dark outline
 const TEXT := Color("#2a2838")      # ink (13:1 on cream)
@@ -164,11 +163,12 @@ static func key(ci: CanvasItem, r: Rect2) -> void:
 		var at := r.position + Vector2(r.size.x / 3.0 * (k / rows), r.size.y / rows * (k % rows))
 		text(ci, "{%s}  %s" % Glyph.KEY[k], at, 18, TEXT)
 
-## Sky gradient behind the 2D screens.
-static func sky(ci: CanvasItem) -> void:
-	for k in 48:
-		var t := k / 47.0
-		Pnt.rect(ci, Rect2(0, k * 15, 1280, 16), SKY_TOP.lerp(Color("#d4f0ff"), t))
+## Sky gradient behind the 2D screens: top, middle and bottom colour.
+static func sky(ci: CanvasItem, cols: Array = Daylight.SKY) -> void:
+	for k in 72:
+		var t := k / 71.0
+		var col: Color = cols[0].lerp(cols[1], t / 0.55) if t < 0.55 else cols[1].lerp(cols[2], (t - 0.55) / 0.45)
+		Pnt.rect(ci, Rect2(0, k * 10, 1280, 10), col)
 
 ## A gunpowder keg (Charge), centred at c, scaled by s, turned by ang (it rolls).
 ## state: "lit" (a filled keg, fuse sparking), "empty" (a dim slot), "ghost" (a keg you'd gain).

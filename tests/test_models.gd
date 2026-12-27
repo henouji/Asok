@@ -22,6 +22,24 @@ func test_model_rows_line_up() -> bool:
 					t.check(ch == "." or pal.has(ch), "%s: colour %s is in the palette" % [nm, ch])
 	return true
 
+## Without this every model comes out pale (Godot takes the colours of a mesh as linear light).
+func test_model_colours_show_as_written() -> bool:
+	t.check(VoxelMesh.material().vertex_color_is_srgb, "model colours are screen colours")
+	t.check(VoxelMesh.glow_material().vertex_color_is_srgb, "glowing colours too")
+	return true
+
+## A cube against a wall is darker at its foot, and one that stands free isn't.
+func test_nooks_are_shaded() -> bool:
+	var floor_cell := Vector3i.ZERO
+	var up := Vector3i(0, 1, 0)
+	var face: Array = VoxelMesh.DIRS[2][1]
+	var free := VoxelMesh._nooks({floor_cell: Color.WHITE}, up, up, face)
+	t.check(free == [1.0, 1.0, 1.0, 1.0], "no shade in the open")
+	var by_wall := VoxelMesh._nooks({floor_cell: Color.WHITE, Vector3i(1, 1, 0): Color.WHITE}, up, up, face)
+	for k in 4:
+		t.check((by_wall[k] < 1.0) == (face[k].x > 0.5), "shade on the wall's side only (corner %d)" % k)
+	return true
+
 func test_guns_have_models() -> bool:
 	for nm in Board3D.GUNS:
 		t.check(Vox.has(nm), "%s has a model" % nm)

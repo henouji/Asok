@@ -10,15 +10,15 @@ const TILE_Y := 0.55   # how flat the ring lies
 func _ready() -> void:
 	Sfx.play("defeat")
 	UI.button(self, "New run", Rect2(410, 630, 220, 66), func(): main.start_run(""))
-	UI.button(self, "Main menu", Rect2(650, 630, 220, 66), func(): main.show_start())
+	ToyTheme.plain(UI.button(self, "Main menu", Rect2(650, 630, 220, 66), func(): main.show_start()))
 
 func refresh() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	UI.sky(self)
+	UI.sky(self, Daylight.DUSK)
 	UI.text_c(self, "DEFEAT", Vector2(640, 70), 80, UI.COL_A, 6, UI.EDGE)
-	UI.text_c(self, _cause(), Vector2(640, 142), 26, UI.TEXT, 3, Color("#fffdf6"))
+	UI.text_c(self, _cause(), Vector2(640, 142), 26, Color("#fffdf6"), 4, UI.EDGE)
 	UI.panel(self, RING)
 	UI.text(self, "Your ring", RING.position + Vector2(22, 14), 22, UI.DIM)
 	_draw_ring()

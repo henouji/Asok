@@ -1,13 +1,19 @@
 extends Control
-## Shown after the Warden falls: the knight, a gold banner, confetti, the run's numbers.
+## Shown after the Warden falls: the player on the podium, confetti, the run's numbers.
 var main
 var run: RunState
 var t := 0.0
 
+const STATS := Rect2(800, 220, 400, 330)
+
 func _ready() -> void:
 	Sfx.play("victory")
-	UI.button(self, "Play again", Rect2(400, 600, 220, 66), func(): main.start_run(""))
-	UI.button(self, "Main menu", Rect2(660, 600, 220, 66), func(): main.show_start())
+	var d := Diorama.new()
+	d.kind = "podium"
+	d.fit_rect = Rect2(60, 200, 700, 440)
+	Daylight.view(self).add_child(d)
+	UI.button(self, "Play again", Rect2(800, 584, 190, 66), func(): main.start_run(""))
+	ToyTheme.plain(UI.button(self, "Main menu", Rect2(1010, 584, 190, 66), func(): main.show_start()))
 
 func refresh() -> void:
 	queue_redraw()
@@ -17,33 +23,22 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	UI.sky(self)
 	_confetti()
-	# banner
-	var br := Rect2(290, 40, 700, 150)
-	UI.panel(self, br, UI.GOLD, 28)
-	UI.text_c(self, "VICTORY", Vector2(640, 100), 88, Color.WHITE, 6, UI.EDGE)
-	UI.text_c(self, "The Warden is beaten. The keep is safe.", Vector2(640, 222), 28, UI.TEXT, 3, Color("#fffdf6"))
-	# three gold stars
-	for k in 3:
-		UI.star(self, Vector2(560 + k * 80, 270), 32 if k == 1 else 26, UI.EDGE)
-		UI.star(self, Vector2(560 + k * 80, 270), 27 if k == 1 else 21, UI.GOLD)
-	# knight
-	var kr := Rect2(150, 320, 200, 200)
-	UI.panel(self, kr)
-	Pnt.image(self, UI.portrait(72), kr.get_center() - Vector2(36, 34))
-	UI.text_c(self, "The Knight", Vector2(250, 548), 24, UI.TEXT)
-	# stats
-	var pr := Rect2(420, 310, 460, 260)
-	UI.panel(self, pr)
+	UI.text_c(self, "VICTORY", Vector2(640, 78), 96, UI.GOLD, 8, UI.EDGE)
+	for k in 6:   # three gold stars on each side
+		var x := (290.0 + (k % 3) * 62.0) * (-1.0 if k < 3 else 1.0)
+		var r := 26.0 - 5.0 * (k % 3)
+		UI.star(self, Vector2(640 + x, 80), r + 5.0, UI.EDGE)
+		UI.star(self, Vector2(640 + x, 80), r, UI.GOLD)
+	UI.text_c(self, "The Warden is beaten. The keep is safe.", Vector2(640, 158), 28, UI.TEXT, 3, Color("#fffdf6"))
+	UI.panel(self, STATS)
 	var rows := [["Fights won", str(run.fights_won)], ["Level reached", str(run.level)],
-		["HP left", "%d / %d" % [run.hp, run.max_hp]], ["Turns taken", str(run.turns)]]
+		["HP left", "%d / %d" % [run.hp, run.max_hp]], ["Turns taken", str(run.turns)], ["Seed", str(run.seed_value)]]
 	for i in rows.size():
-		var y := 345 + i * 56
-		UI.text(self, rows[i][0], Vector2(450, y), 28, UI.TEXT)
+		var y := STATS.position.y + 26 + i * 58
+		UI.text(self, rows[i][0], Vector2(STATS.position.x + 26, y), 24, UI.TEXT)
 		var v: String = rows[i][1]
-		UI.text(self, v, Vector2(850 - UI.text_w(v, 30, UI.bold()), y - 2), 30, UI.GOLD_INK)
-	UI.text_c(self, "Seed %d" % run.seed_value, Vector2(1060, 440), 22, UI.DIM)
+		UI.text(self, v, Vector2(STATS.end.x - 26 - UI.text_w(v, 26, UI.bold()), y - 2), 26, UI.GOLD_INK)
 
 ## Paper bits falling; fixed positions from the index so it needs no state.
 func _confetti() -> void:
