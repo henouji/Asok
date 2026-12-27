@@ -125,7 +125,7 @@ func test_target_shown_before_acting() -> bool:
 	t.check(c.target_id >= 0, "first intent has a target")
 	var ti := c.run.board.index_of(c.target_id)
 	t.check(c.run.board.is_plot(ti), "target is a plot")
-	t.check(c.intent_text() == "Spikes  pass %d  land %d" % [SP["pass"], SP["land"]], "intent names it: %s" % c.intent_text())
+	t.check(c.intent_text().begins_with("Builds Spikes: pass %d damage, land %d damage" % [SP["pass"], SP["land"]]), "intent names it: %s" % c.intent_text())
 	c.target_id = c.run.board.id_at(9)
 	H.go(t, c, 1, 0, false)   # lands on 1
 	t.check(c.hazards.has(c.run.board.id_at(9)), "built on the shown plot")

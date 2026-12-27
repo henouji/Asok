@@ -19,7 +19,7 @@ const FACE := 60.0
 ## Where the bubble may lie, best first: beside the ring, clear of the plates, the cards and the buttons.
 const DOCKS := {
 	"map": [Vector2(880, 486)],
-	"fight": [Vector2(880, 540), Vector2(16, 500), Vector2(16, 130)],
+	"fight": [Vector2(16, 480), Vector2(16, 130), Vector2(880, 130)],
 	"cards": [Vector2(16, 124)],
 }
 ## A click that was meant to speed up the playback must not close a bubble that just came.
@@ -229,7 +229,7 @@ func _say_now() -> void:
 	var at := Vector2.ZERO
 	match shown:
 		"path":
-			t = "Let's practice! Click the lit space to fight the monster there. The picture beside it is what you win."
+			t = "Let's practice! Click the lit space to fight the monster there. The picture under it is what you win."
 			at = _next_stop()
 		"next":
 			t = "Your new space is on the wall now. On to the next fight!"
@@ -266,7 +266,7 @@ func _say_now() -> void:
 			if _shot() >= 0:
 				t = "Use either die. This one is %s%s!" % [_gift(_shot()), ", powder included" if r.charge > 0 else ""]
 		"intent":
-			t = "This is the monster's next move. The dashed line shows where."
+			t = "This is the monster's next move. The dashed line shows where. Point at it for the full rule."
 			at = Vector2(s.intent_rect.get_center().x, s.intent_rect.position.y)
 		"lap":
 			t = "You passed Start! Every lap gives +%d max {heart} and a {token} now, and a {star} to spend after the fight." % Balance.LEVEL_MAX_HP
