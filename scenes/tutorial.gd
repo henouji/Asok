@@ -248,7 +248,7 @@ func _say_now() -> void:
 			at = Vector2(FightScreen.ROLL.get_center().x, FightScreen.ROLL.position.y)
 		"move":
 			var i := _free_target()
-			t = "Now click the glowing space to march there. You get what you land on" + (": here, %s." % _gift(i) if _gift(i) != "" else ".")
+			t = "Now click the glowing space, or the big button, to march there. You get what you land on" + (": here, %s." % _gift(i) if _gift(i) != "" else ".")
 			at = _on_wall(i)
 		"trap":
 			var h: Dictionary = c.hazards[r.board.id_at(_trap())]
@@ -259,7 +259,7 @@ func _say_now() -> void:
 			at = Vector2(FightScreen.KEG_X, FightScreen.HERO.end.y)
 		"reroll":
 			t = "That space is empty and does nothing. Spend a {token} to roll again."
-			at = Vector2(FightScreen.ROLL.get_center().x, FightScreen.ROLL.position.y)
+			at = Vector2(FightScreen.REROLL.get_center().x, FightScreen.REROLL.position.y)
 		"either":
 			t = "Use either die: click the space you like better."
 			at = _on_wall(_shot() if _shot() >= 0 else _free_target())

@@ -53,6 +53,10 @@ func _idle() -> void:
 		if not main.tutorial._busy() or main.kind not in ["map", "fight"]:
 			break
 	await create_timer(1.0).timeout   # the camera settles, and the bubble takes clicks
+	for k in 60:   # one slow frame can use up that whole second
+		if main.tutorial.shown == "" or main.tutorial._age > Tutorial.DEAF:
+			break
+		await process_frame
 
 ## The bubble must leave free what you need to click or look at.
 func _look(id: String) -> void:
@@ -85,7 +89,7 @@ func _act() -> void:
 				"roll", "won", "lost": await _click(s.ROLL.get_center())
 				"pick":
 					if main.tutorial.shown == "reroll":
-						await _click(s.ROLL.get_center())
+						await _click(s.REROLL.get_center())
 						return
 					var best: int = s._targets().keys()[0]
 					if r.lessons.size() < 9:   # the first fight: the space the die leads to, or the Attack

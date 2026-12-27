@@ -221,7 +221,7 @@ static func portrait(px: int = 72, hero: String = "knight") -> Image:
 
 ## The part of each model that makes its portrait: the lowest and highest cube kept.
 const FACES := {
-	"knight": [Vector3i(0, 6, 0), Vector3i(9, 30, 2)],   # helmet, plume and shoulders; no sword
+	"knight": [Vector3i(0, 3, 0), Vector3i(9, 30, 2)],   # down to the belt: the blue tabard tells it from a tower; no sword
 	"witch": [Vector3i(0, 5, 0), Vector3i(7, 16, 3)],    # hat and hair; no flask
 	"enemy_slime": [Vector3i(0, 0, 0), Vector3i(16, 12, 14)],
 	"enemy_brute": [Vector3i(6, 10, 3), Vector3i(16, 18, 12)],
