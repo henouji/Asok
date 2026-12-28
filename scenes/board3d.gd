@@ -85,7 +85,10 @@ var flag: Node3D
 var _bits: Array = []       # flying cubes: [node, vel, life, max]
 var _shake := 0.0
 var _t := 0.0
-var _flag_boost := 0.0
+var _flag_joints: Array = []   # one hinge per column of cloth, from the pole outwards
+var _flag_gust := 0.0          # seconds left of the gust when the knight passes Start
+var _flag_wind := 0.0          # 0 a breeze .. 1 a gust; eases, so the cloth never jumps
+var _flag_phase := 0.0
 var _ground: Node3D
 var _glints: Array = []
 var here: MeshInstance3D    # the arrow over the player's figure
@@ -222,11 +225,7 @@ func set_board(b: Board, animate: bool = false) -> void:
 		ring.add_child(pn)
 	# the gatehouse flag
 	flag = Node3D.new()
-	var fm := MeshInstance3D.new()
-	fm.mesh = VoxelMesh.model("flag_big")
-	fm.position = Vector3(3 * Vox.UNIT, 0, 0)
-	_tag(fm, Vox.grid("flag_big"), Vector3(3, 0, 0.5))
-	flag.add_child(fm)
+	_build_flag_cloth()
 	var start_at: Vector3 = lay["cells"][0]["pos"]
 	# the pole is the tower's cube (1, 12..22, 1), the tower sits at (-3, 6, -3) in the cell
 	# (cell centre = cube 4, 4): pole centre at -5.5 cubes; the flag hangs off its +x face
@@ -1065,6 +1064,13 @@ func place_knight(i: int) -> void:
 	_knight_face_enemy = true
 	if lay["cells"].size() > 1:
 		_turn_to(BoardLayout.stand(lay, (i + 1) % lay["cells"].size()) - knight.position, knight.position)
+	# placed, not walked: the view and both figures are already turned the right way, so a fight opens still
+	_set_yaw(cam_yaw_goal)
+	cam.copy_from(view_goal())
+	var d := (enemy.position - knight.position) * Vector3(1, 0, 1)
+	if d.length() > 0.01:
+		knight.rotation.y = atan2(d.x, d.z)
+		enemy.rotation.y = atan2(-d.x, -d.z)
 
 ## One stomping step onto entry i: a short hop with a bob and a little dust.
 func hop_knight(i: int, dur: float, speed: float = 1.0) -> void:
@@ -1291,8 +1297,36 @@ func shake(amount: float) -> void:
 		return
 	_shake = maxf(_shake, amount)
 
+## A gust catches the gatehouse flag.
 func wave_flag() -> void:
-	_flag_boost = 1.4
+	_flag_gust = 0.9
+
+## The cloth is cut into columns, each hinged on the one before it, so that it can ripple.
+func _build_flag_cloth() -> void:
+	_flag_joints.clear()
+	var g := Vox.grid("flag_big")
+	var parent := flag
+	for x in Vox.size_of("flag_big").x:
+		var col := {"cells": {}, "glow": {}}
+		for p in g["cells"]:
+			if p.x == x:
+				col["cells"][p] = g["cells"][p]
+		var o := Vector3(x, 0, 0.5)
+		var joint := MeshInstance3D.new()
+		joint.mesh = VoxelMesh.build("flag_big|%d" % x, col, o)
+		_tag(joint, col, o)
+		if x > 0:
+			joint.position.x = Vox.UNIT
+		parent.add_child(joint)
+		_flag_joints.append(joint)
+		parent = joint
+	_pose_flag()
+
+## A wave runs from the pole to the free end; a gust makes it faster and deeper.
+func _pose_flag() -> void:
+	var bend := lerpf(0.10, 0.24, _flag_wind)
+	for k in _flag_joints.size():
+		_flag_joints[k].rotation.y = bend * sin(_flag_phase - 0.9 * k)
 
 func _bit(at: Vector3, col: Color, vel: Vector3, life: float, size: float) -> Array:
 	if _bit_mesh == null:
@@ -1380,9 +1414,10 @@ func _process(dt: float) -> void:
 			cl.position.x += dt * 0.12
 	# flag
 	if flag != null and is_instance_valid(flag):
-		_flag_boost = maxf(0.0, _flag_boost - dt)
-		var amp := 0.18 + 0.5 * _flag_boost
-		flag.rotation.y = sin(_t * (3.0 + 8.0 * _flag_boost)) * amp
+		_flag_gust = maxf(0.0, _flag_gust - dt)
+		_flag_wind = lerpf(_flag_wind, 1.0 if _flag_gust > 0.0 else 0.0, 1.0 - exp(-dt * (6.0 if _flag_gust > 0.0 else 2.0)))
+		_flag_phase = fposmod(_flag_phase + dt * lerpf(2.6, 8.0, _flag_wind), TAU)   # added up, so a change of speed can't jump
+		_pose_flag()
 	# camera: turn to follow the knight, zoom to fit, shake
 	var dy := angle_difference(deg_to_rad(cam_yaw), deg_to_rad(cam_yaw_goal))
 	if absf(dy) > 0.0001:
