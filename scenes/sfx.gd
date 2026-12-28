@@ -26,6 +26,7 @@ static func start(parent: Node) -> void:
 	_it.process_mode = Node.PROCESS_MODE_ALWAYS   # menus over a paused game sound too
 	for k in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = &"Sound"
 		_it.add_child(p)
 		_it._voices.append(p)
 	parent.add_child(_it)
@@ -35,11 +36,14 @@ static func play(sound: String) -> void:
 	if is_instance_valid(_it) and _it.is_inside_tree():
 		_it._play(sound)
 
-## Settings.sound_volume (0 to 1) onto the Master bus. Squared, so that half way sounds about half as loud.
 static func apply_volume() -> void:
-	var v := Settings.sound_volume
-	AudioServer.set_bus_mute(0, v <= 0.0)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v, 0.0001)))
+	set_bus("Sound", Settings.sound_volume)
+
+## A volume setting (0 to 1) onto its bus in default_bus_layout.tres. Squared, so that half way sounds about half as loud.
+static func set_bus(bus: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_mute(i, v <= 0.0)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v * v, 0.0001)))
 
 ## The files a sound can play.
 static func files(sound: String) -> Array:
