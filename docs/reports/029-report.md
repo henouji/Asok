@@ -1,27 +1,32 @@
-# Report 029: touch and the web version
+# Report 029: music
 
-The user, 2026-12-27: "Do all 5", to a list of things to polish. This is the fifth: touch and the web version needed a proper check. Built on report 028.
+The game now has music: five tracks for a small orchestra. The instruments are recordings of real ones, from the free
+MuseScore_General sound font (MIT licence, `art/music/LICENSE.txt`). A first version built from plain tones sounded
+8-bit and didn't fit the theme (David, 2026-12-28).
 
-## What was wrong, and now works
-- **The seed could not be typed on a phone.** The web export's keyboard support was off, so tapping the field opened nothing. It is on, with the number keys.
-- **A tap on the map marched at once.** With a mouse you see a monster's HP and prize by pointing. At a fork the first tap now shows them, the second goes.
-- **No zoom or pan without a mouse.** Two fingers pinch to zoom in, then one drags. Pinching out puts the view back.
-- **A move was made when the finger touched down**, so a pinch would have started one. Taps now count when the finger comes up.
-- **Help said "click", "wheel" and "point at".** It says "tap" and "pinch" once a finger was used.
-- **Held upright, the game is a thin strip.** The page now asks to turn the phone.
-
-`scenes/touch.gd` tells a finger from a mouse. Godot also sends each tap as a mouse click. In a browser a finger that slides a little
-also sends real mouse moves, which would have paid for a nudge on the first tap. So after a touch, mouse moves count again only after a real click.
-
-## What already worked
-- Buttons, cards, sliders, menus and the monster's bubble answer to taps.
-- A run, unlocks and settings survive closing the page; a lost run is gone after a reload.
-- The Frozen Keep runs in the web version.
+- **Main menu** (1:40): a fanfare for horns, trumpets and strings, in a major key and with a tune of its own, so that it
+  sounds nothing like the map (David, 2026-12-28).
+- **Map** (2:00): a calm walk for harp, flute, oboe and strings. Also at rest spaces and while you pick cards after a win.
+  After a fight it goes on where it was.
+- **Fights** (1:43 and 1:36): a march, and a gallop in six. They take turns, so two fights in a row never sound the same.
+- **Boss** (1:47): a grinding low line, brass, choir, timpani and big drums.
+- **One tune in three of them:** the leap from A up to D opens the map track, the march uses it too, and it comes back
+  slow and dark in the middle of the boss track.
+- **Changing over:** the old track fades out, then the new one fades in. A win, a defeat and the end screens keep their
+  short tunes, with the music out of the way.
+- **Volume:** a Music row in Options, next to Sound. Each is on its own bus now (`default_bus_layout.tres`).
+- **Another window or tab:** the music stops and goes on when you are back.
+- **How it works:** `scripts/make_music.py` (numpy, fluidsynth, ffmpeg) writes `art/music/*.ogg`; `Music.play("map")` in
+  `scenes/music.gd` plays one. In the web version `scenes/music_web.gd` gives the tracks to the browser, because the
+  engine's own way there stopped the game while it decoded, left a gap in the loop and played on in a hidden tab.
 
 ## Checks
-- In the exported web version, in headless Chromium the size of a phone, with taps only: the whole practice game, and a whole Frozen Keep run up to the beaten boss
-  (the knight had 400 HP, so that the run would reach the end).
-- New: `scripts/smoke_touch.gd` (real touch events on the map and in a fight) and `tests/test_touch.gd`. 245 unit tests, `smoke_ui`, `smoke_menu`, `smoke_tutorial` and
-  all 11 parts of `smoke_playback` pass.
-- **Not tried on a real phone:** how the phone's keyboard looks over the game, how pinching feels, whether spaces are big enough for a thumb, and how fast it runs.
-- iPhones were not tried at all.
+- 248 tests pass, 5 of them new. `smoke_menu`: 0 wrong.
+- Web version in Chromium: starts after the first click, stops when the page reports it is hidden (simulated), loops, changes track.
+- Claude can't listen to it. Notes were checked against their chords, instruments by level, pitch and timing.
+
+## Not checked
+- A real phone, and Safari: versions without Ogg support stay without music.
+
+## Not built
+- Music of its own for the Frozen Keep.

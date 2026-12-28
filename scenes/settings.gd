@@ -20,6 +20,8 @@ const PATH := "user://settings.cfg"
 static var brightness := 1.0
 ## 0.0 = silent, 1.0 = full. Sfx.apply_volume() puts a change into effect.
 static var sound_volume := 0.8
+## The same for the music, with Music.apply_volume().
+static var music_volume := 0.8
 static var _loaded := false
 
 static func load_saved() -> void:
@@ -36,6 +38,7 @@ static func load_saved() -> void:
 		brightness = clampf(float(cf.get_value("display", "brightness", 1.0)), 0.5, 1.0)
 		reduce_shake = bool(cf.get_value("display", "reduce_shake", false))
 		sound_volume = clampf(float(cf.get_value("audio", "volume", 0.8)), 0.0, 1.0)
+		music_volume = clampf(float(cf.get_value("audio", "music", 0.8)), 0.0, 1.0)
 	if not cf.has_section_key("game", "tutorial"):
 		save()   # so that a newcomer who quits in the middle is still one
 
@@ -55,4 +58,5 @@ static func save() -> void:
 	cf.set_value("display", "brightness", brightness)
 	cf.set_value("display", "reduce_shake", reduce_shake)
 	cf.set_value("audio", "volume", sound_volume)
+	cf.set_value("audio", "music", music_volume)
 	cf.save(PATH)

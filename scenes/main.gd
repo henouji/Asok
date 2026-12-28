@@ -22,6 +22,7 @@ func _ready() -> void:
 	Settings.load_saved()
 	Unlocks.load_saved()
 	Sfx.start(self)
+	Music.start(self)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -91,6 +92,7 @@ func show_start() -> void:
 	var s = preload("res://scenes/start_screen.gd").new()
 	s.main = self
 	_swap(s, "start")
+	Music.play("menu")
 
 ## New run, from the menu or an end screen (`over`): the panel asks for what there is to choose or lose. Without
 ## either it starts right away.
@@ -177,6 +179,7 @@ func refresh() -> void:
 		s.main = self
 		s.run = run
 		_swap(s, k)
+		Music.play(Music.for_run(run))
 	else:
 		screen.refresh()
 	if over and not run.unlocked.is_empty():

@@ -28,16 +28,26 @@ func test_every_sound_has_its_file() -> bool:
 			t.check(files.has(f), "%s is never played" % f)
 	return true
 
-func test_volume_sets_the_master_bus() -> bool:
-	var was := Settings.sound_volume
+func test_volumes_set_their_own_bus() -> bool:
+	var was := [Settings.sound_volume, Settings.music_volume]
+	var sound := AudioServer.get_bus_index("Sound")
+	var music := AudioServer.get_bus_index("Music")
+	t.check(sound > 0 and music > 0, "both buses are there")
 	Settings.sound_volume = 0.0
+	Settings.music_volume = 1.0
 	Sfx.apply_volume()
-	t.check(AudioServer.is_bus_mute(0), "0 is silent")
+	Music.apply_volume()
+	t.check(AudioServer.is_bus_mute(sound), "0 is silent")
+	t.check(not AudioServer.is_bus_mute(music) and is_zero_approx(AudioServer.get_bus_volume_db(music)), "1 is full")
 	Settings.sound_volume = 1.0
+	Settings.music_volume = 0.0
 	Sfx.apply_volume()
-	t.check(not AudioServer.is_bus_mute(0) and is_zero_approx(AudioServer.get_bus_volume_db(0)), "1 is full")
-	Settings.sound_volume = was
+	Music.apply_volume()
+	t.check(not AudioServer.is_bus_mute(sound) and AudioServer.is_bus_mute(music), "and the other way round")
+	Settings.sound_volume = was[0]
+	Settings.music_volume = was[1]
 	Sfx.apply_volume()
+	Music.apply_volume()
 	return true
 
 func test_silent_until_started() -> bool:

@@ -1,0 +1,11 @@
+# Recordings for the sound effects
+
+All are in the public domain (CC0 1.0), as stated by the package they come from: `game-sound-effects` 0.2.6 on npm
+(https://github.com/ChrisWu132/game-sfx), which trimmed them and evened out their loudness. No credit is required.
+`scripts/make_sfx.py` cuts and layers them. The game does not contain these files, only the sounds made from them.
+
+- **casino-audio**, by Kenney (https://kenney.nl): card-place-2, card-shove-1, chips-collide-1, dice-throw-1, dice-throw-3, die-throw-1, die-throw-2, die-throw-3, die-throw-4
+- **freesound**, by authors on Freesound, through the FSD50K dataset (only clips marked CC0): matchstick-5, pig-3
+- **impact-sounds**, by Kenney (https://kenney.nl): footstep_concrete_000, footstep_concrete_001, footstep_concrete_003, impactGlass_light_001, impactGlass_light_003, impactMetal_heavy_001, impactMetal_heavy_003, impactMetal_medium_002, impactMetal_medium_003, impactMining_000, impactMining_001, impactMining_002, impactMining_003, impactMining_004, impactPlank_medium_000, impactPlank_medium_001, impactPlank_medium_002, impactPlank_medium_003, impactPlank_medium_004, impactPlate_heavy_000, impactPlate_heavy_002, impactPlate_heavy_004, impactPlate_medium_001, impactPunch_heavy_000, impactPunch_heavy_001, impactPunch_heavy_002, impactPunch_heavy_003, impactPunch_heavy_004, impactPunch_medium_001, impactSoft_heavy_000, impactSoft_heavy_001, impactSoft_heavy_002, impactSoft_heavy_003, impactSoft_heavy_004, impactSoft_medium_001, impactTin_medium_003, impactWood_heavy_000, impactWood_heavy_001, impactWood_heavy_003, impactWood_heavy_004, impactWood_light_002, impactWood_medium_000, impactWood_medium_001, impactWood_medium_002
+- **opengameart**, by authors on OpenGameArt: bubbles-2, bubbles-5, campfire-1, campfire-2, chain-2, chain-3, chain-4, clang-2, clang-3, electric-1, ground_slam-1, ground_slam-2, ground_slam-4, gunshot-1, hammer-3, hammer-5, hiss-1, ice-3, lever-1, pour-2, roar-1, roar-4, roar-5, squish-1, thunder-1, twig_snap-1, unlock-4, whip-1, whoosh-3, whoosh-4, whoosh-5, wing_flap-2, wood_chop-3, wood_chop-5, zombie-2, zombie-3, zombie-5
+- **rpg-audio**, by Kenney (https://kenney.nl): cloth4, creak3, doorClose_4, doorOpen_1, drawKnife2, handleCoins2, metalLatch, metalPot2

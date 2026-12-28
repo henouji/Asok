@@ -1,30 +1,28 @@
 #!/usr/bin/env python3
-"""Makes every sound effect of the game from code: art/sfx/*.wav (mono, 16 bit, 44.1 kHz).
+"""Makes every sound effect of the game from recordings: art/sfx/*.wav (mono, 16 bit, 44.1 kHz).
 
-Run: python3 scripts/make_sfx.py            (needs numpy; the result is the same every time)
-The look is a wooden toy castle, so the sounds are wood, stone, powder and small bells.
-Each sound is a function below; its LEVEL is its peak, so that is where to balance the mix.
+Run: python3 scripts/make_sfx.py [name...]      (needs numpy, ffmpeg, and for the tunes what make_music.py needs)
+The recordings are in scripts/sfx_sources/, all CC0 (see SOURCES.md there): dice, wood, stone, metal, fire, animals.
+The tunes are played by the same orchestra as the music. Each sound is a function below that cuts, layers and filters
+recordings; its LOUD is how loud its loudest moment is to the ear, so that is where to balance the mix.
 scenes/sfx.gd says when each one plays.
 """
 import os
+import subprocess
 import sys
 import wave
+from functools import lru_cache
 
 import numpy as np
 
-SR = 44100
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "sfx")
-rng = np.random.default_rng(1)
+import make_music
+from make_music import SR, Score
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "art", "sfx")
+FROM = os.path.join(HERE, "sfx_sources")
 
 # ---------------------------------------------------------------- building blocks
-
-
-def t_of(dur):
-    return np.arange(int(dur * SR)) / SR
-
-
-def noise(dur):
-    return rng.uniform(-1, 1, int(dur * SR))
 
 
 def band(x, lo, hi):
@@ -37,430 +35,370 @@ def band(x, lo, hi):
     return np.fft.irfft(np.fft.rfft(x, n * 2) * keep)[:n]
 
 
-def decay(n, tau, attack=0.002):
-    t = np.arange(n) / SR
-    return np.minimum(t / attack, 1.0) * np.exp(-t / tau)
+@lru_cache(None)
+def recording(name):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(FROM, name + ".mp3"), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, "<f4").astype(float)
+    loud = np.nonzero(np.abs(x) > 0.04 * np.abs(x).max())[0]
+    return x[max(0, loud[0] - 40):loud[-1] + 1]      # from its first sound on
 
 
-def hump(n, peak=0.4):
-    """Up and down again: a whoosh."""
-    x = np.arange(n) / n
-    return np.where(x < peak, x / peak, (1 - x) / (1 - peak)) ** 2
-
-
-def sweep(f0, f1, dur, curve=1.0):
-    """A sine that slides from f0 to f1."""
-    x = np.linspace(0, 1, int(dur * SR)) ** curve
-    return np.sin(2 * np.pi * np.cumsum(f0 * (f1 / f0) ** x) / SR)
+def rec(name, start=0.0, dur=None, pitch=1.0, lo=0, hi=20000, out=None, fade_in=0.0):
+    """A piece of a recording at peak 1. pitch 0.5 is an octave down and twice as long; dur is counted after that.
+    out: seconds to fade at the end (a fifth of the piece by itself)."""
+    x = recording(name)[int(start * SR):]
+    if pitch != 1.0:
+        x = np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x)
+    if dur:
+        x = x[:int(dur * SR)]
+    x = band(x, lo, hi) if lo or hi < 20000 else x.copy()
+    n = min(len(x), int((out if out is not None else len(x) / SR / 5) * SR))
+    if n:
+        x[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    n = int(fade_in * SR)
+    if n:
+        x[:n] *= np.linspace(0, 1, n)
+    return x / np.abs(x).max()
 
 
 def mix(*parts):
     """Adds sounds; each part is (start in seconds, gain, samples)."""
-    n = max(int(at * SR) + len(s) for at, _, s in parts)
-    out = np.zeros(n)
+    out = np.zeros(max(int(at * SR) + len(s) for at, _, s in parts))
     for at, g, s in parts:
         i = int(at * SR)
         out[i:i + len(s)] += g * s
     return out
 
 
-def bell(f, dur=0.6, tau=0.16):
-    """A toy glockenspiel note."""
-    t = t_of(dur)
-    s = sum(g * np.sin(2 * np.pi * f * k * t) * np.exp(-t / (tau / d))
-            for k, g, d in [(1, 1, 1), (2.76, 0.35, 2.2), (5.4, 0.15, 4)])
-    return s * np.minimum(t / 0.002, 1)
+def warm(x, drive):
+    """Presses a sound together, for weight."""
+    x = x / np.abs(x).max()
+    return np.tanh(x * drive) / np.tanh(drive)
 
 
-def horn(f, dur):
-    """A small brass horn."""
-    t = t_of(dur)
-    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(t / 0.3, 1)
-    ph = 2 * np.pi * np.cumsum(f * vib) / SR
-    s = sum(np.sin(k * ph) / k ** 1.2 * np.exp(-0.05 / np.maximum(t, 1e-4) * k * 0.12) for k in range(1, 9))
-    env = np.minimum(t / 0.03, 1) * np.minimum((dur - t) / 0.08, 1)
-    return s * env
-
-
-def knock(f, tau=0.03, dur=0.14):
-    """A knock on wood."""
-    t = t_of(dur)
-    s = sum(g * np.sin(2 * np.pi * f * k * t) * np.exp(-t / (tau / k ** 0.5)) for k, g in [(1, 1), (2.4, 0.5), (4.1, 0.25)])
-    return s * np.minimum(t / 0.001, 1) + 0.3 * band(noise(dur), 1000, 6000) * decay(len(t), 0.004, 0.0005)
-
-
-def thud(f0, f1, dur, tau):
-    return sweep(f0, f1, dur, 0.5) * decay(int(dur * SR), tau)
-
-
-def clang(f, dur=0.4, tau=0.08):
-    """Metal."""
-    t = t_of(dur)
-    s = sum(g * np.sin(2 * np.pi * f * k * t + k) * np.exp(-t / (tau / k ** 0.4))
-            for k, g in [(1, 1), (1.51, 0.8), (2.33, 0.7), (3.18, 0.5), (4.6, 0.4), (6.2, 0.25)])
-    return s * np.minimum(t / 0.001, 1)
-
-
-def crackle(dur, rate):
-    """Fire: random small snaps."""
-    x = np.zeros(int(dur * SR))
-    for at in rng.uniform(0, dur, int(dur * rate)):
-        i = int(at * SR)
-        s = noise(0.006) * decay(int(0.006 * SR), 0.0015, 0.0002) * rng.uniform(0.2, 1)
-        x[i:i + len(s)] += s[:len(x) - i]
-    return band(x, 900, 9000)
-
-
-def rubble(dur, rate, lo, hi):
-    """Bits of stone falling, fewer and fewer."""
-    x = np.zeros(int(dur * SR))
-    for at in dur * rng.uniform(0, 1, int(dur * rate)) ** 1.8:
-        f = rng.uniform(lo, hi)
-        s = knock(f, 0.012, 0.05) * rng.uniform(0.2, 1) * (1 - at / dur)
-        i = int(at * SR)
-        x[i:i + len(s)] += s[:len(x) - i]
-    return x
-
-
-def growl(f0, f1, dur, rough=28.0):
-    """A monster's voice: a buzz with a rough edge, through a mouth-like band."""
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    f = f0 * (f1 / f0) ** (t / dur) * (1 + 0.05 * np.sin(2 * np.pi * rough * t))
-    ph = np.cumsum(f) / SR
-    saw = 2 * (ph % 1) - 1
-    s = saw * (0.6 + 0.4 * np.sin(2 * np.pi * rough * t)) + 0.25 * band(noise(dur), 200, 1500)
-    return (band(s, 90, 900) + 0.5 * band(s, 1000, 1700)) * hump(n, 0.3) ** 0.5
+def played(seconds, *parts, hall=1.4):
+    """A phrase by the orchestra of make_music.py. Each part: (instrument, [(second, midi note, length, loudness)])."""
+    s = Score(60, 1, int(np.ceil(seconds)) + 1, 7, hall)     # a beat is a second here
+    for who, notes in parts:
+        for at, m, length, vel in notes:
+            s.add(who, at + make_music.EARLY.get(who, 0.0) + 0.02, m, length, vel)
+    x = s.mixed().mean(axis=0)[:int(seconds * SR)]
+    n = int(0.35 * seconds * SR)
+    x[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    return x / np.abs(x).max()
 
 
 # ---------------------------------------------------------------- the sounds
-# name -> (LEVEL, maker). Names that end in _1, _2, _3 are takes of one sound; the game picks one.
+# Names that end in _1, _2, _3 are takes of one sound; the game picks one.
+
 
 def step(k):
-    f = [150, 170, 135][k]
-    return mix((0, 1, thud(f, f * 0.6, 0.1, 0.022)), (0, 0.55, band(noise(0.08), 700, 3500) * decay(int(0.08 * SR), 0.012, 0.001)),
-               (0.012, 0.12, clang(2300 + 200 * k, 0.05, 0.01)))
-
-
-def die_hit(hard, pitch, stone):
-    """One corner of a big wooden die on the ground. A soft hit is duller, not only quieter; no two are alike."""
-    d = 0.11
-    t = t_of(d)
-    f = pitch * rng.uniform(0.82, 1.22)      # another corner or face each time
-    s = sum(g * hard ** (0.5 * k) * np.sin(2 * np.pi * f * r * t + rng.uniform(0, 6)) * np.exp(-t / tau)
-            for k, (r, g, tau) in enumerate([(1, 1, 0.020), (1.83, 0.7, 0.012), (2.91, 0.55, 0.008), (4.6, 0.35, 0.005)]))
-    s = s * np.minimum(t / 0.0006, 1)
-    snap = band(noise(d), 1800, 3500 + 7000 * hard) * decay(len(t), 0.0025, 0.0003)
-    ground = thud(210 if stone else 165, 85, d, 0.022 if stone else 0.032)
-    return hard * (0.8 * s + (0.7 if stone else 0.35) * hard * snap + 0.9 * hard * ground)
-
-
-# How each roll goes: (seconds, how hard) for every hit, then when the die rocks to rest and how many times.
-# The first hard hit is near 0.23 s, where the die in board3d.gd first touches the ground, and all is still by 0.85 s.
-ROLLS = [
-    # pitch, stone, hits, (rocks from, times, first gap)
-    (620, True, [(0.21, 1), (0.40, .6), (0.53, .38), (0.61, .22)], None),                             # clean bounces
-    (540, False, [(0.19, .9), (0.25, .5), (0.44, .75), (0.50, .35)], (0.60, 5, 0.052)),               # tumbles, then rocks
-    (700, True, [(0.23, 1), (0.29, .35), (0.35, .5), (0.42, .3), (0.47, .4), (0.55, .22)], None),     # skitters
-    (500, False, [(0.24, 1), (0.52, .7), (0.68, .3), (0.75, .16)], None),                             # one high bounce
-    (650, True, [(0.17, .55), (0.24, .95), (0.38, .45)], (0.47, 8, 0.062)),                           # lands on an edge and spins down
-    (580, True, [(0.20, .8), (0.33, .85), (0.39, .3), (0.57, .5), (0.63, .25), (0.71, .14)], None),   # uneven
-]
+    """A boot on stone, with a bit of the armour."""
+    return mix((0, 1, rec("footstep_concrete_00%d" % [0, 1, 3][k])), (0.01, 0.10, rec("chain-4", 0.03 * k, 0.09, lo=2000, hi=9000)))
 
 
 def dice(k):
-    pitch, stone, hits, rock = ROLLS[k]
-    parts = [(at + rng.uniform(-0.006, 0.006), 1, die_hit(hard, pitch, stone)) for at, hard in hits]
-    if rock:
-        at, times, gap = rock
-        for n in range(times):
-            parts.append((at, 1, die_hit(0.34 * 0.84 ** n, pitch * 1.12, stone)))
-            at += gap
-            gap *= 0.80
-    # the die turning in the air and brushing the ground, very quiet
-    parts.append((0.03, 0.10, band(noise(0.17), 500, 2200) * hump(int(0.17 * SR), 0.7)))
-    parts.append((0.30, 0.05, band(noise(0.35), 700, 3000) * hump(int(0.35 * SR), 0.3)))
+    """A real die thrown on a table, slowed down a little because this one is as big as a barrel. It touches the ground
+    at 0.21 s, where the one in board3d.gd does, and lies still by 0.85 s."""
+    throws = [("die-throw-1", 1.0), ("die-throw-2", 0.95), ("die-throw-3", 1.05), ("die-throw-4", 0.85), ("dice-throw-1", 0.95), ("dice-throw-3", 0.95)]
+    name, pitch = throws[k]
+    parts = [(0.21, 1, rec(name, pitch=pitch, dur=0.62)), (0.21, 0.35, rec("impactWood_medium_00%d" % (k % 3), dur=0.12))]
+    if name in ("die-throw-1", "die-throw-4"):      # these two stop dead, so they get a bounce or two from the others
+        again = [("die-throw-4", 1.05), ("die-throw-1", 0.95)][k == 3]
+        parts += [(0.47 - 0.04 * (k == 3), 0.55, rec(again[0], pitch=again[1], dur=0.15)), (0.61, 0.28, rec("die-throw-3", pitch=1.1, dur=0.12))]
     return mix(*parts)
 
 
 def cannon(big):
-    d = 0.9 if big else 0.4
-    n = int(d * SR)
-    s = mix((0, 1.0, thud(150 if big else 190, 38 if big else 60, d, 0.16 if big else 0.07)),
-            (0, 0.9, band(noise(d), 60, 1400) * decay(n, 0.11 if big else 0.045, 0.001)),
-            (0, 0.5, band(noise(d), 1500, 7000) * decay(n, 0.02, 0.0005)))
-    if big:
-        s = mix((0, 1, s), (0.05, 0.5, band(noise(0.85), 40, 400) * decay(int(0.85 * SR), 0.22, 0.03)))
-    return np.tanh(s * 1.8)
+    """A real shot, darker, with the thump of the gun on the wall and the shot rolling away."""
+    if not big:
+        return warm(mix((0, 1, rec("gunshot-1", dur=0.4, pitch=0.8, hi=2600)), (0, 0.9, rec("impactSoft_heavy_001", dur=0.3))), 1.6)
+    return warm(mix((0, 1, rec("gunshot-1", dur=0.9, pitch=0.6, hi=2200)), (0, 1.0, rec("impactSoft_heavy_003", dur=0.6, pitch=0.8)),
+                    (0.03, 0.5, rec("thunder-1", 0.70, 0.95, lo=40, hi=900, out=0.6))), 2.0)
 
 
 def impact(big):
-    d = 0.5 if big else 0.22
-    s = mix((0, 1, thud(210, 55, d, 0.09 if big else 0.05)),
-            (0, 0.7, band(noise(d), 300, 3000) * decay(int(d * SR), 0.03 if big else 0.018, 0.0008)))
-    if big:
-        s = mix((0, 1, s), (0.04, 0.45, rubble(0.45, 40, 350, 1100)))
-    return np.tanh(s * 1.5)
+    """A cannon ball hits."""
+    if not big:
+        return mix((0, 1, rec("impactPunch_heavy_002", dur=0.2)), (0, 0.6, rec("impactMining_001", dur=0.22, pitch=1.2)))
+    return warm(mix((0, 1, rec("impactPunch_heavy_000", dur=0.45, pitch=0.85)), (0, 0.8, rec("ground_slam-1", dur=0.4)),
+                    (0.03, 0.6, rec("impactMining_000", dur=0.5))), 1.5)
 
 
 def arrow():
-    n = int(0.16 * SR)
-    return mix((0, 0.6, knock(420, 0.02, 0.08)), (0.01, 0.8, band(noise(0.16), 1800, 6000) * hump(n, 0.3)), (0.13, 0.9, knock(300, 0.02, 0.09)))
+    """The bow, then the arrow in its mark."""
+    return mix((0, 0.5, rec("whoosh-5", pitch=1.3)), (0.01, 0.35, rec("whip-1", dur=0.12, lo=1000, hi=7000)), (0.12, 1, rec("wood_chop-5", pitch=1.1, dur=0.12)))
 
 
 def ballista():
-    t = t_of(0.4)
-    string = np.sin(2 * np.pi * 95 * t + 3 * np.sin(2 * np.pi * 190 * t) * np.exp(-t / 0.05)) * np.exp(-t / 0.09)
-    return mix((0, 1, string), (0, 0.7, knock(260, 0.03)), (0.03, 0.5, band(noise(0.3), 900, 4000) * hump(int(0.3 * SR), 0.2)))
+    """The big bow: rope, frame and the bolt leaving."""
+    return mix((0, 1, rec("impactPlank_medium_004", dur=0.38, pitch=0.9)), (0, 0.6, rec("lever-1", pitch=0.7, dur=0.2)), (0.02, 0.5, rec("whoosh-4", 0.05, 0.3, hi=6000)))
 
 
 def magic():
-    s = [(0.035 * k, 0.6, bell(f, 0.4, 0.09)) for k, f in enumerate([880, 1175, 1480, 1976])]
-    return mix(*s, (0, 0.5, sweep(500, 1700, 0.3) * hump(int(0.3 * SR), 0.7)))
+    """The wizard: a run on the harp in a gust of air."""
+    run = [(0.035 * k, m, 0.4, 0.8) for k, m in enumerate([69, 74, 78, 81, 86])]
+    return mix((0, 1, played(0.55, ("harp", run), ("glockenspiel", run[3:]))), (0, 0.35, rec("whoosh-4", 0.03, 0.4, hi=7000, fade_in=0.05)))
 
 
 def freeze():
-    s = [(0.03 * k, 0.5, bell(f, 0.45, 0.1)) for k, f in enumerate([2637, 2093, 1760, 1397])]
-    return mix(*s, (0.05, 0.5, crackle(0.35, 60)))
+    """Ice that closes."""
+    return mix((0, 1, rec("ice-3", 0.24, 0.5, pitch=1.1)), (0.02, 0.5, rec("impactGlass_light_001", dur=0.25)), (0.10, 0.35, rec("impactGlass_light_003", dur=0.25, pitch=1.2)))
 
 
 def thunder():
-    return mix((0, 0.9, crackle(0.12, 200)), (0.02, 1.0, thud(130, 38, 0.6, 0.18)), (0.05, 0.6, rubble(0.55, 40, 80, 700)))
+    return warm(mix((0, 0.5, rec("electric-1", 3.0, 0.16, lo=800, hi=9000)), (0.02, 1, rec("thunder-1", 0.60, 0.62, pitch=1.15))), 1.8)
 
 
 def oil():
-    parts = [(0, 0.8, band(noise(0.5), 300, 2500) * hump(int(0.5 * SR), 0.35))]
-    for at in [0.05, 0.13, 0.19, 0.27, 0.33]:
-        f = rng.uniform(220, 420)
-        parts.append((at, 0.6, sweep(f, f * 2.0, 0.07) * hump(int(0.07 * SR), 0.3)))
-    return mix(*parts)
+    """A cauldron tipped over."""
+    return mix((0, 1, rec("pour-2", 0.95, 0.5, pitch=0.9, hi=5000)), (0.06, 0.7, rec("bubbles-2", dur=0.4)))
 
 
 def fire():
-    n = int(0.6 * SR)
-    return mix((0, 1, band(noise(0.6), 120, 1300) * hump(n, 0.25)), (0, 0.9, crackle(0.6, 45)))
+    return mix((0, 0.9, rec("whoosh-3", 1.05, 0.55, hi=3000, fade_in=0.05)), (0, 1, rec("campfire-2", 1.0, 0.6, lo=80, pitch=1.2)))
 
 
 def dragon():
-    return mix((0, 1, growl(170, 80, 0.85, 34)), (0.12, 0.9, band(noise(0.8), 200, 2200) * hump(int(0.8 * SR), 0.35)), (0.15, 0.6, crackle(0.7, 50)))
+    return warm(mix((0, 1, rec("roar-4", dur=0.85, pitch=0.9)), (0.12, 0.6, rec("whoosh-3", 1.05, 0.72, hi=3500, fade_in=0.1)), (0.15, 0.5, rec("campfire-2", 0.5, 0.7))), 1.4)
 
 
 def shield():
-    return mix((0, 0.8, knock(330, 0.035)), (0.0, 0.45, clang(620, 0.3, 0.05)))
+    """A shield raised."""
+    return mix((0, 1, rec("impactPlate_medium_001", dur=0.26)), (0, 0.45, rec("impactWood_medium_002", dur=0.2)))
 
 
 def blocked():
-    return mix((0, 1, clang(840, 0.4, 0.09)), (0, 0.8, thud(200, 110, 0.12, 0.03)))
+    """A blow on the shield."""
+    return mix((0, 1, rec("impactPlate_heavy_000", dur=0.38)), (0, 0.8, rec("impactMetal_heavy_001", dur=0.3)), (0, 0.6, rec("impactWood_heavy_001", dur=0.2)))
 
 
 def hurt(big):
-    d = 0.4 if big else 0.22
-    return np.tanh(1.4 * mix((0, 1, thud(260, 70, d, 0.08 if big else 0.045)), (0, 0.45, clang(430, 0.25, 0.04)),
-                             (0, 0.5, band(noise(d), 300, 2200) * decay(int(d * SR), 0.03)),
-                             (0.03, 0.5 if big else 0.3, growl(210, 130, 0.22, 20))))
+    if not big:
+        return mix((0, 1, rec("impactPunch_medium_001", dur=0.22)), (0, 0.4, rec("impactMetal_medium_002", dur=0.18)))
+    return warm(mix((0, 1, rec("impactPunch_heavy_003", dur=0.38)), (0, 0.6, rec("impactPlate_heavy_002", dur=0.35)), (0.02, 0.35, rec("chain-3", 0.12, 0.25, hi=8000))), 1.4)
 
 
 def heal():
-    return mix(*[(0.07 * k, 0.7, bell(f, 0.6, 0.14)) for k, f in enumerate([659, 784, 1047])])
+    return played(0.8, ("harp", [(0, 67, 0.6, 0.6), (0.08, 71, 0.6, 0.65), (0.16, 74, 0.6, 0.7), (0.24, 79, 0.6, 0.8)]), ("flute", [(0.16, 79, 0.35, 0.5)]))
 
 
 def keg():
-    return mix((0, 1, knock(230, 0.045, 0.2)), (0.055, 0.5, knock(270, 0.03)), (0, 0.5, thud(130, 80, 0.12, 0.04)))
+    """A keg set down."""
+    return mix((0, 1, rec("impactWood_heavy_003", dur=0.2)), (0.055, 0.4, rec("impactPlank_medium_002", dur=0.14, pitch=1.2)))
 
 
 def fizzle():
-    n = int(0.35 * SR)
-    return mix((0, 1, band(noise(0.35), 2500, 9000) * decay(n, 0.09, 0.01)), (0, 0.35, sweep(600, 180, 0.25) * decay(int(0.25 * SR), 0.08)))
+    """A wet fuse."""
+    return rec("hiss-1", dur=0.36, lo=700, hi=8000, out=0.28)
 
 
 def fuse():
-    """Kegs rolling into a cannon with the fuse lit."""
-    n = int(0.42 * SR)
-    roll = band(noise(0.42), 80, 500) * (0.6 + 0.4 * np.sin(2 * np.pi * 21 * np.arange(n) / SR))
-    return mix((0, 0.9, roll * hump(n, 0.5)), (0, 0.45, band(noise(0.42), 3000, 9000) * np.linspace(0.3, 1, n) * hump(n, 0.8)))
+    """Kegs rolled up to a cannon and the fuse lit."""
+    return mix((0, 1, rec("doorOpen_1", dur=0.35, hi=1500)), (0.04, 0.8, rec("matchstick-5", dur=0.38, lo=600)))
 
 
 def token():
-    return mix((0, 0.8, bell(1319, 0.3, 0.06)), (0.07, 1, bell(1760, 0.5, 0.12)))
-
-
-def tune(notes, voice=bell, **kw):
-    return mix(*[(at, 0.7, voice(f, **kw)) for at, f in notes])
+    return mix((0, 1, rec("handleCoins2", 0.02, 0.3)), (0.05, 0.5, rec("chips-collide-1")))
 
 
 def level_up():
-    return mix((0, 1, tune([(0, 523), (0.08, 659), (0.16, 784), (0.24, 1047)], dur=0.7, tau=0.17)), (0.24, 0.25, horn(523, 0.35)))
+    up = [67, 71, 74, 79]
+    return played(1.05, ("harp", [(0.07 * k, m, 0.7, 0.8) for k, m in enumerate(up)]), ("horns", [(0.26, 67, 0.4, 0.75), (0.26, 74, 0.4, 0.75)]),
+                  ("glockenspiel", [(0.26, 91, 0.6, 0.6)]))
 
 
 def set_bonus():
-    return tune([(0, 784), (0.0, 988), (0.1, 1175), (0.1, 1568)], dur=0.5, tau=0.12)
+    """Three of a kind."""
+    return played(0.65, ("harp", [(0, 74, 0.5, 0.8), (0, 79, 0.5, 0.8), (0.1, 83, 0.5, 0.85), (0.1, 86, 0.5, 0.85)]), ("glockenspiel", [(0.1, 86, 0.4, 0.5)]))
 
 
 def banner():
-    return mix((0, 0.8, horn(392, 0.14)), (0.13, 1, horn(587, 0.32)))
+    """The banner's horn call, and its cloth."""
+    return mix((0, 1, played(0.6, ("horns", [(0, 62, 0.12, 0.85), (0.13, 69, 0.32, 0.95)]))), (0, 0.3, rec("cloth4", dur=0.35)))
 
 
 def card():
-    n = int(0.16 * SR)
-    return mix((0, 1, band(noise(0.16), 1200, 5500) * hump(n, 0.55)), (0.13, 0.5, knock(700, 0.01, 0.05)))
+    return rec("card-shove-1", dur=0.2, pitch=1.3)
 
 
 def click():
-    return mix((0, 1, knock(620, 0.014, 0.06)), (0.0, 0.4, thud(240, 180, 0.05, 0.015)))
+    """Wood on wood."""
+    return rec("impactWood_light_002", dur=0.08, pitch=1.3)
 
 
 def undo():
-    return mix((0, 0.8, knock(520, 0.02, 0.07)), (0.07, 0.8, knock(390, 0.025, 0.09)))
+    return mix((0, 0.8, rec("card-place-2", 0.10, 0.15)), (0.05, 0.7, rec("impactWood_light_002", dur=0.09)))
 
 
 def place():
-    return mix((0, 1, thud(170, 70, 0.22, 0.05)), (0, 0.8, knock(300, 0.03)), (0.05, 0.4, rubble(0.25, 30, 500, 1300)), (0.09, 0.4, bell(1047, 0.45, 0.11)))
+    """A block set on the wall."""
+    return mix((0, 1, rec("impactMining_003", dur=0.45)), (0, 0.8, rec("impactWood_heavy_000", dur=0.25)), (0.07, 0.35, rec("footstep_concrete_001", dur=0.1, pitch=0.8)))
 
 
 def hammer():
-    return mix((0, 1, clang(980, 0.35, 0.07)), (0.17, 0.8, clang(1100, 0.4, 0.08)), (0, 0.5, knock(260)))
+    """Two blows on metal."""
+    return mix((0, 0.9, rec("hammer-5", dur=0.22)), (0.17, 1, rec("hammer-3", dur=0.19)), (0, 0.5, rec("clang-2", dur=0.4, lo=300)), (0.17, 0.5, rec("clang-2", dur=0.4, pitch=1.06, lo=300)))
 
 
 def lock():
-    return mix((0, 0.7, clang(520, 0.2, 0.03)), (0.09, 1, clang(400, 0.25, 0.045)), (0.09, 0.6, knock(210)))
+    return mix((0, 0.7, rec("chain-2", 0.08, 0.2, hi=7000)), (0.09, 1, rec("doorClose_4", 0.02, 0.25)), (0.09, 0.4, rec("metalLatch", dur=0.2)))
 
 
 def unlock():
-    return mix((0, 0.7, clang(700, 0.15, 0.025)), (0.07, 0.9, clang(1050, 0.25, 0.04)))
+    return mix((0, 0.8, rec("unlock-4", 0.08, 0.18)), (0.07, 1, rec("metalLatch", dur=0.22)))
 
 
 def spikes():
-    n = int(0.12 * SR)
-    return mix((0, 0.7, band(noise(0.12), 2500, 8000) * hump(n, 0.7)), (0.06, 1, clang(1500, 0.22, 0.03)), (0.06, 0.5, knock(350)))
+    return mix((0, 0.8, rec("drawKnife2", 0.04, 0.2)), (0.06, 1, rec("impactMetal_heavy_003", dur=0.18)))
 
 
 def wall_stop():
-    return mix((0, 1, thud(160, 50, 0.3, 0.07)), (0, 0.6, knock(200, 0.04)), (0.03, 0.4, rubble(0.3, 30, 300, 900)))
+    return warm(mix((0, 1, rec("ground_slam-4", dur=0.3)), (0, 0.8, rec("impactSoft_heavy_000", dur=0.3)), (0.02, 0.5, rec("impactMining_002", dur=0.3))), 1.4)
 
 
 def trap_break():
-    return mix((0, 0.8, thud(180, 60, 0.25, 0.05)), (0, 0.8, band(noise(0.2), 400, 3500) * decay(int(0.2 * SR), 0.03)), (0.02, 1, rubble(0.5, 55, 300, 1300)))
+    """Wood splits and stones fall."""
+    return mix((0, 1, rec("wood_chop-3", dur=0.24)), (0, 0.8, rec("ground_slam-2", dur=0.4)), (0.05, 0.7, rec("impactMining_004", dur=0.45, pitch=1.2)), (0.02, 0.4, rec("twig_snap-1", 0.05, 0.25, hi=8000)))
 
 
 def trap_build():
-    return mix((0, 0.7, thud(140, 60, 0.2, 0.05)), (0, 0.9, knock(280)), (0.11, 0.9, knock(330)), (0.22, 1, knock(250, 0.05)), (0.05, 0.3, rubble(0.3, 25, 400, 900)))
+    """Three knocks with a mallet."""
+    return mix(*[(0.11 * k, g, rec("impactPlank_medium_00%d" % n, dur=0.16)) for k, (g, n) in enumerate([(0.8, 0), (0.85, 1), (1, 3)])],
+               (0, 0.3, rec("creak3", dur=0.3)))
 
 
 def bolt():
     """The Shover jamming or a gun coming free."""
-    return mix(*[(0.05 * k, 0.8, clang(600 + 60 * k, 0.12, 0.02)) for k in range(4)], (0.2, 1, knock(200, 0.04)))
+    return mix((0, 0.8, rec("chain-3", 0.05, 0.28, hi=8000)), (0.18, 1, rec("impactMetal_medium_003", dur=0.15)), (0.18, 0.6, rec("impactWood_heavy_004", dur=0.15)))
 
 
 def goo():
-    parts = []
-    for k, at in enumerate([0, 0.08, 0.15, 0.24]):
-        f = [180, 240, 150, 210][k]
-        parts.append((at, 0.8, sweep(f * 2, f, 0.1) * hump(int(0.1 * SR), 0.3)))
-        parts.append((at, 0.35, band(noise(0.09), 400, 1600) * hump(int(0.09 * SR), 0.4)))
-    return mix(*parts)
+    return mix((0, 1, rec("squish-1", dur=0.3, pitch=0.8, hi=5000)), (0.06, 0.8, rec("bubbles-5", dur=0.28)))
 
 
 def curse():
-    t = t_of(0.6)
-    s = sum(np.sin(2 * np.pi * f * t * (1 - 0.12 * t)) for f in [233, 247, 349])
-    return s * hump(len(t), 0.25) + 0.5 * band(noise(0.6), 200, 900) * hump(len(t), 0.4)
+    """The Hexer."""
+    gong = rec("clang-3", dur=0.4, pitch=0.8)[::-1]                    # backwards: it swells and stops
+    return mix((0, 0.8, gong), (0.05, 1, rec("zombie-2", 0.1, 0.52, pitch=0.8, fade_in=0.08)))
 
 
 def shove():
-    n = int(0.3 * SR)
-    return mix((0, 0.8, band(noise(0.3), 200, 1500) * hump(n, 0.4)), (0.1, 1, thud(180, 70, 0.2, 0.05)))
+    return mix((0, 0.7, rec("whoosh-3", 1.15, 0.2, hi=2500, fade_in=0.03)), (0.09, 1, rec("impactPunch_heavy_001", dur=0.21)))
 
 
 def slide():
-    n = int(0.17 * SR)
-    return band(noise(0.17), 500, 2600) * hump(n, 0.3)
+    return rec("cloth4", dur=0.18, pitch=1.2)
 
 
 def poof():
-    return mix((0, 0.9, band(noise(0.35), 300, 3000) * hump(int(0.35 * SR), 0.15)), (0.02, 0.6, sweep(350, 1300, 0.28) * hump(int(0.28 * SR), 0.5)))
+    return mix((0, 1, rec("wing_flap-2", 0.03, 0.33)), (0, 0.7, rec("impactSoft_medium_001", dur=0.25)))
+
+
+def growl(k):
+    return rec(["zombie-5", "zombie-3"][k], 0.04, 0.38, pitch=[0.95, 0.85][k], hi=5000, out=0.12)
+
+
+def windup():
+    """It breathes in for a big one."""
+    return rec("roar-5", dur=0.62, pitch=0.95, out=0.15)
 
 
 def stagger():
-    return mix((0, 1, thud(200, 60, 0.35, 0.08)), (0.02, 0.8, growl(260, 120, 0.4, 24)), (0.1, 0.35, bell(1200, 0.4, 0.1)), (0.2, 0.3, bell(1000, 0.4, 0.1)))
+    return mix((0, 1, rec("impactPunch_heavy_004", dur=0.35)), (0.03, 0.8, rec("pig-3", 0.12, 0.45, pitch=0.6, hi=4000)))
 
 
 def enemy_fall():
-    return np.tanh(1.3 * mix((0, 1, thud(180, 35, 0.9, 0.2)), (0, 0.8, growl(230, 60, 0.7, 26)),
-                             (0.03, 0.7, band(noise(0.5), 100, 2000) * decay(int(0.5 * SR), 0.1)), (0.08, 1, rubble(1.0, 60, 220, 1100))))
+    return warm(mix((0, 1, rec("roar-1", dur=0.95, pitch=0.85)), (0.05, 0.9, rec("impactSoft_heavy_002", dur=0.6, pitch=0.8)), (0.08, 0.9, rec("impactMining_000", dur=0.95, pitch=0.8)),
+                    (0.30, 0.5, rec("impactMining_002", dur=0.7)), (0.45, 0.3, rec("impactMining_003", dur=0.6, pitch=1.2))), 1.5)
 
 
 def win():
-    m = tune([(0, 392), (0.14, 523), (0.28, 659)], horn, dur=0.16)
-    end = mix(*[(0, 0.5, horn(f, 0.75)) for f in [523, 659, 784]])
-    return mix((0, 0.6, m), (0.42, 0.7, end), (0.42, 0.5, tune([(0, 1047), (0.09, 1319), (0.18, 1568)], dur=0.8, tau=0.22)))
+    up = [(0, 67, 0.12, 0.8), (0.14, 67, 0.12, 0.8), (0.28, 71, 0.13, 0.85)]
+    return played(1.7, ("horns", up + [(0.42, 74, 0.7, 0.95), (0.42, 67, 0.7, 0.9)]), ("trumpet", up + [(0.42, 74, 0.7, 0.9)]),
+                  ("timpani", [(0.42, 43, 0.8, 0.9)]), ("cymbal", [(0.42, 57, 0.8, 0.7)]))
 
 
 def victory():
-    m = tune([(0, 392), (0.15, 392), (0.3, 392), (0.45, 523), (0.9, 466), (1.2, 523)], horn, dur=0.2)
-    hold = mix(*[(0, 0.5, horn(f, 1.5)) for f in [523, 659, 784, 1047]])
-    return mix((0, 0.6, m), (0.45, 0.45, horn(330, 0.4)), (1.4, 0.7, hold),
-               (1.4, 0.45, tune([(0.1 * k, f) for k, f in enumerate([1047, 1319, 1568, 2093, 1568, 2093])], dur=0.9, tau=0.25)))
+    call = [(0, 67, 0.12, 0.8), (0.15, 67, 0.12, 0.8), (0.3, 67, 0.12, 0.85), (0.45, 74, 0.42, 0.95), (0.9, 72, 0.28, 0.9), (1.2, 71, 0.18, 0.9)]
+    end = [(1.4, m, 1.3, 0.95) for m in (67, 71, 74)]
+    roll = [(1.0 + 0.06 * k, 43, 0.1, 0.35 + 0.08 * k) for k in range(7)]
+    return played(3.4, ("horns", call + end), ("trumpet", call + [(1.4, 79, 1.3, 0.95)]), ("trombones", [(1.4, 43, 1.3, 0.85), (1.4, 55, 1.3, 0.85)]),
+                  ("timpani", roll + [(1.42, 43, 1.0, 1.0)]), ("cymbal", [(1.4, 57, 1.5, 0.9)]), ("snare", [(0.075 * k, 38, 0.05, 0.5) for k in range(6)]), hall=2.2)
 
 
 def defeat():
-    m = [(0, 0.6, horn(392, 0.3)), (0.32, 0.6, horn(349, 0.3)), (0.64, 0.6, horn(311, 0.3))]
-    return mix(*m, (0.96, 0.6, horn(262, 1.0)), (0.96, 0.45, horn(156, 1.0)), (0.96, 0.6, thud(90, 45, 0.8, 0.2)))
+    line = [(0, 67, 0.3, 0.75), (0.32, 65, 0.3, 0.72), (0.64, 63, 0.3, 0.7), (0.96, 60, 1.1, 0.75)]
+    return played(2.6, ("horns", line), ("trombones", [(0.96, 48, 1.1, 0.7), (0.96, 51, 1.1, 0.6)]), ("low", [(0.96, 36, 1.2, 0.7)]),
+                  ("timpani", [(0.96, 48, 0.8, 0.8), (1.5, 48, 0.8, 0.5)]), hall=2.2)
 
 
 def knight_fall():
-    return mix((0.0, 0.7, growl(200, 90, 0.4, 18)), (0.28, 1, clang(380, 0.4, 0.07)), (0.28, 1, thud(150, 50, 0.3, 0.08)), (0.47, 0.5, clang(520, 0.3, 0.05)), (0.6, 0.3, clang(610, 0.2, 0.04)))
+    """The knight drops, armour and all."""
+    return mix((0, 0.4, rec("chain-3", 0.05, 0.3, hi=8000)), (0.26, 1, rec("impactSoft_heavy_004", dur=0.4)), (0.26, 0.9, rec("impactPlate_heavy_004", dur=0.45)),
+               (0.44, 0.5, rec("metalPot2", dur=0.35)), (0.58, 0.3, rec("impactTin_medium_003", dur=0.2)))
 
 
 def rest():
-    return mix((0, 0.8, crackle(1.5, 26) * np.linspace(1, 0.2, int(1.5 * SR))), (0.1, 0.5, tune([(0, 523), (0.22, 659), (0.44, 784), (0.7, 1047)], dur=0.8, tau=0.24)))
+    """A camp fire and a harp."""
+    return mix((0, 0.55, rec("campfire-1", 11.0, 1.9, lo=60, out=1.2)), (0.1, 1, played(1.9, ("harp", [(0.22 * k, m, 1.0, 0.55) for k, m in enumerate([57, 62, 65, 69, 74])]))))
 
 
+# name -> (LOUD in dB, maker)
 SOUNDS = {
-    "click": (0.30, click), "undo": (0.32, undo), "card": (0.32, card), "place": (0.55, place),
-    **{"dice_%d" % (k + 1): (0.55, lambda k=k: dice(k)) for k in range(len(ROLLS))},
-    "step_1": (0.28, lambda: step(0)), "step_2": (0.28, lambda: step(1)), "step_3": (0.28, lambda: step(2)),
-    "slide": (0.30, slide), "poof": (0.45, poof),
-    "cannon": (0.62, lambda: cannon(False)), "cannon_big": (0.90, lambda: cannon(True)),
-    "impact": (0.45, lambda: impact(False)), "impact_big": (0.75, lambda: impact(True)),
-    "arrow": (0.45, arrow), "ballista": (0.65, ballista), "magic": (0.42, magic), "oil": (0.50, oil),
-    "freeze": (0.40, freeze), "thunder": (0.70, thunder),
-    "fire": (0.55, fire), "dragon": (0.80, dragon), "fuse": (0.40, fuse),
-    "shield": (0.45, shield), "blocked": (0.50, blocked), "hurt": (0.55, lambda: hurt(False)), "hurt_big": (0.75, lambda: hurt(True)),
-    "heal": (0.38, heal), "keg": (0.50, keg), "fizzle": (0.28, fizzle), "token": (0.36, token),
-    "level_up": (0.50, level_up), "set": (0.36, set_bonus), "banner": (0.30, banner), "hammer": (0.45, hammer),
-    "lock": (0.45, lock), "unlock": (0.38, unlock), "bolt": (0.42, bolt),
-    "spikes": (0.45, spikes), "wall_stop": (0.65, wall_stop), "trap_break": (0.55, trap_break), "trap_build": (0.50, trap_build),
-    "goo": (0.36, goo), "curse": (0.40, curse), "shove": (0.60, shove),
-    "growl_1": (0.42, lambda: growl(150, 100, 0.32)), "growl_2": (0.42, lambda: growl(130, 95, 0.36, 24)),
-    "windup": (0.52, lambda: growl(85, 150, 0.6, 20)), "stagger": (0.60, stagger),
-    "enemy_fall": (0.85, enemy_fall), "knight_fall": (0.70, knight_fall),
-    "win": (0.55, win), "victory": (0.60, victory), "defeat": (0.60, defeat), "rest": (0.42, rest),
+    "click": (-25, click), "undo": (-24, undo), "card": (-21, card), "place": (-19, place),
+    **{"dice_%d" % (k + 1): (-20, lambda k=k: dice(k)) for k in range(6)},
+    **{"step_%d" % (k + 1): (-27, lambda k=k: step(k)) for k in range(3)},
+    "slide": (-22, slide), "poof": (-17, poof),
+    "cannon": (-14, lambda: cannon(False)), "cannon_big": (-10, lambda: cannon(True)),
+    "impact": (-17, lambda: impact(False)), "impact_big": (-12, lambda: impact(True)),
+    "arrow": (-21, arrow), "ballista": (-17, ballista), "magic": (-17, magic), "oil": (-19, oil),
+    "freeze": (-18, freeze), "thunder": (-15, thunder),
+    "fire": (-19, fire), "dragon": (-14, dragon), "fuse": (-20, fuse),
+    "shield": (-19, shield), "blocked": (-17, blocked), "hurt": (-15, lambda: hurt(False)), "hurt_big": (-11, lambda: hurt(True)),
+    "heal": (-18, heal), "keg": (-19, keg), "fizzle": (-23, fizzle), "token": (-20, token),
+    "level_up": (-16, level_up), "set": (-18, set_bonus), "banner": (-17, banner), "hammer": (-18, hammer),
+    "lock": (-20, lock), "unlock": (-21, unlock), "bolt": (-21, bolt),
+    "spikes": (-19, spikes), "wall_stop": (-15, wall_stop), "trap_break": (-17, trap_break), "trap_build": (-19, trap_build),
+    "goo": (-19, goo), "curse": (-19, curse), "shove": (-16, shove),
+    "growl_1": (-20, lambda: growl(0)), "growl_2": (-20, lambda: growl(1)), "windup": (-18, windup), "stagger": (-16, stagger),
+    "enemy_fall": (-10, enemy_fall), "knight_fall": (-14, knight_fall),
+    "win": (-14, win), "victory": (-13, victory), "defeat": (-16, defeat), "rest": (-19, rest),
 }
 
 
-def write(name, level, s):
-    s = band(s, 30, 15000)
+def loudest(x):
+    """The loudest 50 ms, as the ear hears it, in dB."""
+    f = np.fft.rfftfreq(len(x) * 2, 1 / SR) ** 2
+    ear = 1.26 * 12194 ** 2 * f * f / ((f + 20.6 ** 2) * np.sqrt((f + 107.7 ** 2) * (f + 737.9 ** 2)) * (f + 12194 ** 2))
+    y = np.fft.irfft(np.fft.rfft(x, len(x) * 2) * (0.35 + 0.65 * ear))[:len(x)]
+    k = int(0.05 * SR)
+    return 10 * np.log10(np.convolve(np.pad(y * y, k), np.ones(k) / k, "valid").max())
+
+
+def write(name, loud, s):
+    s = band(s, 35, 16000)
     n = min(int(0.01 * SR), len(s))
     s[-n:] *= np.linspace(1, 0, n)          # no click at the end
-    loud = np.nonzero(np.abs(s) > np.abs(s).max() * 0.002)[0]
-    s = s[:loud[-1] + 1]                    # no silence at the end
-    s = s / np.abs(s).max() * level
+    heard = np.nonzero(np.abs(s) > np.abs(s).max() * 0.002)[0]
+    s = s[:heard[-1] + 1]                   # no silence at the end
+    s = s * 10 ** ((loud - loudest(s)) / 20)
+    top = np.abs(s).max()
+    if top > 0.9:                           # a sharp hit: rounded off, never clipped
+        s = 0.9 * np.tanh(s / 0.9)
     with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes((s * 32767).astype("<i2").tobytes())
-    return len(s) / SR, 20 * np.log10(np.sqrt(np.mean(s ** 2)))
+    print("%-12s %.2f s  loudest at %.2f s  peak %.2f%s" % (name, len(s) / SR, np.abs(s).argmax() / SR, np.abs(s).max(), "  (rounded from %.2f)" % top if top > 0.9 else ""))
 
 
 def main():
-    global rng
-    os.makedirs(OUT, exist_ok=True)
-    for name, (level, make) in SOUNDS.items():
-        rng = np.random.default_rng(sum(ord(c) * (k + 1) for k, c in enumerate(name)))   # one sound's change leaves the rest alone
-        dur, rms = write(name, level, make())
-        if "-v" in sys.argv:
-            print("%-12s %.2f s  %6.1f dB" % (name, dur, rms))
+    for name in sys.argv[1:] or SOUNDS:
+        loud, make = SOUNDS[name]
+        write(name, loud, make())
 
 
 if __name__ == "__main__":
