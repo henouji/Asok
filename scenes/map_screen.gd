@@ -39,7 +39,7 @@ func _gui_input(ev: InputEvent) -> void:
 		mouse = ev.position
 	if marching:
 		return
-	if ev is InputEventMouseMotion:
+	if ev is InputEventMouseMotion and not Touch.is_tap(ev):
 		var id := b3.pick(ev.position)
 		var h := id if run.map_targets().has(id) else -1
 		if h != b3.hover:
@@ -47,7 +47,12 @@ func _gui_input(ev: InputEvent) -> void:
 			queue_redraw()
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		var id := b3.pick(ev.position)
-		if run.map_targets().has(id):
+		if not run.map_targets().has(id):
+			id = -1
+		if Touch.is_tap(ev) and id != b3.hover and (id < 0 or run.map_targets().size() > 1):
+			b3.hover = id   # a finger can't hover: at a fork the first tap shows what waits there
+			queue_redraw()
+		elif id >= 0:
 			go(id)
 
 ## March to a lit space, then start what waits there.
@@ -135,7 +140,11 @@ func _draw() -> void:
 			if e["elite"]:
 				tip += " and a tower"
 		if tip != "":
-			UI.badge(self, b3.cam.project(b3.tile_top(b3.hover)) + Vector2(0, 40), tip, UI.TEXT, UI.PANEL, 15)
+			if Touch.used:
+				tip += "  ·  tap again to go"
+			var at := b3.cam.project(b3.tile_top(b3.hover)) + Vector2(0, 40)
+			var room := UI.text_w(tip, 15) / 2.0 + 20
+			UI.badge(self, Vector2(clampf(at.x, room, 1280 - room), at.y), tip, UI.TEXT, UI.PANEL, 15)
 	# the run, in one strip: HP, level, fights won, stops left before the boss
 	UI.panel(self, STRIP)
 	UI.text(self, "{heart}", Vector2(STRIP.position.x + 24, STRIP.position.y + 14), 26)

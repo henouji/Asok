@@ -468,6 +468,9 @@ and the corners are towers (Shrine, Forge, Market…). The Warden holds the gate
   goes. A trap also shows its numbers while it is built. The whole ring always shows, and the buttons are in the bottom
   right corner, off the wall. The bubble over the monster has one thing: what it does next and the worst it can cost you.
   Point at it or tap it for the whole rule (user, 2026-12-27: "Do all 5", to a list of readability fixes*). Level, turn, fights won and seed are in the pause menu.
+- **On a touch screen*** (`scenes/touch.gd`): a tap counts when the finger comes up. Two fingers pinch to zoom in on a fight, then one
+  drags the view; pinched back out, it is as it was. At a fork on the map the first tap shows what waits there and the second goes.
+  Help texts say "tap" where they say "click" to a mouse. The web build opens the phone's keyboard for the seed and asks for the phone to be held sideways.
 - **First art pass covers:** the board and its spaces, the UI theme, and motion and feel.
   Enemies and the map come later.
 - **Castle siege set** (added 2026-12-23): each monster has its own model and portrait (Slime,
