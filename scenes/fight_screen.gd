@@ -510,7 +510,49 @@ func _camera_input(ev: InputEvent) -> bool:
 				return true
 	return false
 
+## Fingers on the screen: two pinch to zoom in and move the view, and one drags it while it is zoomed in.
+## Pinched back out, the view is as it was.
+var fingers := {}            # index -> where it is
+var finger_from := Vector2.ZERO
+var gesture := false         # these fingers move the view, so letting go is not a tap
+const DRAG_FROM := 24.0      # a finger that moves less than this is a tap
+
+## A finger that comes up over the pause menu or another app isn't seen here.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		fingers.clear()
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if not ev.pressed:
+			fingers.erase(ev.index)
+			if fingers.size() < 2 and b3.user_zoom >= 1.0:
+				b3.reset_view()
+			return
+		if fingers.is_empty():
+			finger_from = ev.position
+		gesture = not fingers.is_empty()
+		fingers[ev.index] = ev.position
+	elif ev is InputEventScreenDrag and fingers.has(ev.index):
+		var was: Vector2 = fingers[ev.index]
+		if fingers.size() == 2:
+			var other: Vector2 = fingers[fingers.keys().filter(func(k): return k != ev.index)[0]]
+			var k := b3.cam.scale() / b3.view_goal().scale()   # the camera may still be on its way
+			var before := b3.user_zoom
+			b3.zoom_by(maxf(was.distance_to(other), 1.0) / maxf(ev.position.distance_to(other), 1.0))
+			# what was between the fingers stays between them
+			var mid := size / 2.0
+			b3.pan_by((((ev.position + other) / 2.0 - mid) * b3.user_zoom / before - ((was + other) / 2.0 - mid)) * k)
+		elif fingers.size() == 1 and b3.user_zoom < 1.0 and (gesture or ev.position.distance_to(finger_from) > DRAG_FROM):
+			gesture = true
+			b3.pan_by(ev.position - was)
+		fingers[ev.index] = ev.position
+
 func _gui_input(ev: InputEvent) -> void:
+	if Touch.is_tap(ev):   # a tap counts when the finger comes up, so that a pinch can't make a move
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not gesture:
+			_press(ev.position, true)
+		return
 	if _camera_input(ev):
 		return
 	if ev is InputEventMouseMotion:
@@ -528,22 +570,25 @@ func _gui_input(ev: InputEvent) -> void:
 				_update_frames()
 			queue_redraw()
 		return
-	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
-		return
-	mouse = ev.position   # a tap has no hover before it
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_press(ev.position, false)
+
+func _press(at: Vector2, tap: bool) -> void:
+	mouse = at   # a tap has no hover before it
+	queue_redraw()
 	if UI.HELP.has_point(mouse):
 		return
 	if playing:
 		speed = 4.0
 		return
 	if throwing:
-		var at := b3.pick_space(ev.position)
-		if at >= 0 and c.throw_keg(run.board.id_at(at)):
+		var on := b3.pick_space(at)
+		if on >= 0 and c.throw_keg(run.board.id_at(on)):
 			throwing = false
 			main.refresh()
 		return
 	if c.phase == "pick":
-		var k := b3.pick_die(ev.position)
+		var k := b3.pick_die(at)
 		if k >= 0 and k < c.dice.size():
 			for o in c.options():
 				if o["die"] == k and o["nudge"] == 0:
@@ -551,9 +596,9 @@ func _gui_input(ev: InputEvent) -> void:
 					c.play(o)
 					main.refresh()
 					return
-	var hit := b3.pick_space(ev.position)
+	var hit := b3.pick_space(at)
 	var first := false
-	if ev.device == InputEvent.DEVICE_ID_EMULATION:   # a finger can't hover: the first tap shows what a space does
+	if tap:   # a finger can't hover: the first tap shows what a space does
 		first = hit != hover
 		hover = hit
 		b3.hover = hit

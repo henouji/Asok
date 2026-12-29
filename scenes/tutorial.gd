@@ -295,6 +295,7 @@ func _say_now() -> void:
 			t = "It is winding up for a big trap. Deal %d{hit} before its next move to cancel it!" % c.brace
 			at = Vector2(s.intent_rect.get_center().x, s.intent_rect.position.y)
 	_at = at
+	t = Touch.words(t)
 	if t != said:
 		said = t
 		_lines = _wrap(t, W - FACE - 44)
@@ -354,7 +355,7 @@ func _draw() -> void:
 	for k in _lines.size():
 		UI.text(self, _lines[k], b.position + Vector2(FACE + 28, 14 + k * LINE_H), TEXT_SIZE, UI.TEXT)
 	if _is_info(shown):
-		var s := "Click to go on"
+		var s := Touch.words("Click to go on")
 		var a := 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.005)
 		UI.text(self, s, Vector2(b.end.x - 18 - UI.text_w(s, 16), b.end.y - 40), 16, Color(UI.GOLD_INK, a))
 
