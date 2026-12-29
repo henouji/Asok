@@ -4,6 +4,7 @@ extends Overlay
 ## One row per option, ROW apart: label on the left, control on the right.
 
 const ROW := 64.0
+const PRIVACY := "https://github.com/henouji/asok/blob/main/PRIVACY.md"   # Google Play wants a link inside the game too
 
 var main
 var _y := 0.0
@@ -49,6 +50,11 @@ func _ready() -> void:
 		Settings.save())
 	row("Reduce shake", shake)
 	shake.size.x = 0   # just the box
+	var priv := Button.new()
+	priv.text = "Privacy policy"
+	priv.pressed.connect(func(): OS.shell_open(PRIVACY))
+	ToyTheme.plain(priv)
+	row("Your data", priv)
 	box.size.y = _y - box.position.y + 100
 	close_button("Done")
 

@@ -1,3 +1,6 @@
 .godot/
 *.tmp
 build/
+android/
+*.keystore
+*.jks

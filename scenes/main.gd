@@ -87,6 +87,25 @@ func _unhandled_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		open_pause()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		go_back.call_deferred()   # no panel can open while the notification goes round
+
+## Android's back button or back swipe. It does what Esc does; with nothing to close or pause it goes to the main menu, and
+## from there out of the game.
+func go_back() -> void:
+	for down in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = "ui_cancel"
+		ev.pressed = down
+		get_viewport().push_input(ev, true)
+		if down and not get_viewport().is_input_handled():
+			if kind == "start":
+				get_tree().quit()
+			else:
+				show_start()
+			return
+
 func show_start() -> void:
 	run = null
 	var s = preload("res://scenes/start_screen.gd").new()
