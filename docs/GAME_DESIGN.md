@@ -399,7 +399,9 @@ on 2026-12-24; those marked * the user has not weighed in on yet. The numbers ar
 
 ## Sound
 
-- Sound effects only, no music yet (2026-12-26*). They fit the wooden toy castle: wood, stone, powder and small bells,
+- **Music:** an orchestra, one track at a time for the menu, map, fights and boss. The Rampart and the Frozen Keep each have
+  their own map, fight and boss tracks (the user, 2026-12-29); the Keep's are colder.* Made by `scripts/make_music.py`.
+- Sound effects (2026-12-26*) fit the wooden toy castle: wood, stone, powder and small bells,
   with a small brass horn for the big moments.
 - Everything that happens in a fight has its own sound, so a turn can be followed by ear. The knight's biggest hit is the
   loudest: a Cannon or Attack you land on booms, a gun you pass only pops.
