@@ -11,6 +11,9 @@ The game is a castle under siege, so this is an orchestra with old instruments i
 timpani and big drums. The main menu has a fanfare of its own; the other tracks share the rampart theme (a leap up from
 A to D, then down by step): calm on the map, a march in one fight track, slow and dark in the middle of the boss track.
 
+The Frozen Keep has a set of its own (frozen_*), colder: celesta, glockenspiel, high strings and choir over low brass. Its
+theme turns the rampart's leap around: it falls, from B down to E.
+
 A tune is written bar by bar: "A4:2 D5" is A4 for two beats, then D5 for one; "r" is a rest. Chords have one name a bar.
 scenes/music.gd says when each track plays. TRACKS at the end sets the loudness of each.
 """
@@ -83,7 +86,7 @@ BAND = {
     "high": (20, 49, -9, -0.45, 0.55), "middle": (30, 49, -10, 0.2, 0.55), "low": (40, 49, -9, 0.4, 0.5),
     "celli": (40, 48, -5, 0.4, 0.35), "celli_tune": (40, 49, -3, 0.3, 0.5), "basses": (50, 48, -8, 0.5, 0.3), "plucked": (40, 45, -9, 0.35, 0.35), "pizzicato": (0, 45, -8, 0.2, 0.4),
     "horns": (0, 60, -2, 0.3, 0.6), "horns2": (0, 60, -6, 0.45, 0.6), "trumpet": (0, 56, -5, 0.15, 0.55), "trombones": (0, 57, -5, 0.35, 0.5),
-    "choir": (0, 52, -6, 0.0, 0.7), "glockenspiel": (0, 9, -13, 0.35, 0.6), "bells": (0, 14, -10, -0.2, 0.6),
+    "choir": (0, 52, -6, 0.0, 0.7), "glockenspiel": (0, 9, -13, 0.35, 0.6), "celesta": (0, 8, -8, -0.25, 0.65), "tuba": (0, 58, -6, 0.4, 0.4), "bells": (0, 14, -10, -0.2, 0.6),
     "timpani": (0, 47, -5, 0.1, 0.45), "taiko": (0, 116, -6, -0.1, 0.4),
     "snare": (KIT, 48, -12, 0.1, 0.4), "drum": (KIT, 48, -7, 0.0, 0.4), "tambourine": (KIT, 48, -19, -0.3, 0.4), "cymbal": (KIT, 48, -12, 0.0, 0.5),
 }
@@ -334,7 +337,34 @@ DOOM_2 = ("Dm Dm Eb Dm Dm Bb A Dm", "D4:3 F4 | A4:3 F4 | G4:3 Eb4 | D4:4 | D5:3 
 LAMENT = ("Dm Gm Dm A Bb F Gm A", "A4:2 D5:2 | D5 C5:.5 Bb4:.5 G4:2 | A4:2 F4:2 | E4:4 | F4 Bb4 D5:2 | C5:2 A4:2 | Bb4 A4 G4 Bb4 | A4:2 C#5:2")
 STORM = ("Dm Eb Dm Eb Gm Gm A A7", "D4 r:3 | Eb4 r:3 | D4 r:3 | G4 r:3 | Bb4 r D5 r | G4 r Bb4 r | A4 r C#5 r | E5:2 C#5:2")
 
-TUNES = {"BANNERS": (4, BANNERS), "GARDEN": (4, GARDEN), "TOYBOX": (4, TOYBOX),
+# the Frozen Keep
+FROST = ("Em C Em Bm C G Am Bm", "B5:2 E5:2 | G5:1.5 F#5:.5 E5:2 | B5:2 E5 F#5 | D5:4 | C6:2 G5:2 | B5:1.5 A5:.5 G5:2 | E5 G5 A5 C6 | B5:4")
+FROST_2 = ("Em C G D C Am Bm Em", "B5:2 E5:2 | G5:1.5 F#5:.5 E5:2 | D5:2 G5 B5 | A5:4 | G5:2 E5 G5 | A5:1.5 G5:.5 E5:2 | F#5 E5 D5 F#5 | E5:4")
+AURORA = ("C D Bm Em C D Em Em", "G5:2 E5 G5 | F#5:2 D5:2 | B4 D5 F#5:2 | E5:3 r | G5:2 C6:2 | A5 F#5 D5:2 | E5 F#5 G5 B5 | B5:3 r")
+SNOWFALL = ("Am Em Am Em F C B7 B7", "C6 A5 E5:2 | B5 G5 E5:2 | C6 A5 C6 E6 | B5:4 | A5:2 F5:2 | G5:2 E5:2 | D#5 F#5 A5:2 | F#5:4")
+
+WOLVES = ("Em Em C D Em Em Am B", "E5:.5 F#5:.5 G5 B5:2 | G5:.5 A5:.5 G5:.5 F#5:.5 E5:2 | E5:.5 G5:.5 C6 G5:2 | F#5:1.5 E5:.5 D5:2 |"
+          "E5:.5 F#5:.5 G5 B5:2 | B5:.5 D6:.5 B5 G5:2 | C6:.5 B5:.5 A5 E5 A5 | B5:2 D#5:2")
+WOLVES_2 = ("Em Em C D Em C B Em", "E5:.5 F#5:.5 G5 B5:2 | G5:.5 A5:.5 G5:.5 F#5:.5 E5:2 | E5:.5 G5:.5 C6 G5:2 | F#5:1.5 E5:.5 D5:2 |"
+            "G5:.5 A5:.5 B5 E6:2 | E6:.5 D6:.5 C6 G5:2 | F#5:.5 G5:.5 A5 B5 D#5 | E5:3 r")
+HOWL = ("Em C Am B Em G D B", "E4:3 B4 | C5:3 G4 | A4:3 E4 | B4:4 | B4:3 E5 | D5:3 B4 | A4:2 F#4 A4 | B4:4")
+STALK = ("Em Em F F Em Em F B", "r:2 B5:.5 G5:.5 E5 | r:4 | r:2 C6:.5 A5:.5 F5 | r:4 | r:2 G5:.5 E5:.5 B4 | r:4 | A5 F5 C5:2 | B4:2 D#5:2")
+
+MAMMOTH = ("Bm Bm G F# Bm Em F# Bm", "B3:2 F#4 | D4:3 | D4:2 G4 | F#4:3 | B4:2 F#4 | G4:2 E4 | F#4 A#3 C#4 | B3:3")
+MAMMOTH_2 = ("Bm D Em F# G D F# Bm", "F#4:2 B4 | A4:2 F#4 | G4:2 B4 | A#4:3 | B4:2 D5 | A4:2 F#4 | F#4 C#5 A#4 | B4:3")
+BLIZZARD = ("Bm G D A Bm G Em F#", "F#5:2 D5 | G5:2 B5 | A5:2 F#5 | E5:3 | D6:2 B5 | B5:2 G5 | E5 G5 B5 | A#5:2 F#5")
+DRIFT = ("G D Em Bm G D Em F#", "B5:2 G5 | A5:2 F#5 | G5 E5 B4 | D5:3 | D6:2 B5 | F#5:2 A5 | G5 B5 E6 | C#6:3")
+
+DRAGON = ("Em Em F Em C Am F B", "E4:3 G4:2 | B4:3 G4:2 | A4:3 F4:2 | E4:5 | G4:3 C5:2 | A4:3 E4:2 | F4:2 A4 C5:2 | B4:3 D#4:2")
+DRAGON_2 = ("Em Em F Em C D B Em", "E4:3 G4:2 | B4:3 G4:2 | A4:3 C5:2 | B4:5 | E5:3 C5:2 | D5:3 A4:2 | F#4:2 B4 D#5:2 | E5:5")
+FROZEN = ("Em C Em Bm C G Am B", "B4:3 E4:2 | G4:2 F#4 E4:2 | B4:3 G4:2 | F#4:5 | C5:3 G4:2 | B4:2 A4 G4:2 | E4:2 A4 C5:2 | B4:5")
+BREATH = ("Em F Em F Am Am B B7", "E4 r:4 | F4 r:4 | E4 r:4 | A4 r:4 | C5 r:2 E5 r | A4 r:2 C5 r | B4 r:2 D#5 r | F#5:3 D#5:2")
+
+TUNES = {"FROST": (4, FROST), "FROST_2": (4, FROST_2), "AURORA": (4, AURORA), "SNOWFALL": (4, SNOWFALL),
+         "WOLVES": (4, WOLVES), "WOLVES_2": (4, WOLVES_2), "HOWL": (4, HOWL), "STALK": (4, STALK),
+         "MAMMOTH": (3, MAMMOTH), "MAMMOTH_2": (3, MAMMOTH_2), "BLIZZARD": (3, BLIZZARD), "DRIFT": (3, DRIFT),
+         "DRAGON": (5, DRAGON), "DRAGON_2": (5, DRAGON_2), "FROZEN": (5, FROZEN), "BREATH": (5, BREATH),
+         "BANNERS": (4, BANNERS), "GARDEN": (4, GARDEN), "TOYBOX": (4, TOYBOX),
          "THEME": (3, THEME), "THEME_2": (3, THEME_2), "HILLS": (3, HILLS), "STARS": (3, STARS),
          "MARCH": (4, MARCH), "MARCH_2": (4, MARCH_2), "VOLLEY": (4, VOLLEY), "WATCH": (4, WATCH),
          "RIDE": (6, RIDE), "RIDE_2": (6, RIDE_2), "LOOKOUT": (6, LOOKOUT), "GATE": (6, GATE),
@@ -594,8 +624,226 @@ def doom():
     return s
 
 
+def snow():
+    """The Frozen Keep's map: still air and snow, 40 bars."""
+    s = Score(76, 4, 40, 11, 3.8)
+    s.hold("high", 0, FROST[0], 64, 76, 0.45)
+    s.hold("middle", 0, FROST[0], 53, 62, 0.4)
+    s.picks("harp", 0, FROST[0], "0...2...", 40, 0.45, hold=4)
+    s.tune("celesta", 0, FROST[1], 0.6)
+    s.picks("harp", 8, FROST_2[0], "0.2.4.3.", 40, 0.5, hold=4)
+    s.strings(8, FROST_2[0], 0.5)
+    s.tune("flute", 8, FROST_2[1], 0.6)
+    s.second("oboe", 8, FROST_2[1], FROST_2[0], 0.4)
+    s.hold("tremolo", 16, AURORA[0], 67, 79, 0.4)               # lights over the ice
+    s.strings(16, AURORA[0], 0.45, high=False)
+    s.tune("celli_tune", 16, AURORA[1], 0.65, -12)
+    s.picks("celesta", 16, AURORA[0], "..4.5.3.", 60, 0.35, hold=2)
+    s.hold("choir", 24, SNOWFALL[0], 55, 69, 0.45)              # nobody has walked here
+    s.tune("glockenspiel", 24, SNOWFALL[1], 0.5)
+    s.tune("celesta", 24, SNOWFALL[1], 0.5)
+    s.picks("harp", 24, SNOWFALL[0], "0.......", 40, 0.35, hold=8)
+    s.picks("harp", 32, FROST_2[0], "02435342", 40, 0.55, hold=4)
+    s.strings(32, FROST_2[0], 0.6, high=False)
+    s.tune("violins", 32, FROST_2[1], 0.65)
+    s.tune("horns2", 32, FROST_2[1], 0.4, -12)
+    s.tune("celesta", 32, FROST_2[1], 0.4)
+    s.ground("pizzicato", 32, FROST_2[0], "1...5...", 40, 0.5)
+    return s
+
+
+def wolves():
+    """The Frozen Keep's first fight track: a pack on the run, 56 bars."""
+    s = Score(138, 4, 56, 12, 2.4)
+    run = "11.111.1"
+    paws = "X..x..x...x.x..."
+
+    def pack(bar, part, vel):
+        s.ground("celli", bar, part[0], run, 40, vel, hold=0.55)
+        s.ground("basses", bar, part[0], "1...1...", 28, vel, hold=0.9)
+
+    def ice(bar, part, vel):
+        s.picks("violins2", bar, part[0], "2343234323432343", 57, vel, step=0.25, hold=0.24)
+
+    pack(0, WOLVES, 0.7)
+    s.tune("violins", 0, WOLVES[1], 0.75, hold=0.95)
+    s.hits("taiko", 45, 0, 8, paws, 0.65)
+    pack(8, WOLVES_2, 0.8)
+    s.tune("violins", 8, WOLVES_2[1], 0.8, hold=0.95)
+    s.tune("glockenspiel", 8, WOLVES_2[1], 0.5)
+    s.second("horns2", 8, WOLVES_2[1], WOLVES_2[0], 0.5)
+    s.hold("middle", 8, WOLVES_2[0], 53, 64, 0.6)
+    s.hits("taiko", 48, 8, 8, paws, 0.8)
+    s.hits("snare", SNARE, 8, 8, "....x..o....x.oo", 0.5)
+    pack(16, HOWL, 0.75)                                         # the pack calls
+    ice(16, HOWL, 0.55)
+    s.tune("horns", 16, HOWL[1], 0.8)
+    s.hits("taiko", 48, 16, 8, "X.....x.X.......", 0.75)
+    s.hits("cymbal", CRASH, 16, 8, "X" + "." * 63, 0.6)
+    s.hold("tremolo", 24, STALK[0], 64, 76, 0.5)                 # eyes in the dark
+    s.ground("pizzicato", 24, STALK[0], "1..1..1.", 40, 0.6, hold=0.5)
+    s.tune("celesta", 24, STALK[1], 0.7)
+    s.hits("taiko", 45, 24, 6, "x.....o.........", 0.55)
+    s.roll("timpani", 47, 30, 0, 8, 0.85)
+    s.roll("snare", SNARE, 31, 0, 4, 0.75)
+    pack(32, HOWL, 0.85)
+    ice(32, HOWL, 0.65)
+    s.tune("horns", 32, HOWL[1], 0.9)
+    s.second("trombones", 32, HOWL[1], HOWL[0], 0.7)
+    s.hold("choir", 32, HOWL[0], 55, 69, 0.65)
+    s.hits("taiko", 48, 32, 8, paws, 0.85)
+    s.roots(32, HOWL[0], "X.....x.", 0.75)
+    s.hits("cymbal", CRASH, 32, 8, "X" + "." * 63, 0.75)
+    pack(40, WOLVES, 0.8)
+    s.tune("violins", 40, WOLVES[1], 0.85, hold=0.95)
+    s.tune("whistle", 40, WOLVES[1], 0.5)
+    s.hold("middle", 40, WOLVES[0], 53, 64, 0.6)
+    s.hits("taiko", 48, 40, 8, paws, 0.8)
+    s.hits("snare", SNARE, 40, 8, "....x..o....x.oo", 0.55)
+    pack(48, WOLVES_2, 0.85)
+    s.tune("violins", 48, WOLVES_2[1], 0.9, hold=0.95)
+    s.tune("horns", 48, WOLVES_2[1], 0.75, -12)
+    s.tune("glockenspiel", 48, WOLVES_2[1], 0.55)
+    s.strings(48, WOLVES_2[0], 0.7, high=False)
+    s.hits("taiko", 48, 48, 8, paws, 0.9)
+    s.hits("snare", SNARE, 48, 8, "....x..o....x.oo", 0.6)
+    s.roots(48, WOLVES_2[0], "X.....x.", 0.8)
+    s.hits("cymbal", CRASH, 48, 8, "X" + "." * 63, 0.8)
+    return s
+
+
+def mammoth():
+    """The Frozen Keep's second fight track: something heavy comes through the snow, in three, 64 bars."""
+    s = Score(126, 3, 64, 13, 2.6)
+    stomp = "X...x."
+
+    def feet(bar, part, vel, drums=True):
+        s.ground("tuba", bar, part[0], "1---5-", 35, vel, hold=0.8)
+        s.ground("basses", bar, part[0], "1.1.1.", 28, vel, hold=0.8)
+        s.ground("celli", bar, part[0], "1.5.5.", 38, vel, hold=0.7)
+        if drums:
+            s.hits("taiko", 43, bar, 8, stomp, vel)
+            s.hits("drum", BIG, bar, 8, "X.....", vel)
+
+    def swirl(bar, part, vel):
+        s.picks("violins2", bar, part[0], "012343210123", 59, vel, step=0.25, hold=0.24)
+
+    feet(0, MAMMOTH, 0.7)
+    s.tune("trombones", 0, MAMMOTH[1], 0.75)
+    feet(8, MAMMOTH_2, 0.8)
+    s.tune("horns", 8, MAMMOTH_2[1], 0.8)
+    s.second("trombones", 8, MAMMOTH_2[1], MAMMOTH_2[0], 0.7)
+    s.hold("middle", 8, MAMMOTH_2[0], 53, 64, 0.6)
+    feet(16, BLIZZARD, 0.75)                                     # the wind gets up
+    swirl(16, BLIZZARD, 0.6)
+    s.tune("violins", 16, BLIZZARD[1], 0.8)
+    s.hold("horns2", 16, BLIZZARD[0], 54, 64, 0.5)
+    s.hits("snare", SNARE, 16, 8, "..x.xo", 0.5)
+    s.hold("tremolo", 24, DRIFT[0], 62, 74, 0.45)                # and drops
+    s.tune("celesta", 24, DRIFT[1], 0.7)
+    s.tune("oboe", 24, DRIFT[1], 0.5, -12)
+    s.ground("pizzicato", 24, DRIFT[0], "1.5.5.", 40, 0.55)
+    s.hits("taiko", 43, 24, 6, "x.....", 0.55)
+    s.roll("timpani", 42, 30, 0, 6, 0.85)
+    feet(32, MAMMOTH, 0.85)
+    s.tune("trombones", 32, MAMMOTH[1], 0.85)
+    s.tune("horns", 32, MAMMOTH[1], 0.8)
+    s.hold("choir", 32, MAMMOTH[0], 54, 67, 0.65)
+    s.roots(32, MAMMOTH[0], "X...xx", 0.75)
+    s.hits("cymbal", CRASH, 32, 8, "X" + "." * 47, 0.7)
+    feet(40, MAMMOTH_2, 0.85)
+    s.tune("horns", 40, MAMMOTH_2[1], 0.85)
+    s.tune("violins", 40, MAMMOTH_2[1], 0.8, 12)
+    s.strings(40, MAMMOTH_2[0], 0.65, high=False)
+    s.hits("snare", SNARE, 40, 8, "..x.xo", 0.5)
+    feet(48, BLIZZARD, 0.85)
+    swirl(48, BLIZZARD, 0.7)
+    s.tune("violins", 48, BLIZZARD[1], 0.9)
+    s.tune("horns", 48, BLIZZARD[1], 0.7, -12)
+    s.tune("glockenspiel", 48, BLIZZARD[1], 0.5)
+    s.strings(48, BLIZZARD[0], 0.7, high=False)
+    s.hits("snare", SNARE, 48, 8, "..x.xo", 0.6)
+    s.hits("cymbal", CRASH, 48, 8, "X" + "." * 47, 0.75)
+    feet(56, MAMMOTH_2, 0.95)
+    s.tune("horns", 56, MAMMOTH_2[1], 0.95)
+    s.tune("trumpet", 56, MAMMOTH_2[1], 0.75)
+    s.second("trombones", 56, MAMMOTH_2[1], MAMMOTH_2[0], 0.85)
+    s.hold("choir", 56, MAMMOTH_2[0], 54, 67, 0.75)
+    s.hold("tremolo", 56, MAMMOTH_2[0], 62, 74, 0.6)
+    s.roots(56, MAMMOTH_2[0], "X...xx", 0.85)
+    s.hits("cymbal", CRASH, 56, 8, "X" + "." * 47, 0.85)
+    return s
+
+
+def dragon():
+    """The Frost Dragon: a limping five, brass and choir, with the frost theme in the middle, 56 bars."""
+    s = Score(150, 5, 56, 14, 3.2)
+    grind = "11.11.1.8."
+    war = "X..X..X.x."
+    crash = "X" + "." * 79
+
+    def under(bar, part, vel):
+        s.ground("celli", bar, part[0], grind, 40, vel, hold=0.65)
+        s.ground("basses", bar, part[0], "1.....1...", 28, vel, hold=1.8)
+        s.ground("tuba", bar, part[0], "1-----1---", 35, vel, hold=0.7)
+
+    under(0, DRAGON, 0.75)
+    s.tune("trombones", 0, DRAGON[1], 0.75, -12)
+    s.tune("horns", 0, DRAGON[1], 0.75)
+    s.hits("taiko", 43, 0, 8, war, 0.8)
+    s.hits("bells", 52, 0, 8, crash[:40], 0.6)
+    under(8, DRAGON_2, 0.85)
+    s.tune("trombones", 8, DRAGON_2[1], 0.8, -12)
+    s.tune("horns", 8, DRAGON_2[1], 0.85)
+    s.hold("choir", 8, DRAGON_2[0], 55, 71, 0.75)
+    s.hits("taiko", 43, 8, 8, war, 0.9)
+    s.roots(8, DRAGON_2[0], "X.....x.x.", 0.8)
+    s.hits("cymbal", CRASH, 8, 8, crash, 0.8)
+    s.hold("choir", 16, FROZEN[0], 55, 67, 0.5)                  # everything freezes
+    s.hold("tremolo", 16, FROZEN[0], 67, 79, 0.45)
+    s.tune("celesta", 16, FROZEN[1], 0.7, 12)
+    s.tune("glockenspiel", 16, FROZEN[1], 0.45, 12)
+    s.picks("harp", 16, FROZEN[0], "0..2..4.3.", 40, 0.5, hold=3)
+    s.hits("drum", BIG, 16, 8, "X.........", 0.6)
+    under(24, BREATH, 0.85)                                      # it draws breath
+    s.picks("violins2", 24, BREATH[0], "01234321012343210123", 57, 0.7, step=0.25, hold=0.24)
+    s.tune("trombones", 24, BREATH[1], 0.9, -12)
+    s.tune("horns", 24, BREATH[1], 0.9)
+    s.hits("taiko", 43, 24, 6, "X..x..x...", 0.85)
+    s.hits("snare", SNARE, 24, 6, "..x..x.xxx", 0.55)
+    s.roll("timpani", 47, 30, 0, 10, 0.95)
+    s.roll("snare", SNARE, 30, 0, 10, 0.8)
+    under(32, DRAGON, 0.85)
+    s.tune("horns", 32, DRAGON[1], 0.9)
+    s.tune("trombones", 32, DRAGON[1], 0.85, -12)
+    s.tune("violins", 32, DRAGON[1], 0.85, 12)
+    s.hold("choir", 32, DRAGON[0], 55, 71, 0.8)
+    s.hits("taiko", 43, 32, 8, war, 0.95)
+    s.roots(32, DRAGON[0], "X.....x.x.", 0.85)
+    s.hits("cymbal", CRASH, 32, 8, crash, 0.9)
+    s.tune("violins", 40, FROZEN[1], 0.85, 12)
+    s.second("violins2", 40, FROZEN[1], FROZEN[0], 0.7)
+    s.strings(40, FROZEN[0], 0.7, high=False)
+    s.hold("choir", 40, FROZEN[0], 55, 67, 0.65)
+    s.ground("celli", 40, FROZEN[0], "1..1..5.5.", 40, 0.7, hold=0.7)
+    s.ground("basses", 40, FROZEN[0], "1-----1---", 28, 0.7)
+    s.hits("taiko", 43, 40, 8, "X.....x...", 0.75)
+    under(48, DRAGON_2, 0.9)
+    s.tune("horns", 48, DRAGON_2[1], 0.95)
+    s.second("horns2", 48, DRAGON_2[1], DRAGON_2[0], 0.85)
+    s.tune("trombones", 48, DRAGON_2[1], 0.9, -12)
+    s.tune("trumpet", 48, DRAGON_2[1], 0.75)
+    s.hold("tremolo", 48, DRAGON_2[0], 64, 76, 0.75)
+    s.hold("choir", 48, DRAGON_2[0], 55, 71, 0.85)
+    s.hits("taiko", 43, 48, 8, war, 1.0)
+    s.roots(48, DRAGON_2[0], "X.....x.x.", 0.9)
+    s.hits("cymbal", CRASH, 48, 8, crash, 0.9)
+    return s
+
+
 # file: (loudness in dB of the loudest three seconds, maker). The sound effects have to stay clear on top.
-TRACKS = {"menu": (-22.5, title), "map": (-24.0, road), "fight_1": (-21.5, march), "fight_2": (-21.5, ride), "boss": (-20.0, doom)}
+TRACKS = {"menu": (-22.5, title), "map": (-24.0, road), "fight_1": (-21.5, march), "fight_2": (-21.5, ride), "boss": (-20.0, doom),
+          "frozen_map": (-24.0, snow), "frozen_fight_1": (-21.5, wolves), "frozen_fight_2": (-21.5, mammoth), "frozen_boss": (-20.0, dragon)}
 
 
 def check():

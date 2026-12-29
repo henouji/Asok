@@ -6,10 +6,10 @@ extends Node
 ## main.gd starts it; until then (tests, tools) play() does nothing.
 
 const DIR := "res://art/music/"
-const TAKES := {"fight": 2}     # tracks with more than one version: fight_1, fight_2. They take turns.
+const TAKES := {"fight": 2, "frozen_fight": 2}     # tracks with more than one version: fight_1, fight_2. They take turns.
 const FADE_OUT := 0.7           # seconds
 const FADE_IN := 1.2
-const GOES_ON := ["map"]        # after a fight this one goes on where it was, so that you hear all of it
+const GOES_ON := ["map", "frozen_map"]        # after a fight this one goes on where it was, so that you hear all of it
 
 static var _it: Music = null
 
@@ -37,17 +37,18 @@ static func play(track: String) -> void:
 		_it._want = track
 
 ## What a run should sound like now: the fight's track only while there is a monster to fight, and nothing under
-## the tunes for the end of a run.
+## the tunes for the end of a run. Each world has its own set.
 static func for_run(run: RunState) -> String:
+	var own: String = Worlds.DATA[run.world]["music"]
 	match run.phase:
 		"map", "rest":
-			return "map"
+			return own + "map"
 		"fight":
 			if run.combat.phase == "lost" or run.hp <= 0:
 				return ""
 			if run.combat.phase in ["won", "win_pick", "reward"]:
-				return "" if run.combat.is_boss else "map"
-			return "boss" if run.combat.is_boss else "fight"
+				return "" if run.combat.is_boss else own + "map"
+			return own + ("boss" if run.combat.is_boss else "fight")
 	return ""
 
 static func apply_volume() -> void:

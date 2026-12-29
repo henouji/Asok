@@ -14,7 +14,11 @@ func _run(sec: float) -> void:
 
 func test_every_track_has_its_file() -> bool:
 	var files := {}
-	for track in ["menu", "map", "fight", "boss"]:
+	var tracks := ["menu"]
+	for w in Worlds.DATA.values():
+		for track in ["map", "fight", "boss"]:
+			tracks.append(w["music"] + track)
+	for track in tracks:
 		for p in Music.files(track):
 			files[p.get_file()] = true
 			t.check(FileAccess.file_exists(p) and Music.stream(p).get_length() > 60.0, "%s is a long track" % p)
@@ -38,6 +42,20 @@ func test_a_run_picks_its_track() -> bool:
 	t.check(Music.for_run(run) == "", "a lost fight")
 	run.phase = "defeat"
 	t.check(Music.for_run(run) == "", "the end")
+	return true
+
+func test_the_frozen_keep_has_its_own_set() -> bool:
+	var run := RunState.new(7, "knight", "frozen")
+	t.check(Music.for_run(run) == "frozen_map", "the map")
+	run._start_fight(Enemies.NORMAL["frozen"][0])
+	t.check(Music.for_run(run) == "frozen_fight", "a fight")
+	t.check(Music.files("frozen_fight").size() == 2, "two that take turns")
+	run.combat.phase = "win_pick"
+	t.check(Music.for_run(run) == "frozen_map", "picking a card after a win")
+	run._start_fight(Enemies.BOSSES["frozen"])
+	t.check(Music.for_run(run) == "frozen_boss", "the boss")
+	run.combat.phase = "won"
+	t.check(Music.for_run(run) == "", "the boss falls")
 	return true
 
 func test_one_track_fades_into_the_next() -> bool:
